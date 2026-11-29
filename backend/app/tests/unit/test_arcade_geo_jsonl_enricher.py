@@ -41,7 +41,7 @@ def test_enriches_missing_gcj02_fields_and_skips_existing_rows(tmp_path: Path) -
         data_path,
         [
             {
-                "source_id": 1,
+                "id": 1,
                 "name": "Existing Arcade",
                 "address": "Addr A",
                 "city_name": "上海市",
@@ -49,7 +49,7 @@ def test_enriches_missing_gcj02_fields_and_skips_existing_rows(tmp_path: Path) -
                 "latitude_gcj02": 31.2,
             },
             {
-                "source_id": 2,
+                "id": 2,
                 "name": "Missing Arcade",
                 "address": "Addr B",
                 "city_name": "上海市",
@@ -87,7 +87,7 @@ def test_dry_run_counts_missing_rows_without_geocoding_or_writing(tmp_path: Path
         data_path,
         [
             {
-                "source_id": 3,
+                "id": 3,
                 "name": "Dry Run Arcade",
                 "address": "Addr C",
                 "city_name": "北京市",
@@ -114,8 +114,8 @@ def test_limit_leaves_remaining_missing_rows_unchanged(tmp_path: Path) -> None:
     _write_jsonl(
         data_path,
         [
-            {"source_id": 4, "name": "One", "address": "Addr D", "city_name": "广州市"},
-            {"source_id": 5, "name": "Two", "address": "Addr E", "city_name": "广州市"},
+            {"id": 4, "name": "One", "address": "Addr D", "city_name": "广州市"},
+            {"id": 5, "name": "Two", "address": "Addr E", "city_name": "广州市"},
         ],
     )
     resolver = _resolver(tmp_path)

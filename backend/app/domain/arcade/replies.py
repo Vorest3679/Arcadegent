@@ -15,16 +15,21 @@ from app.services.arcade_payload_mapper import ArcadePayloadMapper
 _MISSING = object()
 
 
+def _shop_identity(shop: dict[str, Any]) -> Any:
+    """Shops are identified by their merged catalog id."""
+    return shop.get("id")
+
+
 def memory_shops(memory: dict[str, Any]) -> list[dict[str, Any]]:
-    """Merge the list artifact with a single detail artifact, deduplicated by id."""
+    """Merge the list artifact with a single detail artifact, deduplicated by identity."""
     shops_raw: list[dict[str, Any]] = []
     memory_shops_artifact = get_working_memory_artifact(memory, "shops")
     if isinstance(memory_shops_artifact, list):
         shops_raw.extend(item for item in memory_shops_artifact if isinstance(item, dict))
     memory_shop = get_working_memory_artifact(memory, "shop")
     if isinstance(memory_shop, dict):
-        source_id = memory_shop.get("source_id")
-        exists = any(item.get("source_id") == source_id for item in shops_raw)
+        identity = _shop_identity(memory_shop)
+        exists = any(_shop_identity(item) == identity for item in shops_raw)
         if not exists:
             shops_raw.append(memory_shop)
     return shops_raw
@@ -54,8 +59,8 @@ def snapshot_shops(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         shops.extend(item for item in shops_artifact if isinstance(item, dict))
     shop_artifact = snapshot.get("shop")
     if isinstance(shop_artifact, dict):
-        source_id = shop_artifact.get("source_id")
-        if not any(item.get("source_id") == source_id for item in shops):
+        identity = _shop_identity(shop_artifact)
+        if not any(_shop_identity(item) == identity for item in shops):
             shops.append(shop_artifact)
     return shops
 

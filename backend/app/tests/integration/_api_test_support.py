@@ -126,7 +126,7 @@ def _seed_data(path: Path) -> None:
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 10,
+            "id": 10,
             "source_url": "https://map.bemanicn.com/s/10",
             "name": "Gamma Arcade",
             "address": "Test Address",

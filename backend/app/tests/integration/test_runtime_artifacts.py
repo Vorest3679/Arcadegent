@@ -38,7 +38,7 @@ def _rows() -> list[dict[str, object]]:
     return [
         {
             **base,
-            "source_id": 10,
+            "id": 10,
             "source_url": "https://map.bemanicn.com/s/10",
             "name": "Gamma Arcade",
             "longitude_wgs84": 116.397428,
@@ -46,7 +46,7 @@ def _rows() -> list[dict[str, object]]:
         },
         {
             **base,
-            "source_id": 11,
+            "id": 11,
             "source_url": "https://map.bemanicn.com/s/11",
             "name": "Beta Arcade",
             "longitude_wgs84": 116.407428,
@@ -71,7 +71,7 @@ def _post(client: TestClient, message: str, **extra: Any) -> dict[str, Any]:
 
 
 def _ids(rows: list[dict[str, Any]]) -> list[int]:
-    return [row["source_id"] for row in rows]
+    return [row["id"] for row in rows]
 
 
 def _last_assistant_turn(detail: dict[str, Any]) -> dict[str, Any]:
@@ -145,11 +145,11 @@ def test_new_search_drops_previous_turn_route_and_shop_detail(tmp_path) -> None:
     ArtifactSink().apply(
         seeded,
         [
-            Artifact("shops", [{"source_id": 10, "name": "Gamma Arcade"}], display=True, scope="session"),
-            Artifact("selected_shops", [{"source_id": 10, "name": "Gamma Arcade"}], display=True, scope="session"),
-            Artifact("shop", {"source_id": 10, "name": "Gamma Arcade"}, display=True),
+            Artifact("shops", [{"id": 10, "name": "Gamma Arcade"}], display=True, scope="session"),
+            Artifact("selected_shops", [{"id": 10, "name": "Gamma Arcade"}], display=True, scope="session"),
+            Artifact("shop", {"id": 10, "name": "Gamma Arcade"}, display=True),
             Artifact("route", {"distance_m": 1200}, display=True),
-            Artifact("destination", {"source_id": 10, "name": "Gamma Arcade"}, display=True),
+            Artifact("destination", {"id": 10, "name": "Gamma Arcade"}, display=True),
         ],
     )
     store.seed(seeded)

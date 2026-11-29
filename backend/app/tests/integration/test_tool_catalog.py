@@ -336,7 +336,7 @@ def test_container_installs_plugin_providers_and_a_separate_runtime_catalog(tmp_
     from app.domain.arcade.tools import arcade_tool_specs
 
     data_path = tmp_path / "shops.jsonl"
-    data_path.write_text(json.dumps({"source": "fixture", "source_id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
     container = build_container(
         Settings(
             data_jsonl_path=data_path,

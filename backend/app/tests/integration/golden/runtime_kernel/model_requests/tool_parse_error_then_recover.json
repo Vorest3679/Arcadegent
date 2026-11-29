@@ -303,6 +303,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -324,7 +325,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -540,7 +541,7 @@
                       "enum": [
                         "default",
                         "updated_at",
-                        "source_id",
+                        "id",
                         "arcade_count",
                         "title_quantity",
                         "distance"
@@ -621,7 +622,7 @@
               "additionalProperties": false,
               "properties": {
                 "selected_shop_ids": {
-                  "description": "Ordered source_id values from this turn's db_query_tool results. Empty is an explicit empty result.",
+                  "description": "Ordered shop id values from this turn's db_query_tool results. Empty is an explicit empty result.",
                   "items": {
                     "type": "integer"
                   },
@@ -961,6 +962,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -982,7 +984,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -1198,7 +1200,7 @@
                       "enum": [
                         "default",
                         "updated_at",
-                        "source_id",
+                        "id",
                         "arcade_count",
                         "title_quantity",
                         "distance"
@@ -1279,7 +1281,7 @@
               "additionalProperties": false,
               "properties": {
                 "selected_shop_ids": {
-                  "description": "Ordered source_id values from this turn's db_query_tool results. Empty is an explicit empty result.",
+                  "description": "Ordered shop id values from this turn's db_query_tool results. Empty is an explicit empty result.",
                   "items": {
                     "type": "integer"
                   },

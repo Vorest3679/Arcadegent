@@ -161,15 +161,15 @@ def apply_tool_result(
     if result.tool_name == "db_query_tool":
         shop_payload = output.get("shop")
         if isinstance(shop_payload, dict):
-            source_id = shop_payload.get("source_id")
-            if source_id is not None:
-                memory["last_shop_id"] = source_id
+            shop_id = shop_payload.get("id")
+            if shop_id is not None:
+                memory["last_shop_id"] = shop_id
             return
         shops = output.get("shops")
         if isinstance(shops, list) and shops:
             first = shops[0] if isinstance(shops[0], dict) else None
-            if isinstance(first, dict) and first.get("source_id") is not None:
-                memory["last_shop_id"] = first.get("source_id")
+            if isinstance(first, dict) and first.get("id") is not None:
+                memory["last_shop_id"] = first.get("id")
         query_meta = output.get("query")
         if isinstance(query_meta, dict):
             memory["last_db_query"] = query_meta
@@ -186,8 +186,8 @@ def apply_tool_result(
         selected = output.get("shops")
         if isinstance(selected, list) and selected:
             first = selected[0] if isinstance(selected[0], dict) else None
-            if isinstance(first, dict) and first.get("source_id") is not None:
-                memory["last_shop_id"] = first.get("source_id")
+            if isinstance(first, dict) and first.get("id") is not None:
+                memory["last_shop_id"] = first.get("id")
         return
 
     if result.tool_name == "geo_resolve_tool":

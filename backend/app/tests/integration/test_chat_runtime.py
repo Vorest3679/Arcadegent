@@ -238,7 +238,7 @@ def test_chat_records_native_tool_round_trip(tmp_path: Path) -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["reply"] == "found Gamma"
-    assert payload["shops"] and payload["shops"][0]["source_id"] == 10
+    assert payload["shops"] and payload["shops"][0]["id"] == 10
 
     # The second model call must receive the native tool round trip:
     # assistant transcript (responses_output) followed by the paired tool output.
@@ -353,7 +353,7 @@ def test_previous_route_is_not_promoted_as_new_result() -> None:
     domain = ArcadeTurnDomain()
     memory = {}
     set_working_memory_artifact(memory, "route", {"distance_m": 100}, turn_index=1)
-    set_working_memory_artifact(memory, "shops", [{"source_id": 10}], turn_index=1)
+    set_working_memory_artifact(memory, "shops", [{"id": 10}], turn_index=1)
     memory["last_route_endpoints"] = {
         "origin": {"lng": 116.3, "lat": 39.9},
         "destination": {"lng": 116.4, "lat": 39.91},
@@ -361,7 +361,7 @@ def test_previous_route_is_not_promoted_as_new_result() -> None:
     prepared = domain.prepare_turn_memory(memory)
     assert "route" not in prepared["artifacts"]
     worker = domain.worker_memory_snapshot(prepared)
-    assert worker["artifacts"]["shops"] == [{"source_id": 10}]
+    assert worker["artifacts"]["shops"] == [{"id": 10}]
     assert worker["last_route_endpoints"] == memory["last_route_endpoints"]
     assert domain.artifact_sink.promote(
         child_memory=worker, parent_memory=memory, turn_index=2

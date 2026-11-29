@@ -22,7 +22,7 @@ def test_apply_records_display_scope_and_turn() -> None:
     ArtifactSink().apply(
         state,
         [
-            Artifact("shops", [{"source_id": 1}], display=True, scope="session"),
+            Artifact("shops", [{"id": 1}], display=True, scope="session"),
             Artifact("route", {"distance_m": 10}, display=True),
             Artifact("total", 1),
         ],
@@ -41,13 +41,13 @@ def test_apply_records_display_scope_and_turn() -> None:
 def test_append_merges_and_deduplicates_source_ids() -> None:
     state = _state()
     sink = ArtifactSink()
-    sink.apply(state, [Artifact("search_candidates", [{"source_id": 1}], append=True, promote=False)])
+    sink.apply(state, [Artifact("search_candidates", [{"id": 1}], append=True, promote=False)])
     sink.apply(
         state,
-        [Artifact("search_candidates", [{"source_id": 1}, {"source_id": 2}], append=True, promote=False)],
+        [Artifact("search_candidates", [{"id": 1}, {"id": 2}], append=True, promote=False)],
     )
 
-    assert [row["source_id"] for row in state.working_memory["artifacts"]["search_candidates"]] == [1, 2]
+    assert [row["id"] for row in state.working_memory["artifacts"]["search_candidates"]] == [1, 2]
 
 
 def test_append_key_skips_rows_without_the_key() -> None:
@@ -56,14 +56,14 @@ def test_append_key_skips_rows_without_the_key() -> None:
         state,
         [Artifact(
             "search_candidates",
-            [{"source_id": 1}, {"name": "no id"}],
+            [{"id": 1}, {"name": "no id"}],
             append=True,
-            append_key="source_id",
+            append_key="id",
             promote=False,
         )],
     )
 
-    assert state.working_memory["artifacts"]["search_candidates"] == [{"source_id": 1}]
+    assert state.working_memory["artifacts"]["search_candidates"] == [{"id": 1}]
 
 
 def test_append_key_accepts_string_identifiers() -> None:
@@ -102,7 +102,7 @@ def test_turn_snapshot_requires_a_display_artifact_from_this_turn() -> None:
     sink.apply(
         state,
         [
-            Artifact("shops", [{"source_id": 1}], display=True, scope="session"),
+            Artifact("shops", [{"id": 1}], display=True, scope="session"),
             Artifact("route", {"distance_m": 10}, display=True),
         ],
     )
@@ -114,7 +114,7 @@ def test_turn_snapshot_requires_a_display_artifact_from_this_turn() -> None:
     sink.apply(state, [Artifact("selected_shops", [], display=True, scope="session")])
     snapshot = sink.turn_snapshot(state)
     assert snapshot is not None
-    assert snapshot["shops"] == [{"source_id": 1}]
+    assert snapshot["shops"] == [{"id": 1}]
     assert snapshot["selected_shops"] == []
     assert "route" not in snapshot  # turn-scoped and produced by turn 1
 
@@ -125,17 +125,17 @@ def test_display_snapshot_keeps_session_values_and_latest_turn_details() -> None
     sink.apply(
         state,
         [
-            Artifact("shops", [{"source_id": 1}], display=True, scope="session"),
-            Artifact("shop", {"source_id": 1}, display=True),
+            Artifact("shops", [{"id": 1}], display=True, scope="session"),
+            Artifact("shop", {"id": 1}, display=True),
             Artifact("route", {"distance_m": 10}, display=True),
         ],
     )
 
     state.turn_index = 2
-    sink.apply(state, [Artifact("shops", [{"source_id": 2}], display=True, scope="session")])
+    sink.apply(state, [Artifact("shops", [{"id": 2}], display=True, scope="session")])
     snapshot = sink.display_snapshot(state)
     assert snapshot is not None
-    assert snapshot["shops"] == [{"source_id": 2}]
+    assert snapshot["shops"] == [{"id": 2}]
     assert "shop" not in snapshot
     assert "route" not in snapshot
 
@@ -143,11 +143,11 @@ def test_display_snapshot_keeps_session_values_and_latest_turn_details() -> None
 def test_new_search_invalidates_previous_selection() -> None:
     state = _state()
     sink = ArtifactSink()
-    sink.apply(state, [Artifact("selected_shops", [{"source_id": 99}], display=True, scope="session")])
+    sink.apply(state, [Artifact("selected_shops", [{"id": 99}], display=True, scope="session")])
     sink.apply(
         state,
         [Artifact(
-            "shops", [{"source_id": 1}], display=True, scope="session",
+            "shops", [{"id": 1}], display=True, scope="session",
             invalidates=("selected_shops", "shop", "destination"),
         )],
     )
@@ -164,9 +164,9 @@ def test_begin_turn_drops_turn_scope_and_keeps_session_scope() -> None:
     sink.apply(
         state,
         [
-            Artifact("shop", {"source_id": 1}, display=True, scope="turn"),
+            Artifact("shop", {"id": 1}, display=True, scope="turn"),
             Artifact("route", {"distance_m": 10}, display=True, scope="turn"),
-            Artifact("shops", [{"source_id": 1}], display=True, scope="session"),
+            Artifact("shops", [{"id": 1}], display=True, scope="session"),
             Artifact("total", 1, scope="session"),
             Artifact("client_location", {"lng": 116.3}, scope="session"),
         ],
@@ -178,7 +178,7 @@ def test_begin_turn_drops_turn_scope_and_keeps_session_scope() -> None:
     assert "shop" not in state.working_memory["artifacts"]
     assert "route" not in state.working_memory["artifacts"]
     assert "legacy_route" not in state.working_memory["artifact_meta"]
-    assert state.working_memory["artifacts"]["shops"] == [{"source_id": 1}]
+    assert state.working_memory["artifacts"]["shops"] == [{"id": 1}]
     assert state.working_memory["artifacts"]["total"] == 1
     assert state.working_memory["artifacts"]["client_location"] == {"lng": 116.3}
 
@@ -187,11 +187,11 @@ def test_promoted_search_clears_the_parent_selection() -> None:
     parent = _state(turn_index=2)
     child = _state(turn_index=2)
     sink = ArtifactSink()
-    sink.apply(parent, [Artifact("selected_shops", [{"source_id": 99}], display=True, scope="session")])
+    sink.apply(parent, [Artifact("selected_shops", [{"id": 99}], display=True, scope="session")])
     sink.apply(
         child,
         [Artifact(
-            "shops", [{"source_id": 1}], display=True, scope="session",
+            "shops", [{"id": 1}], display=True, scope="session",
             invalidates=("selected_shops", "shop", "destination"),
         )],
     )
@@ -202,7 +202,7 @@ def test_promoted_search_clears_the_parent_selection() -> None:
         turn_index=2,
     )
 
-    assert parent.working_memory["artifacts"]["shops"] == [{"source_id": 1}]
+    assert parent.working_memory["artifacts"]["shops"] == [{"id": 1}]
     assert "selected_shops" not in parent.working_memory["artifacts"]
 
 
@@ -210,19 +210,19 @@ def test_legacy_metadata_without_flags_still_displays() -> None:
     from app.agent.runtime.session_state import ensure_working_memory_shape
 
     state = _state()
-    ensure_working_memory_shape(state.working_memory)["artifacts"]["shops"] = [{"source_id": 1}]
+    ensure_working_memory_shape(state.working_memory)["artifacts"]["shops"] = [{"id": 1}]
     state.working_memory["artifact_meta"] = {"shops": {"turn_index": 1}}
 
     snapshot = ArtifactSink().display_snapshot(state)
     assert snapshot is not None
-    assert snapshot["shops"] == [{"source_id": 1}]
+    assert snapshot["shops"] == [{"id": 1}]
 
     # A new (flagged) artifact must not hide the pre-upgrade shops.
     state.turn_index = 2
     ArtifactSink().apply(state, [Artifact("selected_shops", [], display=True, scope="session")])
     mixed = ArtifactSink().display_snapshot(state)
     assert mixed is not None
-    assert mixed["shops"] == [{"source_id": 1}]
+    assert mixed["shops"] == [{"id": 1}]
     assert mixed["selected_shops"] == []
 
 
@@ -233,8 +233,8 @@ def test_promote_skips_worker_local_values_and_marks_partial() -> None:
     sink.apply(
         worker,
         [
-            Artifact("shops", [{"source_id": 1}], display=True, scope="session"),
-            Artifact("search_candidates", [{"source_id": 1}], promote=False, append=True),
+            Artifact("shops", [{"id": 1}], display=True, scope="session"),
+            Artifact("search_candidates", [{"id": 1}], promote=False, append=True),
         ],
     )
 
@@ -246,7 +246,7 @@ def test_promote_skips_worker_local_values_and_marks_partial() -> None:
     )
 
     assert set(promoted) == {"shops"}
-    assert parent.working_memory["artifacts"]["shops"] == [{"source_id": 1}]
+    assert parent.working_memory["artifacts"]["shops"] == [{"id": 1}]
     assert "search_candidates" not in parent.working_memory["artifacts"]
     assert parent.working_memory["artifact_meta"]["shops"]["status"] == "partial"
 
@@ -256,7 +256,7 @@ def test_promote_ignores_values_copied_from_the_parent_without_metadata() -> Non
 
     parent = _state(turn_index=2)
     worker = _state(turn_index=2)
-    ensure_working_memory_shape(worker.working_memory)["artifacts"]["shops"] = [{"source_id": 1}]
+    ensure_working_memory_shape(worker.working_memory)["artifacts"]["shops"] = [{"id": 1}]
 
     promoted = ArtifactSink().promote(
         child_memory=worker.working_memory,
@@ -273,7 +273,7 @@ def test_later_promoting_worker_wins_and_records_its_run_id() -> None:
     sink = ArtifactSink()
     for run_id, source_id in (("wrk_first", 1), ("wrk_second", 2)):
         child = _state(turn_index=2)
-        sink.apply(child, [Artifact("shops", [{"source_id": source_id}], display=True, scope="session")])
+        sink.apply(child, [Artifact("shops", [{"id": source_id}], display=True, scope="session")])
         sink.promote(
             child_memory=child.working_memory,
             parent_memory=parent.working_memory,
@@ -281,7 +281,7 @@ def test_later_promoting_worker_wins_and_records_its_run_id() -> None:
             run_id=run_id,
         )
 
-    assert parent.working_memory["artifacts"]["shops"] == [{"source_id": 2}]
+    assert parent.working_memory["artifacts"]["shops"] == [{"id": 2}]
     assert parent.working_memory["artifact_meta"]["shops"]["source_run_id"] == "wrk_second"
 
 
@@ -289,7 +289,7 @@ def test_parent_apply_clears_a_previous_worker_origin() -> None:
     parent = _state(turn_index=2)
     sink = ArtifactSink()
     child = _state(turn_index=2)
-    sink.apply(child, [Artifact("shops", [{"source_id": 1}], display=True, scope="session")])
+    sink.apply(child, [Artifact("shops", [{"id": 1}], display=True, scope="session")])
     sink.promote(
         child_memory=child.working_memory,
         parent_memory=parent.working_memory,
@@ -298,7 +298,7 @@ def test_parent_apply_clears_a_previous_worker_origin() -> None:
     )
     assert parent.working_memory["artifact_meta"]["shops"]["source_run_id"] == "wrk_first"
 
-    sink.apply(parent, [Artifact("shops", [{"source_id": 2}], display=True, scope="session")])
+    sink.apply(parent, [Artifact("shops", [{"id": 2}], display=True, scope="session")])
 
     assert "source_run_id" not in parent.working_memory["artifact_meta"]["shops"]
 
@@ -309,7 +309,7 @@ def test_direct_parent_artifact_write_also_clears_worker_origin() -> None:
     parent = _state(turn_index=2)
     sink = ArtifactSink()
     child = _state(turn_index=2)
-    sink.apply(child, [Artifact("shops", [{"source_id": 1}], display=True, scope="session")])
+    sink.apply(child, [Artifact("shops", [{"id": 1}], display=True, scope="session")])
     sink.promote(
         child_memory=child.working_memory,
         parent_memory=parent.working_memory,
@@ -320,7 +320,7 @@ def test_direct_parent_artifact_write_also_clears_worker_origin() -> None:
     set_working_memory_artifact(
         parent.working_memory,
         "shops",
-        [{"source_id": 3}],
+        [{"id": 3}],
         turn_index=2,
         display=True,
         scope="session",

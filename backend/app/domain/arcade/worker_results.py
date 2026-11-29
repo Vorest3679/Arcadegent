@@ -47,7 +47,7 @@ _WORKER_SNAPSHOT_KEYS = (
 # ``ArtifactSink``) and reach the model through ``context_payload``; the
 # envelope only names them. Each shop is listed once, with these fields.
 _ENVELOPE_SHOP_FIELDS = (
-    "source_id",
+    "id",
     "name",
     "province_name",
     "city_name",

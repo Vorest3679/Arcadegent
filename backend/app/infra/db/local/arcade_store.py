@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from app.infra.db.identity import shop_id_of
+
 
 @dataclass(frozen=True)
 class LoadStats:
@@ -50,6 +52,14 @@ def _normalize_title(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _region_path_names(shop: dict[str, Any]) -> list[str]:
+    names: list[str] = []
+    for item in shop.get("region_path") or []:
+        if isinstance(item, dict):
+            names.extend(str(item.get(key) or "") for key in ("name_zh", "name_en"))
+    return names
+
+
 def _build_search_blob(shop: dict[str, Any]) -> str:
     chunks: list[str] = [
         str(shop.get("name") or ""),
@@ -63,6 +73,7 @@ def _build_search_blob(shop: dict[str, Any]) -> str:
         str(shop.get("province_code") or ""),
         str(shop.get("city_code") or ""),
         str(shop.get("county_code") or ""),
+        *_region_path_names(shop),
     ]
     for item in shop.get("arcades", []):
         chunks.append(str(item.get("title_name") or ""))
@@ -97,7 +108,7 @@ def _keyword_terms(keyword: str | None) -> list[str]:
     return deduped
 
 
-_SORT_BY_VALUES = {"default", "updated_at", "source_id", "arcade_count", "title_quantity", "distance"}
+_SORT_BY_VALUES = {"default", "updated_at", "id", "arcade_count", "title_quantity", "distance"}
 _SORT_ORDER_VALUES = {"asc", "desc"}
 _COORD_SYSTEM_VALUES = {"wgs84", "gcj02"}
 _EARTH_RADIUS = 6378245.0
@@ -242,7 +253,7 @@ def _distance_sorted_shops(
         return (
             distance_m is None,
             distance_value,
-            int(row.get("source_id") or 0),
+            int(row.get("id") or 0),
         )
 
     return [row for _, row in sorted(decorated, key=sort_key)]
@@ -259,6 +270,8 @@ def _sort_shops(
     origin_coord_system: str | None,
 ) -> list[dict[str, Any]]:
     normalized_by = (sort_by or "default").strip().lower()
+    if normalized_by == "source_id":  # legacy API spelling
+        normalized_by = "id"
     if normalized_by not in _SORT_BY_VALUES:
         normalized_by = "default"
 
@@ -288,7 +301,7 @@ def _sort_shops(
             key=lambda row: (
                 _title_quantity(row, title_name_norm),
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
@@ -299,7 +312,7 @@ def _sort_shops(
             key=lambda row: (
                 int(row.get("arcade_count") or 0),
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
@@ -309,14 +322,14 @@ def _sort_shops(
             items,
             key=lambda row: (
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
 
     return sorted(
         items,
-        key=lambda row: int(row.get("source_id") or 0),
+        key=lambda row: int(row.get("id") or 0),
         reverse=reverse,
     )
 
@@ -357,7 +370,12 @@ class LocalArcadeStore:
     def __init__(self, shops: list[dict[str, Any]], stats: LoadStats) -> None:
         self._shops = shops
         self._stats = stats
-        self._by_source_id = {int(item["source_id"]): item for item in shops}
+        self._by_id: dict[int, dict[str, Any]] = {}
+        for item in shops:
+            shop_id = int(item["id"])
+            if shop_id in self._by_id:
+                raise ValueError(f"duplicate arcade id: {shop_id}")
+            self._by_id[shop_id] = item
         self._provinces = self._build_province_index(shops)
         self._cities = self._build_city_index(shops)
         self._counties = self._build_county_index(shops)
@@ -391,10 +409,22 @@ class LocalArcadeStore:
                 normalized["_load_line"] = idx
                 shops.append(normalized)
 
+        # Later lines win on duplicate ids, like a re-applied upsert.
+        deduped: dict[int, dict[str, Any]] = {}
+        for row in shops:
+            shop_id = int(row["id"])
+            if shop_id in deduped:
+                bad_lines += 1
+            deduped[shop_id] = row
+        shops = list(deduped.values())
+
         with_updated = [row for row in shops if row.get("updated_at")]
         without_updated = [row for row in shops if not row.get("updated_at")]
-        with_updated.sort(key=lambda item: (str(item.get("updated_at")), item["source_id"]), reverse=True)
-        without_updated.sort(key=lambda item: item["source_id"])
+        with_updated.sort(
+            key=lambda item: (str(item.get("updated_at")), item["id"]),
+            reverse=True,
+        )
+        without_updated.sort(key=lambda item: item["id"])
         ordered = with_updated + without_updated
 
         return cls(
@@ -404,12 +434,11 @@ class LocalArcadeStore:
 
     @staticmethod
     def _normalize_shop(raw: dict[str, Any]) -> dict[str, Any] | None:
-        required = ("source", "source_id", "source_url", "name")
-        if any(raw.get(key) in (None, "") for key in required):
+        if raw.get("source") in (None, "") or raw.get("name") in (None, ""):
             return None
 
-        source_id = _as_int(raw.get("source_id"))
-        if source_id is None:
+        shop_id = shop_id_of(raw)
+        if shop_id is None:
             return None
 
         raw_arcades = raw.get("arcades", [])
@@ -419,10 +448,19 @@ class LocalArcadeStore:
                 if isinstance(item, dict):
                     arcades.append(_normalize_title(item))
 
+        source = str(raw.get("source"))
+        opening_hours = raw.get("opening_hours")
+        region_path = raw.get("region_path")
         result = {
-            "source": str(raw.get("source")),
-            "source_id": source_id,
-            "source_url": str(raw.get("source_url")),
+            "id": shop_id,
+            "source": source,
+            "country_code": raw.get("country_code"),
+            "region_path": [item for item in region_path if isinstance(item, dict)]
+            if isinstance(region_path, list)
+            else [],
+            "opening_hours": [item for item in opening_hours if isinstance(item, dict)]
+            if isinstance(opening_hours, list)
+            else None,
             "name": str(raw.get("name")),
             "name_pinyin": raw.get("name_pinyin"),
             "address": raw.get("address"),
@@ -460,14 +498,28 @@ class LocalArcadeStore:
             "latitude_gcj02": raw.get("latitude_gcj02"),
             "longitude_wgs84": raw.get("longitude_wgs84"),
             "latitude_wgs84": raw.get("latitude_wgs84"),
-            "raw": raw,
+            # Keep the upstream payload for diagnostics, without identity/link refs.
+            "raw": {
+                key: value
+                for key, value in raw.items()
+                if key not in {"id", "source_id", "source_url", "sources", "shop_key"}
+            },
         }
         return result
+
+    @staticmethod
+    def _in_admin_cascade(row: dict[str, Any]) -> bool:
+        """Only Chinese shops (rows without a country are legacy Chinese rows) feed the
+        province/city/county cascade; overseas region ids are not adcodes."""
+        country = row.get("country_code")
+        return country in (None, "", "CN")
 
     @staticmethod
     def _build_province_index(shops: list[dict[str, Any]]) -> list[dict[str, str]]:
         mapping: dict[str, str] = {}
         for row in shops:
+            if not LocalArcadeStore._in_admin_cascade(row):
+                continue
             code = row.get("province_code")
             name = row.get("province_name")
             if code and name:
@@ -478,6 +530,8 @@ class LocalArcadeStore:
     def _build_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
         by_province: dict[str, dict[str, str]] = {}
         for row in shops:
+            if not LocalArcadeStore._in_admin_cascade(row):
+                continue
             p_code = row.get("province_code")
             c_code = row.get("city_code")
             c_name = row.get("city_name")
@@ -493,6 +547,8 @@ class LocalArcadeStore:
     def _build_county_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
         by_city: dict[str, dict[str, str]] = {}
         for row in shops:
+            if not LocalArcadeStore._in_admin_cascade(row):
+                continue
             c_code = row.get("city_code")
             ct_code = row.get("county_code")
             ct_name = row.get("county_name")
@@ -590,9 +646,9 @@ class LocalArcadeStore:
         end = start + page_size
         return items[start:end], total
 
-    def get_shop(self, source_id: int) -> dict[str, Any] | None:
-        """Fetch one shop by source_id."""
-        return self._by_source_id.get(source_id)
+    def get_shop(self, shop_id: int) -> dict[str, Any] | None:
+        """Fetch one shop by its merged-catalog id."""
+        return self._by_id.get(shop_id)
 
     def list_provinces(self) -> list[dict[str, str]]:
         """Return all provinces sorted by code."""

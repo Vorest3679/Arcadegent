@@ -66,6 +66,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -73,6 +74,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -81,6 +83,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -108,13 +111,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -196,6 +196,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -203,6 +204,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -211,6 +213,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -238,13 +241,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -310,9 +310,9 @@
                   "arcade_count": 1,
                   "city_name": "Beijing",
                   "county_name": "Dongcheng",
+                  "id": 10,
                   "name": "Gamma Arcade",
-                  "province_name": "Beijing",
-                  "source_id": 10
+                  "province_name": "Beijing"
                 },
                 "provider": "amap",
                 "route": {
@@ -598,6 +598,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -619,7 +620,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -835,7 +836,7 @@
                       "enum": [
                         "default",
                         "updated_at",
-                        "source_id",
+                        "id",
                         "arcade_count",
                         "title_quantity",
                         "distance"
@@ -916,7 +917,7 @@
               "additionalProperties": false,
               "properties": {
                 "selected_shop_ids": {
-                  "description": "Ordered source_id values from this turn's db_query_tool results. Empty is an explicit empty result.",
+                  "description": "Ordered shop id values from this turn's db_query_tool results. Empty is an explicit empty result.",
                   "items": {
                     "type": "integer"
                   },
@@ -1057,6 +1058,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -1064,6 +1066,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -1072,6 +1075,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -1099,13 +1103,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -1188,6 +1189,7 @@
                 "city_name": "Beijing",
                 "collab": null,
                 "comment": null,
+                "country_code": null,
                 "county_code": "110101000000",
                 "county_name": "Dongcheng",
                 "created_at": null,
@@ -1195,6 +1197,7 @@
                 "end_time": null,
                 "events": [],
                 "fav_count": null,
+                "id": 10,
                 "image_thumb": null,
                 "latitude_gcj02": null,
                 "latitude_wgs84": 39.90923,
@@ -1203,6 +1206,7 @@
                 "longitude_wgs84": 116.397428,
                 "name": "Gamma Arcade",
                 "name_pinyin": null,
+                "opening_hours": null,
                 "option1": null,
                 "option2": null,
                 "option3": null,
@@ -1230,13 +1234,10 @@
                   "province_code": "110000000000",
                   "province_name": "Beijing",
                   "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
                   "updated_at": "<volatile>"
                 },
+                "region_path": [],
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "start_time": null,
                 "status": null,
                 "transport": null,
@@ -1266,6 +1267,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -1273,6 +1275,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -1281,6 +1284,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -1308,13 +1312,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -1595,6 +1596,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -1616,7 +1618,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -1793,7 +1795,7 @@
       ]
     },
     {
-      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"search\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": false, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"search\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Ask for the minimum missing input and avoid guessing unavailable facts.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"source_id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"source_id\": 10, \"basic\": {\"source_id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}]}, \"recent_tool_results\": []}",
+      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"search\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": false, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"search\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Ask for the minimum missing input and avoid guessing unavailable facts.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"id\": 10, \"basic\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}]}, \"recent_tool_results\": []}",
       "messages": [
         {
           "content": "从起点步行到 Gamma Arcade",
@@ -1804,7 +1806,7 @@
           "role": "assistant"
         },
         {
-          "content": "{\"shop\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
+          "content": "{\"shop\": {\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
           "name": "db_query_tool",
           "role": "tool",
           "tool_call_id": "dest"
@@ -1892,6 +1894,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -1899,6 +1902,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -1907,6 +1911,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -1934,13 +1939,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -2023,6 +2025,7 @@
                 "city_name": "Beijing",
                 "collab": null,
                 "comment": null,
+                "country_code": null,
                 "county_code": "110101000000",
                 "county_name": "Dongcheng",
                 "created_at": null,
@@ -2030,6 +2033,7 @@
                 "end_time": null,
                 "events": [],
                 "fav_count": null,
+                "id": 10,
                 "image_thumb": null,
                 "latitude_gcj02": null,
                 "latitude_wgs84": 39.90923,
@@ -2038,6 +2042,7 @@
                 "longitude_wgs84": 116.397428,
                 "name": "Gamma Arcade",
                 "name_pinyin": null,
+                "opening_hours": null,
                 "option1": null,
                 "option2": null,
                 "option3": null,
@@ -2065,13 +2070,10 @@
                   "province_code": "110000000000",
                   "province_name": "Beijing",
                   "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
                   "updated_at": "<volatile>"
                 },
+                "region_path": [],
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "start_time": null,
                 "status": null,
                 "transport": null,
@@ -2101,6 +2103,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -2108,6 +2111,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -2116,6 +2120,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -2143,13 +2148,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -2430,6 +2432,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -2451,7 +2454,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -2628,7 +2631,7 @@
       ]
     },
     {
-      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"search\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": false, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"search\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Ask for the minimum missing input and avoid guessing unavailable facts.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"source_id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"source_id\": 10, \"basic\": {\"source_id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}]}, \"recent_tool_results\": []}",
+      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"search\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": false, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"search\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Ask for the minimum missing input and avoid guessing unavailable facts.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"id\": 10, \"basic\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}]}, \"recent_tool_results\": []}",
       "messages": [
         {
           "content": "从起点步行到 Gamma Arcade",
@@ -2639,7 +2642,7 @@
           "role": "assistant"
         },
         {
-          "content": "{\"shop\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
+          "content": "{\"shop\": {\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
           "name": "db_query_tool",
           "role": "tool",
           "tool_call_id": "dest"
@@ -2737,6 +2740,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -2744,6 +2748,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -2752,6 +2757,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -2779,13 +2785,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -2868,6 +2871,7 @@
                 "city_name": "Beijing",
                 "collab": null,
                 "comment": null,
+                "country_code": null,
                 "county_code": "110101000000",
                 "county_name": "Dongcheng",
                 "created_at": null,
@@ -2875,6 +2879,7 @@
                 "end_time": null,
                 "events": [],
                 "fav_count": null,
+                "id": 10,
                 "image_thumb": null,
                 "latitude_gcj02": null,
                 "latitude_wgs84": 39.90923,
@@ -2883,6 +2888,7 @@
                 "longitude_wgs84": 116.397428,
                 "name": "Gamma Arcade",
                 "name_pinyin": null,
+                "opening_hours": null,
                 "option1": null,
                 "option2": null,
                 "option3": null,
@@ -2910,13 +2916,10 @@
                   "province_code": "110000000000",
                   "province_name": "Beijing",
                   "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
                   "updated_at": "<volatile>"
                 },
+                "region_path": [],
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "start_time": null,
                 "status": null,
                 "transport": null,
@@ -2946,6 +2949,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -2953,6 +2957,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -2961,6 +2966,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -2988,13 +2994,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -3275,6 +3278,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -3296,7 +3300,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -3473,7 +3477,7 @@
       ]
     },
     {
-      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"navigate\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": true, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"navigate\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"route\", \"purpose\": \"Primary navigation facts for the final answer.\", \"primary_fields\": [\"destination_name\", \"mode\", \"distance_m\", \"duration_s\", \"hint\"]}, {\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"route\", \"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Use route as the main answer. Add destination detail only when it improves the reply.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"source_id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"source_id\": 10, \"basic\": {\"source_id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}], \"route\": {\"destination_source_id\": 10, \"destination_name\": \"Gamma Arcade\", \"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"degraded\": false, \"route_kind\": \"provider\"}}, \"recent_tool_results\": []}",
+      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use its `longitude_gcj02` / `latitude_gcj02` (or `geo.gcj02`) coordinates. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool` using the destination province code. Mainland China routes use `amap`.\n3. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests.\n4. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally.\n5. When the user changes only the route mode and says the endpoints are unchanged, reuse `last_route_endpoints` from Runtime state and call `route_plan_tool` again with the new mode.\n6. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n7. Reuse successful facts from earlier tool results in this task's conversation and from `Runtime state (JSON)` (`recent_tool_results` carries results that scrolled out of the message window); do not repeat a tool call when the needed coordinates or route are already present there.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"navigation_worker\", \"intent\": \"navigate\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": true, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [], \"context_payload\": {\"directory\": {\"active_intent\": \"navigate\", \"active_subagent\": \"navigation_worker\", \"available_blocks\": [{\"block\": \"route\", \"purpose\": \"Primary navigation facts for the final answer.\", \"primary_fields\": [\"destination_name\", \"mode\", \"distance_m\", \"duration_s\", \"hint\"]}, {\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"route\", \"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Use route as the main answer. Add destination detail only when it improves the reply.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"id\": 10, \"basic\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}], \"route\": {\"destination_id\": 10, \"destination_name\": \"Gamma Arcade\", \"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"degraded\": false, \"route_kind\": \"provider\"}}, \"recent_tool_results\": []}",
       "messages": [
         {
           "content": "从起点步行到 Gamma Arcade",
@@ -3484,7 +3488,7 @@
           "role": "assistant"
         },
         {
-          "content": "{\"shop\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
+          "content": "{\"shop\": {\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
           "name": "db_query_tool",
           "role": "tool",
           "tool_call_id": "dest"
@@ -3592,6 +3596,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -3599,6 +3604,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -3607,6 +3613,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -3634,13 +3641,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -3723,6 +3727,7 @@
                 "city_name": "Beijing",
                 "collab": null,
                 "comment": null,
+                "country_code": null,
                 "county_code": "110101000000",
                 "county_name": "Dongcheng",
                 "created_at": null,
@@ -3730,6 +3735,7 @@
                 "end_time": null,
                 "events": [],
                 "fav_count": null,
+                "id": 10,
                 "image_thumb": null,
                 "latitude_gcj02": null,
                 "latitude_wgs84": 39.90923,
@@ -3738,6 +3744,7 @@
                 "longitude_wgs84": 116.397428,
                 "name": "Gamma Arcade",
                 "name_pinyin": null,
+                "opening_hours": null,
                 "option1": null,
                 "option2": null,
                 "option3": null,
@@ -3765,13 +3772,10 @@
                   "province_code": "110000000000",
                   "province_name": "Beijing",
                   "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
                   "updated_at": "<volatile>"
                 },
+                "region_path": [],
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "start_time": null,
                 "status": null,
                 "transport": null,
@@ -3801,6 +3805,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -3808,6 +3813,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -3816,6 +3822,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -3843,13 +3850,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -4130,6 +4134,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -4151,7 +4156,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -4328,7 +4333,7 @@
       ]
     },
     {
-      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the main hub agent.\n\nObjectives:\n1. Understand whether the user needs search, nearby search, navigation, or simple clarification.\n2. Prefer `invoke_worker` when the task needs database lookup, route planning, or other execution-heavy work.\n3. Write a clear natural-language `task` brief when calling a worker; keep it focused on the concrete job to do.\n4. Use the worker's committed result and runtime state to produce the final user-facing reply yourself in concise Chinese.\n5. Ask for the minimum missing field when the request is under-specified.\n6. Directly call other tools only on the fallback path, when no worker was dispatched for the task.\n7. For requests like \"某地点附近/最近的机厅\", dispatch `search_worker` and include the named place plus any stated province/city/district in the task. It may use a location MCP only if that exact tool is present in its provided tools; otherwise it must perform an area-wide search and state that distance ranking is unavailable.\n8. When the user asks near a named area, expect the worker to search that area's arcade list as well as any distance-ranked subset, because arcade coordinate data can be incomplete.\n9. For navigation between named places, dispatch `navigation_worker` with the origin name, destination name, requested mode, and stated city/province. The worker must resolve both endpoints and return a real route; a named destination does not require the user to provide a numeric shop_id.\n\nDelegation ownership:\n- A dispatched worker owns retrieval, filtering, and result selection for its task. Once you have dispatched it, do not redo that work yourself in the same turn:\n  - Do not call `db_query_tool` for the same request.\n  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its envelope, `worker_runs`, and `context_payload` as the source of truth for shops, counts, and order.\n- If the worker result is incomplete, inconsistent, or asks for input, dispatch one focused follow-up worker with the exact missing constraints. Do not silently switch to running its retrieval or selection yourself.\n- Dispatch one worker per task. Do not dispatch two workers with the same or overlapping task, and do not retry a dispatch that already completed in this turn.\n- Only on the direct fallback path (no worker dispatched) call `db_query_tool` first and then `result_selection_tool` with ids from that query result.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"main_agent\", \"intent\": \"navigate\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": true, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"task_preview\": \"从起点步行到 Gamma Arcade\"}], \"context_payload\": {\"directory\": {\"active_intent\": \"navigate\", \"active_subagent\": \"main_agent\", \"available_blocks\": [{\"block\": \"route\", \"purpose\": \"Primary navigation facts for the final answer.\", \"primary_fields\": [\"destination_name\", \"mode\", \"distance_m\", \"duration_s\", \"hint\"]}, {\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"route\", \"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Use route as the main answer. Add destination detail only when it improves the reply.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"source_id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"source_id\": 10, \"basic\": {\"source_id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}], \"route\": {\"destination_source_id\": 10, \"destination_name\": \"Gamma Arcade\", \"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"degraded\": false, \"route_kind\": \"provider\"}}, \"recent_tool_results\": []}",
+      "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `context_payload.directory.skills` for available skill names and descriptions. When a task matches a description, or the user explicitly requests an available skill, call `read_skill` with its name and `path=\"SKILL.md\"` before applying it.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful reads appear in the loaded skill resources section on the next model step. Follow their instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Loaded resources remain available throughout this execution. Do not repeatedly load them. Each new user turn and worker execution starts with no loaded resources; earlier tool receipts do not mean content is still loaded.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nYou are the main hub agent.\n\nObjectives:\n1. Understand whether the user needs search, nearby search, navigation, or simple clarification.\n2. Prefer `invoke_worker` when the task needs database lookup, route planning, or other execution-heavy work.\n3. Write a clear natural-language `task` brief when calling a worker; keep it focused on the concrete job to do.\n4. Use the worker's committed result and runtime state to produce the final user-facing reply yourself in concise Chinese.\n5. Ask for the minimum missing field when the request is under-specified.\n6. Directly call other tools only on the fallback path, when no worker was dispatched for the task.\n7. For requests like \"某地点附近/最近的机厅\", dispatch `search_worker` and include the named place plus any stated province/city/district in the task. It may use a location MCP only if that exact tool is present in its provided tools; otherwise it must perform an area-wide search and state that distance ranking is unavailable.\n8. When the user asks near a named area, expect the worker to search that area's arcade list as well as any distance-ranked subset, because arcade coordinate data can be incomplete.\n9. For navigation between named places, dispatch `navigation_worker` with the origin name, destination name, requested mode, and stated city/province. The worker must resolve both endpoints and return a real route; a named destination does not require the user to provide a numeric shop_id.\n\nDelegation ownership:\n- A dispatched worker owns retrieval, filtering, and result selection for its task. Once you have dispatched it, do not redo that work yourself in the same turn:\n  - Do not call `db_query_tool` for the same request.\n  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its envelope, `worker_runs`, and `context_payload` as the source of truth for shops, counts, and order.\n- If the worker result is incomplete, inconsistent, or asks for input, dispatch one focused follow-up worker with the exact missing constraints. Do not silently switch to running its retrieval or selection yourself.\n- Dispatch one worker per task. Do not dispatch two workers with the same or overlapping task, and do not retry a dispatch that already completed in this turn.\n- Only on the direct fallback path (no worker dispatched) call `db_query_tool` first and then `result_selection_tool` with ids from that query result.\n\nRuntime state (JSON):\n\n{\"session_id\": \"<s1>\", \"turn_index\": 1, \"active_subagent\": \"main_agent\", \"intent\": \"navigate\", \"request\": {\"session_id\": \"<s1>\", \"client_id\": \"test-client\", \"message\": \"从起点走到 Gamma Arcade\", \"intent\": null, \"shop_id\": null, \"location\": null, \"keyword\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"page_size\": 5}, \"client_location\": null, \"memory_summary\": {\"has_shops\": false, \"has_route\": true, \"resolved_locations\": null, \"last_mcp_result\": null, \"last_error\": null}, \"worker_runs\": [{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"task_preview\": \"从起点步行到 Gamma Arcade\"}], \"context_payload\": {\"directory\": {\"active_intent\": \"navigate\", \"active_subagent\": \"main_agent\", \"available_blocks\": [{\"block\": \"route\", \"purpose\": \"Primary navigation facts for the final answer.\", \"primary_fields\": [\"destination_name\", \"mode\", \"distance_m\", \"duration_s\", \"hint\"]}, {\"block\": \"search_catalog\", \"purpose\": \"Top-level matched shop count and ranking preview.\", \"primary_fields\": [\"total\", \"top_shops\"]}, {\"block\": \"query\", \"purpose\": \"Structured filters and sort conditions behind the current result.\", \"primary_fields\": [\"keyword\", \"region\", \"sort_by\", \"sort_order\", \"sort_title_name\", \"origin\"]}, {\"block\": \"shop_details\", \"purpose\": \"Per-shop detail sections such as transport, arcades, and comments.\", \"primary_fields\": [\"basic\", \"transport\", \"arcades\", \"comment\"]}], \"reading_order\": [\"route\", \"search_catalog\", \"query\", \"shop_details\"], \"focus\": \"Use route as the main answer. Add destination detail only when it improves the reply.\", \"top_shop_ids\": [10], \"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}, \"query\": {\"keyword\": \"Arcade\"}, \"search_catalog\": {\"top_shops\": [{\"id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"arcade_count\": 1, \"detail_sections\": [\"basic\", \"arcades\"]}]}, \"shop_details\": [{\"id\": 10, \"basic\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}], \"route\": {\"destination_id\": 10, \"destination_name\": \"Gamma Arcade\", \"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"degraded\": false, \"route_kind\": \"provider\"}}, \"recent_tool_results\": []}",
       "messages": [
         {
           "content": "从起点走到 Gamma Arcade",
@@ -4339,7 +4344,7 @@
           "role": "assistant"
         },
         {
-          "content": "{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"result\": {\"destination\": {\"source_id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"route\": {\"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960}, \"provider\": \"amap\"}, \"artifacts\": [\"destination\", \"route\", \"shop\"], \"missing_fields\": [], \"error\": null, \"task\": \"从起点步行到 Gamma Arcade\", \"task_preview\": \"从起点步行到 Gamma Arcade\", \"usage\": {\"calls\": 4, \"input_tokens\": 0, \"output_tokens\": 0, \"cached_input_tokens\": 0, \"reasoning_tokens\": 0, \"usage_missing\": 4}}",
+          "content": "{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"result\": {\"destination\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"route\": {\"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960}, \"provider\": \"amap\"}, \"artifacts\": [\"destination\", \"route\", \"shop\"], \"missing_fields\": [], \"error\": null, \"task\": \"从起点步行到 Gamma Arcade\", \"task_preview\": \"从起点步行到 Gamma Arcade\", \"usage\": {\"calls\": 4, \"input_tokens\": 0, \"output_tokens\": 0, \"cached_input_tokens\": 0, \"reasoning_tokens\": 0, \"usage_missing\": 4}}",
           "name": "invoke_worker",
           "role": "tool",
           "tool_call_id": "w1"
@@ -4403,6 +4408,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -4410,6 +4416,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -4418,6 +4425,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -4445,13 +4453,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -4533,6 +4538,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -4540,6 +4546,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -4548,6 +4555,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -4575,13 +4583,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -4647,9 +4652,9 @@
                   "arcade_count": 1,
                   "city_name": "Beijing",
                   "county_name": "Dongcheng",
+                  "id": 10,
                   "name": "Gamma Arcade",
-                  "province_name": "Beijing",
-                  "source_id": 10
+                  "province_name": "Beijing"
                 },
                 "provider": "amap",
                 "route": {
@@ -4935,6 +4940,7 @@
                     }
                   ],
                   "default": null,
+                  "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
                   "title": "Shop Id"
                 },
                 "shop_name": {
@@ -4956,7 +4962,7 @@
                   "enum": [
                     "default",
                     "updated_at",
-                    "source_id",
+                    "id",
                     "arcade_count",
                     "title_quantity",
                     "distance"
@@ -5172,7 +5178,7 @@
                       "enum": [
                         "default",
                         "updated_at",
-                        "source_id",
+                        "id",
                         "arcade_count",
                         "title_quantity",
                         "distance"
@@ -5253,7 +5259,7 @@
               "additionalProperties": false,
               "properties": {
                 "selected_shop_ids": {
-                  "description": "Ordered source_id values from this turn's db_query_tool results. Empty is an explicit empty result.",
+                  "description": "Ordered shop id values from this turn's db_query_tool results. Empty is an explicit empty result.",
                   "items": {
                     "type": "integer"
                   },

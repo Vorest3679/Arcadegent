@@ -42,7 +42,7 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
                                         "shops": [
                                             {
                                                 "source": "bemanicn",
-                                                "source_id": 10,
+                                                "id": 10,
                                                 "source_url": "https://map.bemanicn.com/s/10",
                                                 "name": "Gamma Arcade",
                                                 "address": "Test Address",
@@ -63,7 +63,7 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
                                         },
                                         "destination": {
                                             "source": "bemanicn",
-                                            "source_id": 10,
+                                            "id": 10,
                                             "source_url": "https://map.bemanicn.com/s/10",
                                             "name": "Gamma Arcade",
                                             "address": "Test Address",
@@ -80,7 +80,7 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
                                 "shops": [
                                     {
                                         "source": "bemanicn",
-                                        "source_id": 10,
+                                        "id": 10,
                                         "source_url": "https://map.bemanicn.com/s/10",
                                         "name": "Gamma Arcade",
                                         "address": "Test Address",
@@ -133,9 +133,9 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
     assert resp.status_code == 200
     body = resp.json()
     assert body["route"]["origin"]["lng"] == 116.397428
-    assert body["destination"]["source_id"] == 10
+    assert body["destination"]["id"] == 10
     assert body["turns"][-1]["map_artifacts"]["route"]["distance_m"] == 1200
-    assert body["turns"][-1]["map_artifacts"]["destination"]["source_id"] == 10
+    assert body["turns"][-1]["map_artifacts"]["destination"]["id"] == 10
     assert "client_location" in body
     assert "view_payload" in body
 
@@ -190,9 +190,9 @@ def test_chat_reuses_session_context(tmp_path: Path, chat_clock) -> None:
     second_payload = second_resp.json()
     assert second_payload["session_id"] == session_id
     if first_payload["shops"]:
-        assert first_payload["shops"][0]["source_id"] == 10
+        assert first_payload["shops"][0]["id"] == 10
         assert second_payload["shops"]
-        assert second_payload["shops"][0]["source_id"] == 10
+        assert second_payload["shops"][0]["id"] == 10
 
     sessions_resp = client.get("/api/chat/sessions")
     assert sessions_resp.status_code == 200

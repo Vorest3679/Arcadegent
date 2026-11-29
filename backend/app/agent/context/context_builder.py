@@ -217,7 +217,7 @@ class ContextBuilder:
                 },
                 "shop_details": [
                     {
-                        "source_id": 123,
+                        "id": 123,
                         "basic": {
                             "name": "上海街机店A",
                             ...
@@ -241,7 +241,7 @@ class ContextBuilder:
                     ...
                 ],
                 "route": {
-                    "destination_source_id": 123,
+                    "destination_id": 123,
                     "destination_name": "上海街机店A",
                     "provider": "amap",
                     "mode": "driving",
@@ -511,9 +511,9 @@ class ContextBuilder:
             reading_order=reading_order,
             focus=self._build_focus_text(search_catalog=search_catalog, route=route),
             top_shop_ids=[
-                int(item.source_id)
+                int(item.id)
                 for item in (search_catalog.top_shops if search_catalog is not None else [])
-                if item.source_id is not None
+                if item.id is not None
             ],
         )
 
@@ -719,7 +719,7 @@ class ContextBuilder:
 
         top_shops = [
             SearchCatalogShopDto(
-                source_id=self._int_or_none(row.get("source_id")),
+                id=self._int_or_none(row.get("id")),
                 name=self._string_or_none(row.get("name")),
                 city_name=self._string_or_none(row.get("city_name")),
                 county_name=self._string_or_none(row.get("county_name")),
@@ -744,9 +744,9 @@ class ContextBuilder:
         details: list[ShopDetailContextDto] = []
         for row in detail_rows:
             detail = ShopDetailContextDto(
-                source_id=self._int_or_none(row.get("source_id")),
+                id=self._int_or_none(row.get("id")),
                 basic=ShopBasicContextDto(
-                    source_id=self._int_or_none(row.get("source_id")),
+                    id=self._int_or_none(row.get("id")),
                     name=self._string_or_none(row.get("name")),
                     province_name=self._string_or_none(row.get("province_name")),
                     city_name=self._string_or_none(row.get("city_name")),
@@ -780,7 +780,7 @@ class ContextBuilder:
             return None
         destination = self._primary_destination(memory)
         payload = RouteContextDto(
-            destination_source_id=self._int_or_none(destination.get("source_id") if destination else None),
+            destination_id=self._int_or_none(destination.get("id") if destination else None),
             destination_name=self._string_or_none(destination.get("name") if destination else None),
             provider=self._string_or_none(route.get("provider")),
             mode=self._string_or_none(route.get("mode")),
@@ -801,13 +801,58 @@ class ContextBuilder:
             return None
         return ShopTransportContextDto(summary=transport)
 
+    _WEEKDAY_LABELS = {
+        "mon": "周一",
+        "tue": "周二",
+        "wed": "周三",
+        "thu": "周四",
+        "fri": "周五",
+        "sat": "周六",
+        "sun": "周日",
+    }
+
+    def _weekly_hours_text(self, value: Any) -> str | None:
+        """Render per-weekday hours, grouping consecutive days with the same interval."""
+        if not isinstance(value, list) or not value:
+            return None
+        groups: list[tuple[list[str], str]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                return None
+            day = self._WEEKDAY_LABELS.get(str(item.get("day")))
+            open_text = self._string_or_none(item.get("open"))
+            close_text = self._string_or_none(item.get("close"))
+            if day is None or open_text is None or close_text is None:
+                return None
+            interval = f"{open_text}-{close_text.replace('+1 ', '次日')}"
+            if groups and groups[-1][1] == interval:
+                groups[-1][0].append(day)
+            else:
+                groups.append(([day], interval))
+        if len(groups) == 1:
+            return f"每天 {groups[0][1]}"
+        return "；".join(
+            f"{days[0] if len(days) == 1 else f'{days[0]}至{days[-1]}'} {interval}" for days, interval in groups
+        )
+
     def _build_hours_context(self, row: dict[str, Any]) -> ShopHoursContextDto | None:
         start_raw = row.get("start_time")
         end_raw = row.get("end_time")
         start_hour = self._float_or_none(start_raw)
         end_hour = self._float_or_none(end_raw)
+        weekly_text = self._weekly_hours_text(row.get("opening_hours"))
         if start_raw in (None, "") and end_raw in (None, ""):
-            return None
+            if weekly_text is None:
+                return None
+            # Varying weekly schedules have no single start/end pair.
+            return ShopHoursContextDto(
+                hours_text=weekly_text,
+                open_overnight=any(
+                    "+1 " in str(item.get("close") or "")
+                    for item in row.get("opening_hours") or []
+                    if isinstance(item, dict)
+                ),
+            )
 
         start_text = self._format_hour(start_hour)
         end_text = self._format_hour(end_hour)
@@ -894,7 +939,11 @@ class ContextBuilder:
         sections: list[str] = ["basic"]
         if self._string_or_none(row.get("transport")):
             sections.append("transport")
-        if row.get("start_time") not in (None, "") or row.get("end_time") not in (None, ""):
+        if (
+            row.get("start_time") not in (None, "")
+            or row.get("end_time") not in (None, "")
+            or self._weekly_hours_text(row.get("opening_hours"))
+        ):
             sections.append("hours")
         if row.get("price") not in (None, ""):
             sections.append("pricing")
@@ -906,20 +955,17 @@ class ContextBuilder:
 
     def _shop_rows_from_memory(self, memory: dict[str, Any]) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
-        seen_keys: set[tuple[str, str]] = set()
+        seen: set[int | str] = set()
         shops = self._memory_value(memory, "shops")
         shop = self._memory_value(memory, "shop")
         for raw in [shop, *(shops or [])]:
             if not isinstance(raw, dict):
                 continue
-            source_id = raw.get("source_id")
-            if source_id is not None:
-                key = ("source_id", str(source_id))
-            else:
-                key = ("name", str(raw.get("name") or "").strip().lower())
-            if key[1] == "" or key in seen_keys:
+            shop_id = self._int_or_none(raw.get("id"))
+            key: int | str = shop_id if shop_id is not None else str(raw.get("name") or "").strip().lower()
+            if key == "" or key in seen:
                 continue
-            seen_keys.add(key)
+            seen.add(key)
             rows.append(raw)
         return rows
 

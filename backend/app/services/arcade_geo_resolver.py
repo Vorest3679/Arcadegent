@@ -14,6 +14,7 @@ from urllib import parse
 
 import httpx
 
+from app.infra.db.identity import shop_id_of
 from app.protocol.messages import ArcadeGeoDto, GeoPoint
 
 
@@ -80,6 +81,11 @@ class ArcadeGeoResolver:
             self._write_cache_entry(key=key, raw=raw, geo=geocoded)
         return geocoded
 
+    @classmethod
+    def row_key(cls, raw: Mapping[str, Any]) -> int | None:
+        """Identity of a shop row in ``resolve_many`` results."""
+        return shop_id_of(raw)
+
     def resolve_many(
         self,
         rows: list[Mapping[str, Any]],
@@ -87,24 +93,27 @@ class ArcadeGeoResolver:
         sync_limit: int | None = None,
         max_workers: int | None = None,
     ) -> dict[int, ArcadeGeoDto | None]:
-        """Resolve a page of shops, geocoding only a bounded subset on cache misses."""
+        """Resolve a page of shops, geocoding only a bounded subset on cache misses.
+
+        Results are keyed by the merged catalog id.
+        """
         resolved: dict[int, ArcadeGeoDto | None] = {}
         pending: list[Mapping[str, Any]] = []
 
         for row in rows:
-            source_id = self._source_id(row)
-            if source_id is None:
+            row_key = self.row_key(row)
+            if row_key is None:
                 continue
             direct = self._geo_from_catalog(row)
             if direct is not None:
-                resolved[source_id] = direct
+                resolved[row_key] = direct
                 continue
             key = self._cache_key(row)
             cached = self._geo_from_cache(key) if key is not None else None
             if cached is not None:
-                resolved[source_id] = cached
+                resolved[row_key] = cached
                 continue
-            resolved[source_id] = None
+            resolved[row_key] = None
             if key is not None and self._recently_failed(key):
                 continue
             pending.append(row)
@@ -120,9 +129,9 @@ class ArcadeGeoResolver:
         geocode_rows = pending[:limit]
         with ThreadPoolExecutor(max_workers=workers) as executor:
             for row, geo in zip(geocode_rows, executor.map(self.resolve_one, geocode_rows)):
-                source_id = self._source_id(row)
-                if source_id is not None:
-                    resolved[source_id] = geo
+                row_key = self.row_key(row)
+                if row_key is not None:
+                    resolved[row_key] = geo
         return resolved
 
     def _recently_failed(self, key: str) -> bool:
@@ -261,9 +270,9 @@ class ArcadeGeoResolver:
             self._last_request_at = now
 
     def _write_cache_entry(self, *, key: str, raw: Mapping[str, Any], geo: ArcadeGeoDto) -> None:
-        source_id = self._source_id(raw)
+        shop_id = shop_id_of(raw)
         entry = {
-            "source_id": source_id,
+            "id": shop_id,
             "updated_at": self._coerce_str(raw.get("updated_at")),
             "address_fingerprint": self._address_fingerprint(raw),
             "geo": geo.model_dump(mode="json"),
@@ -272,7 +281,9 @@ class ArcadeGeoResolver:
             stale_keys = [
                 existing_key
                 for existing_key, payload in self._cache.items()
-                if isinstance(payload, dict) and payload.get("source_id") == source_id and existing_key != key
+                if isinstance(payload, dict)
+                and payload.get("id") == shop_id
+                and existing_key != key
             ]
             for stale_key in stale_keys:
                 self._cache.pop(stale_key, None)
@@ -308,12 +319,12 @@ class ArcadeGeoResolver:
         temp.replace(path)
 
     def _cache_key(self, raw: Mapping[str, Any]) -> str | None:
-        source_id = self._source_id(raw)
-        if source_id is None:
+        shop_id = shop_id_of(raw)
+        if shop_id is None:
             return None
         updated_at = self._coerce_str(raw.get("updated_at")) or "-"
         fingerprint = self._address_fingerprint(raw)
-        return f"{source_id}:{updated_at}:{fingerprint}"
+        return f"{shop_id}:{updated_at}:{fingerprint}"
 
     def _address_fingerprint(self, raw: Mapping[str, Any]) -> str:
         parts = [
@@ -360,13 +371,3 @@ class ArcadeGeoResolver:
             return None
         text = raw.strip()
         return text or None
-
-    @staticmethod
-    def _source_id(raw: Mapping[str, Any]) -> int | None:
-        value = raw.get("source_id")
-        if value is None:
-            return None
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return None

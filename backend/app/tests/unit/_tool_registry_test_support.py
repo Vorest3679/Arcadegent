@@ -24,7 +24,7 @@ def _write_rows(path: Path) -> None:
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha Arcade",
             "province_code": "110000000000",

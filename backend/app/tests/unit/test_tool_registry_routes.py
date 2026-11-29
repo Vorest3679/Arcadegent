@@ -50,8 +50,8 @@ def test_route_plan_arguments_bind_named_shop_candidates(tmp_path: Path) -> None
         "provider": "amap",
         "artifacts": {
             "search_candidates": [
-                {"source_id": 1, "name": "街机烈火", "longitude_gcj02": 121.455483, "latitude_gcj02": 31.229618},
-                {"source_id": 6, "name": "风云再起上海人民广场店", "longitude_gcj02": 121.473024, "latitude_gcj02": 31.228048},
+                {"id": 1, "name": "街机烈火", "longitude_gcj02": 121.455483, "latitude_gcj02": 31.229618},
+                {"id": 6, "name": "风云再起上海人民广场店", "longitude_gcj02": 121.473024, "latitude_gcj02": 31.228048},
             ]
         },
     }

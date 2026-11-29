@@ -32,18 +32,20 @@ def prepare_arguments(raw_arguments: dict[str, Any], runtime_context: dict[str, 
             "no current-turn search candidates are available; "
             "run db_query_tool in this turn before result_selection_tool"
         )
-    by_id = {
-        item.get("source_id"): item
-        for item in candidates
-        if isinstance(item, dict) and type(item.get("source_id")) is int
-    }
-    unknown = [source_id for source_id in ids if source_id not in by_id]
+    by_id: dict[int, dict[str, Any]] = {}
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        shop_id = item.get("id")
+        if type(shop_id) is int:
+            by_id.setdefault(shop_id, item)
+    unknown = [shop_id for shop_id in ids if shop_id not in by_id]
     if unknown:
         raise ToolArgumentPreparationError(
             "selected_shop_ids are not current-turn candidates: "
             f"{unknown}; select ids returned by this turn's db_query_tool"
         )
-    args["selected_shops"] = [by_id[source_id] for source_id in ids]
+    args["selected_shops"] = [by_id[shop_id] for shop_id in ids]
     return args, ["selected_shops"]
 
 

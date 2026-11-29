@@ -43,7 +43,7 @@ def test_result_selection_commits_only_ordered_current_candidates() -> None:
     set_working_memory_artifact(
         state.working_memory,
         "search_candidates",
-        [{"source_id": 2, "name": "near"}, {"source_id": 1, "name": "far"}, {"source_id": 3, "name": "excluded"}],
+        [{"id": 2, "name": "near"}, {"id": 1, "name": "far"}, {"id": 3, "name": "excluded"}],
         turn_index=1,
     )
 
@@ -54,14 +54,14 @@ def test_result_selection_commits_only_ordered_current_candidates() -> None:
 
     assert hydrated == ["selected_shops"]
     assert outcome.output["selected_shop_ids"] == [2, 1]
-    assert [shop["source_id"] for shop in outcome.output["shops"]] == [2, 1]
+    assert [shop["id"] for shop in outcome.output["shops"]] == [2, 1]
     assert outcome.artifacts[0].key == "selected_shops"
     assert outcome.artifacts[0].display is True
 
 
 def test_result_selection_rejects_stale_or_duplicate_ids_and_allows_empty() -> None:
     state = AgentSessionState(session_id="s_empty_selection")
-    set_working_memory_artifact(state.working_memory, "search_candidates", [{"source_id": 1}], turn_index=1)
+    set_working_memory_artifact(state.working_memory, "search_candidates", [{"id": 1}], turn_index=1)
 
     import pytest
     with pytest.raises(ValueError, match="current-turn candidates"):
@@ -75,11 +75,11 @@ def test_result_selection_rejects_stale_or_duplicate_ids_and_allows_empty() -> N
 def test_explicit_selection_overrides_candidates_and_detail_for_display() -> None:
     domain = _domain()
     memory: dict = {}
-    set_working_memory_artifact(memory, "shops", [{"source_id": 1}, {"source_id": 2}, {"source_id": 3}], turn_index=1)
-    set_working_memory_artifact(memory, "shop", {"source_id": 3}, turn_index=1)
-    set_working_memory_artifact(memory, "selected_shops", [{"source_id": 2}, {"source_id": 1}], turn_index=1)
+    set_working_memory_artifact(memory, "shops", [{"id": 1}, {"id": 2}, {"id": 3}], turn_index=1)
+    set_working_memory_artifact(memory, "shop", {"id": 3}, turn_index=1)
+    set_working_memory_artifact(memory, "selected_shops", [{"id": 2}, {"id": 1}], turn_index=1)
 
-    assert [row["source_id"] for row in domain.display_shops(memory)] == [2, 1]
+    assert [row["id"] for row in domain.display_shops(memory)] == [2, 1]
 
 
 def test_query_replaces_old_selection_and_selection_commits_new_cards() -> None:
@@ -87,10 +87,10 @@ def test_query_replaces_old_selection_and_selection_commits_new_cards() -> None:
     state = AgentSessionState(session_id="s_new_query")
     domain.artifact_sink.apply(
         state,
-        [Artifact("selected_shops", [{"source_id": 99}], display=True, scope="session")],
+        [Artifact("selected_shops", [{"id": 99}], display=True, scope="session")],
     )
     state.turn_index = 2
-    rows = [{"source_id": 1}, {"source_id": 2}, {"source_id": 3}]
+    rows = [{"id": 1}, {"id": 2}, {"id": 3}]
     domain.artifact_sink.apply(
         state,
         [
@@ -101,7 +101,7 @@ def test_query_replaces_old_selection_and_selection_commits_new_cards() -> None:
                 scope="session",
                 invalidates=("selected_shops", "shop", "destination"),
             ),
-            Artifact("search_candidates", rows, promote=False, append=True, append_key="source_id"),
+            Artifact("search_candidates", rows, promote=False, append=True, append_key="id"),
             Artifact("total", 3, scope="session"),
         ],
     )
@@ -113,7 +113,7 @@ def test_query_replaces_old_selection_and_selection_commits_new_cards() -> None:
         }),
     )
     assert get_working_memory_artifact(state.working_memory, "selected_shops") is None
-    selected = [{"source_id": 2}, {"source_id": 1}]
+    selected = [{"id": 2}, {"id": 1}]
     domain.artifact_sink.apply(
         state,
         [Artifact("selected_shops", selected, display=True, scope="session")],
@@ -125,8 +125,8 @@ def test_query_replaces_old_selection_and_selection_commits_new_cards() -> None:
             "selected_shop_ids": [2, 1], "shops": selected,
         }),
     )
-    assert [row["source_id"] for row in domain.display_shops(state.working_memory)] == [2, 1]
-    assert [row["source_id"] for row in domain.session_display(state).shops] == [2, 1]
+    assert [row["id"] for row in domain.display_shops(state.working_memory)] == [2, 1]
+    assert [row["id"] for row in domain.session_display(state).shops] == [2, 1]
 
 
 def test_prepare_tool_arguments_hydrates_navigation_summary_from_memory() -> None:
@@ -315,7 +315,7 @@ def test_worker_promotions_keep_a_field_rewritten_with_the_snapshot_value() -> N
         tool_name="db_query_tool",
         status="completed",
         output={
-            "shops": [{"source_id": 1, "name": "Alpha"}],
+            "shops": [{"id": 1, "name": "Alpha"}],
             "query": {"keyword": "maimai"},
         },
     )

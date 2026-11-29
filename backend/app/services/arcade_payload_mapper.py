@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from pydantic import ValidationError
+
+from app.infra.db.identity import shop_id_of
 from app.protocol.messages import (
     ArcadeGeoDto,
+    ArcadeOpeningHoursDto,
     ArcadeShopDetailDto,
     ArcadeShopSummaryDto,
     ClientLocationContext,
@@ -29,13 +33,13 @@ class ArcadePayloadMapper:
         geocode: bool = True,
     ) -> list[ArcadeShopSummaryDto]:
         """``geocode=False`` uses catalog and cached coordinates only: no request is made."""
-        geo_by_source_id = self._geo_resolver.resolve_many(
+        geo_by_key = self._geo_resolver.resolve_many(
             rows,
             sync_limit=sync_limit if geocode else 0,
             max_workers=max_workers,
         )
         return [
-            self.summary_from_row(row, geo=geo_by_source_id.get(self._source_id(row) or -1), geocode=geocode)
+            self.summary_from_row(row, geo=geo_by_key.get(ArcadeGeoResolver.row_key(row)), geocode=geocode)
             for row in rows
         ]
 
@@ -47,10 +51,14 @@ class ArcadePayloadMapper:
         geocode: bool = True,
     ) -> ArcadeShopSummaryDto:
         resolved_geo = geo if geo is not None or not geocode else self._geo_resolver.resolve_one(row)
+        source = str(row.get("source") or "")
+        shop_id = shop_id_of(row)
+        if shop_id is None:
+            raise ValueError("arcade row is missing an integer id")
         return ArcadeShopSummaryDto(
-            source=str(row.get("source") or ""),
-            source_id=int(row.get("source_id") or 0),
-            source_url=str(row.get("source_url") or ""),
+            id=shop_id,
+            source=source,
+            country_code=self._pick_optional_str(row.get("country_code")),
             name=str(row.get("name") or "unknown arcade"),
             name_pinyin=self._pick_optional_str(row.get("name_pinyin")),
             address=self._pick_optional_str(row.get("address")),
@@ -82,6 +90,7 @@ class ArcadePayloadMapper:
             **summary.model_dump(mode="json"),
             comment=self._pick_optional_str(row.get("comment")),
             url=self._pick_optional_str(row.get("url")),
+            opening_hours=self._opening_hours(row.get("opening_hours")),
             image_thumb=row.get("image_thumb") if isinstance(row.get("image_thumb"), dict) else None,
             events=row.get("events") if isinstance(row.get("events"), list) else [],
             arcades=row.get("arcades") if isinstance(row.get("arcades"), list) else [],
@@ -106,10 +115,12 @@ class ArcadePayloadMapper:
             return None
 
     @staticmethod
-    def _source_id(row: Mapping[str, Any]) -> int | None:
+    def _opening_hours(value: object) -> list[ArcadeOpeningHoursDto] | None:
+        if not isinstance(value, list) or not value:
+            return None
         try:
-            return int(row.get("source_id")) if row.get("source_id") is not None else None
-        except (TypeError, ValueError):
+            return [ArcadeOpeningHoursDto.model_validate(item) for item in value]
+        except ValidationError:
             return None
 
     @staticmethod

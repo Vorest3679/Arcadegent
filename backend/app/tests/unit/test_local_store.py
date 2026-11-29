@@ -13,7 +13,7 @@ def _write_rows(path: Path) -> None:
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha Arcade",
             "name_pinyin": "alpha",
@@ -29,7 +29,7 @@ def _write_rows(path: Path) -> None:
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Beta",
             "address": "Addr B",
@@ -64,7 +64,7 @@ def test_filter_by_keyword_and_region(tmp_path: Path) -> None:
         page_size=10,
     )
     assert total == 1
-    assert page[0]["source_id"] == 1
+    assert page[0]["id"] == 1
 
 
 def test_regions_index(tmp_path: Path) -> None:
@@ -84,7 +84,7 @@ def test_keyword_can_match_city_and_title_terms(tmp_path: Path) -> None:
     data_path = tmp_path / "shops_city_title.jsonl"
     row = {
         "source": "bemanicn",
-        "source_id": 9,
+        "id": 9,
         "source_url": "https://map.bemanicn.com/s/9",
         "name": "GZ Arcade",
         "address": "Tianhe",
@@ -112,14 +112,14 @@ def test_keyword_can_match_city_and_title_terms(tmp_path: Path) -> None:
         page_size=10,
     )
     assert total == 1
-    assert page[0]["source_id"] == 9
+    assert page[0]["id"] == 9
 
 
 def test_filter_by_city_name_accepts_suffix_variants(tmp_path: Path) -> None:
     data_path = tmp_path / "shops_city_filter.jsonl"
     row = {
         "source": "bemanicn",
-        "source_id": 11,
+        "id": 11,
         "source_url": "https://map.bemanicn.com/s/11",
         "name": "City Filter Arcade",
         "address": "Tianhe",
@@ -160,8 +160,8 @@ def test_filter_by_city_name_accepts_suffix_variants(tmp_path: Path) -> None:
 
     assert total_one == 1
     assert total_two == 1
-    assert page_one[0]["source_id"] == 11
-    assert page_two[0]["source_id"] == 11
+    assert page_one[0]["id"] == 11
+    assert page_two[0]["id"] == 11
 
 
 def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -> None:
@@ -169,7 +169,7 @@ def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha",
             "province_code": "110000000000",
@@ -186,7 +186,7 @@ def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Beta",
             "province_code": "110000000000",
@@ -200,7 +200,7 @@ def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -
         },
         {
             "source": "bemanicn",
-            "source_id": 3,
+            "id": 3,
             "source_url": "https://map.bemanicn.com/s/3",
             "name": "Gamma",
             "province_code": "110000000000",
@@ -233,7 +233,7 @@ def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -
         sort_title_name="maimai",
     )
     assert total_desc == 3
-    assert [row["source_id"] for row in maimai_desc] == [2, 1, 3]
+    assert [row["id"] for row in maimai_desc] == [2, 1, 3]
 
     sdvx_asc, total_asc = store.list_shops(
         keyword=None,
@@ -248,7 +248,7 @@ def test_sort_by_specific_title_quantity_supports_asc_and_desc(tmp_path: Path) -
         sort_title_name="sdvx",
     )
     assert total_asc == 3
-    assert [row["source_id"] for row in sdvx_asc] == [2, 1, 3]
+    assert [row["id"] for row in sdvx_asc] == [2, 1, 3]
 
 
 def test_title_quantity_sort_matches_common_title_aliases(tmp_path: Path) -> None:
@@ -256,21 +256,21 @@ def test_title_quantity_sort_matches_common_title_aliases(tmp_path: Path) -> Non
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha",
             "arcades": [{"title_name": "maimai DX", "quantity": 4}],
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Beta",
             "arcades": [{"title_name": "舞萌DX", "quantity": 2}],
         },
         {
             "source": "bemanicn",
-            "source_id": 3,
+            "id": 3,
             "source_url": "https://map.bemanicn.com/s/3",
             "name": "Gamma",
             "arcades": [{"title_name": "SOUND VOLTEX EXCEED GEAR", "quantity": 5}],
@@ -295,7 +295,7 @@ def test_title_quantity_sort_matches_common_title_aliases(tmp_path: Path) -> Non
         sort_order="desc",
         sort_title_name="maimai",
     )
-    assert [row["source_id"] for row in maimai_desc] == [1, 2, 3]
+    assert [row["id"] for row in maimai_desc] == [1, 2, 3]
 
     sdvx_desc, _ = store.list_shops(
         keyword=None,
@@ -309,7 +309,7 @@ def test_title_quantity_sort_matches_common_title_aliases(tmp_path: Path) -> Non
         sort_order="desc",
         sort_title_name="sdvx",
     )
-    assert [row["source_id"] for row in sdvx_desc] == [3, 2, 1]
+    assert [row["id"] for row in sdvx_desc] == [3, 2, 1]
 
 
 def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: Path) -> None:
@@ -317,7 +317,7 @@ def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: P
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Near",
             "longitude_wgs84": 116.397428,
@@ -326,7 +326,7 @@ def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: P
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Far",
             "longitude_wgs84": 116.407428,
@@ -335,7 +335,7 @@ def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: P
         },
         {
             "source": "bemanicn",
-            "source_id": 3,
+            "id": 3,
             "source_url": "https://map.bemanicn.com/s/3",
             "name": "Unmapped",
             "arcades": [{"title_name": "maimai", "quantity": 1}],
@@ -362,7 +362,7 @@ def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: P
         origin_coord_system="wgs84",
     )
     assert total == 3
-    assert [row["source_id"] for row in nearest] == [1, 2, 3]
+    assert [row["id"] for row in nearest] == [1, 2, 3]
     assert nearest[0]["distance_m"] == 0
     assert nearest[1]["distance_m"] > nearest[0]["distance_m"]
     assert "distance_m" not in nearest[2]
@@ -381,7 +381,7 @@ def test_sort_by_distance_adds_distance_and_keeps_unmapped_rows_last(tmp_path: P
         origin_lat=39.90923,
         origin_coord_system="wgs84",
     )
-    assert [row["source_id"] for row in farthest] == [2, 1, 3]
+    assert [row["id"] for row in farthest] == [2, 1, 3]
 
 
 def test_distance_sort_converts_catalog_gcj02_to_browser_wgs84(tmp_path: Path) -> None:
@@ -389,9 +389,9 @@ def test_distance_sort_converts_catalog_gcj02_to_browser_wgs84(tmp_path: Path) -
     wgs_lng, wgs_lat = 116.397428, 39.90923
     gcj_lng, gcj_lat = _wgs84_to_gcj02(wgs_lng, wgs_lat)
     rows = [
-        {"source": "bemanicn", "source_id": 1, "source_url": "https://map.bemanicn.com/s/1", "name": "Same point",
+        {"source": "bemanicn", "id": 1, "source_url": "https://map.bemanicn.com/s/1", "name": "Same point",
          "longitude_gcj02": gcj_lng, "latitude_gcj02": gcj_lat, "arcades": [{"title_name": "maimai"}]},
-        {"source": "bemanicn", "source_id": 2, "source_url": "https://map.bemanicn.com/s/2", "name": "Far point",
+        {"source": "bemanicn", "id": 2, "source_url": "https://map.bemanicn.com/s/2", "name": "Far point",
          "longitude_gcj02": gcj_lng + 0.02, "latitude_gcj02": gcj_lat, "arcades": [{"title_name": "maimai"}]},
     ]
     with data_path.open("w", encoding="utf-8") as handle:
@@ -403,5 +403,5 @@ def test_distance_sort_converts_catalog_gcj02_to_browser_wgs84(tmp_path: Path) -
         page=1, page_size=10, sort_by="distance", sort_order="asc",
         origin_lng=wgs_lng, origin_lat=wgs_lat, origin_coord_system="wgs84",
     )
-    assert [shop["source_id"] for shop in shops] == [1, 2]
+    assert [shop["id"] for shop in shops] == [1, 2]
     assert shops[0]["distance_m"] < 10

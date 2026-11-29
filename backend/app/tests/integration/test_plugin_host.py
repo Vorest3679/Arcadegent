@@ -330,7 +330,7 @@ def test_container_loads_the_plugins_file_and_wires_the_arcade_domain(tmp_path: 
     from app.domain.arcade.domain import ArcadeTurnDomain
 
     data_path = tmp_path / "shops.jsonl"
-    data_path.write_text(json.dumps({"source": "fixture", "source_id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
     empty_mcp = tmp_path / "mcp-empty"
     empty_mcp.mkdir()
     for name in ("AMAP_API_KEY", "AMAP_BASE_URL", "AMAP_TIMEOUT_SECONDS", "MCP_SERVERS_DIR"):
@@ -365,7 +365,7 @@ def test_container_refuses_to_start_without_a_required_plugin(tmp_path: Path, di
     from app.domain.arcade.plugin import ArcadeConfig
 
     data_path = tmp_path / "shops.jsonl"
-    data_path.write_text(json.dumps({"source": "fixture", "source_id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
     configs = {"core": CoreConfig(), "arcade": ArcadeConfig()}
     del configs[disabled]
     settings = Settings(

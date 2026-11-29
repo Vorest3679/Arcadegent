@@ -69,7 +69,7 @@
       "sort_by": {
         "default": "default",
         "description": "Sort field. `distance` sorts by straight-line distance from `origin_lng`/`origin_lat`; use `sort_order=asc` for nearest first. `title_quantity` sorts by machine `quantity`(qty) for one title; `arcade_count` sorts by number of distinct title entries in one shop. Use `default` to keep built-in deterministic order.",
-        "enum": ["default", "updated_at", "source_id", "arcade_count", "title_quantity", "distance"],
+        "enum": ["default", "updated_at", "id", "arcade_count", "title_quantity", "distance"],
         "title": "Sort By",
         "type": "string"
       },
@@ -119,6 +119,7 @@
       "shop_id": {
         "anyOf": [{ "type": "integer" }, { "type": "null" }],
         "default": null,
+        "description": "Merged catalog shop id, copied from an earlier db_query_tool result.",
         "title": "Shop Id"
       }
     },

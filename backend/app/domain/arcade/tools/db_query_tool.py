@@ -57,5 +57,5 @@ class DBQueryTool:
             origin_coord_system=origin_coord_system,
         )
 
-    def get_shop(self, source_id: int) -> dict[str, Any] | None:
-        return self._store.get_shop(source_id)
+    def get_shop(self, shop_id: int) -> dict[str, Any] | None:
+        return self._store.get_shop(shop_id)

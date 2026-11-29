@@ -63,7 +63,7 @@ class QueryContextDto(BaseModel):
 class SearchCatalogShopDto(BaseModel):
     """Lightweight shop row for ranked result catalogs."""
 
-    source_id: int | None = None
+    id: int | None = None
     name: str | None = None
     city_name: str | None = None
     county_name: str | None = None
@@ -82,7 +82,7 @@ class SearchCatalogContextDto(BaseModel):
 class ShopBasicContextDto(BaseModel):
     """Core shop facts safe to mention in concise replies."""
 
-    source_id: int | None = None
+    id: int | None = None
     name: str | None = None
     province_name: str | None = None
     city_name: str | None = None
@@ -137,7 +137,7 @@ class ShopCommentContextDto(BaseModel):
 class ShopDetailContextDto(BaseModel):
     """Detailed shop payload split by section to reduce prompt ambiguity."""
 
-    source_id: int | None = None
+    id: int | None = None
     basic: ShopBasicContextDto
     hours: ShopHoursContextDto | None = None
     pricing: ShopPricingContextDto | None = None
@@ -149,7 +149,7 @@ class ShopDetailContextDto(BaseModel):
 class RouteContextDto(BaseModel):
     """Navigation block for final route explanation."""
 
-    destination_source_id: int | None = None
+    destination_id: int | None = None
     destination_name: str | None = None
     provider: str | None = None
     mode: str | None = None

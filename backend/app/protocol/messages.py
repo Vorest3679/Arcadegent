@@ -99,12 +99,20 @@ class ArcadeTitleDto(BaseModel):
     comment: str | None = None
 
 
+class ArcadeOpeningHoursDto(BaseModel):
+    """Opening interval for one weekday; ``close`` may be ``"+1 HH:MM"`` (next day)."""
+
+    day: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    open: str
+    close: str
+
+
 class ArcadeShopSummaryDto(BaseModel):
     """Summary representation for listing/search APIs."""
 
+    id: int
     source: str
-    source_id: int
-    source_url: str
+    country_code: str | None = None
     name: str
     name_pinyin: str | None = None
     address: str | None = None
@@ -121,8 +129,9 @@ class ArcadeShopSummaryDto(BaseModel):
     locked: int | str | None = None
     ea_status: int | str | None = None
     price: str | int | float | None = None
-    start_time: int | str | None = None
-    end_time: int | str | None = None
+    # Hours as numbers; fractions are minutes (23.5 = 23:30) and values past 24 run into the next day.
+    start_time: int | float | str | None = None
+    end_time: int | float | str | None = None
     fav_count: int | None = None
     updated_at: str | None = None
     arcade_count: int = 0
@@ -135,6 +144,7 @@ class ArcadeShopDetailDto(ArcadeShopSummaryDto):
 
     comment: str | None = None
     url: str | None = None
+    opening_hours: list[ArcadeOpeningHoursDto] | None = None
     image_thumb: dict[str, Any] | None = None
     events: list[dict[str, Any]] = Field(default_factory=list)
     arcades: list[ArcadeTitleDto] = Field(default_factory=list)

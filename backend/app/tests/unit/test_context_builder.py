@@ -132,7 +132,7 @@ def test_context_builder_injects_directory_and_detail_blocks(tmp_path: Path) -> 
             },
             "shops": [
                 {
-                    "source_id": 1,
+                    "id": 1,
                     "name": "Alpha",
                     "city_name": "Shanghai",
                     "transport": "Metro line 2",
@@ -197,7 +197,7 @@ def test_context_builder_injects_route_block_before_shop_details(tmp_path: Path)
     state = AgentSessionState(session_id="s2", active_subagent="main_agent")
     state.working_memory.update(
         {
-            "shop": {"source_id": 7, "name": "Bravo", "city_name": "Shanghai"},
+            "shop": {"id": 7, "name": "Bravo", "city_name": "Shanghai"},
             "route": {
                 "provider": "amap",
                 "mode": "walking",

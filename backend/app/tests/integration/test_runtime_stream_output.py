@@ -195,7 +195,7 @@ def test_tool_arguments_split_across_provider_chunks_execute_once(tmp_path: Path
 
     payload = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma", "page_size": 3}).json()
     assert payload["reply"] == "found Gamma"
-    assert payload["shops"] and payload["shops"][0]["source_id"] == 10
+    assert payload["shops"] and payload["shops"][0]["id"] == 10
     events = _stream_events(client, payload["session_id"], run_id=payload["run_id"])
     started = [event for event in events if event["event"] == "tool.started"]
     assert [(e["data"]["tool"], e["data"]["call_id"]) for e in started] == [("db_query_tool", "call_1")]

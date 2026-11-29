@@ -36,7 +36,7 @@ def test_health_arcades_and_chat(tmp_path: Path) -> None:
     assert listing.status_code == 200
     body = listing.json()
     assert body["total"] == 1
-    assert body["items"][0]["source_id"] == 10
+    assert body["items"][0]["id"] == 10
 
     chat_resp = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma", "page_size": 3})
     assert chat_resp.status_code == 200
@@ -46,7 +46,7 @@ def test_arcade_list_enriches_geo_and_writes_cache(tmp_path: Path) -> None:
     cache_path = tmp_path / "arcade_geo_cache.json"
     row = {
         "source": "bemanicn",
-        "source_id": 21,
+        "id": 21,
         "source_url": "https://map.bemanicn.com/s/21",
         "name": "Geo Arcade",
         "address": "Nanjing Road",
@@ -78,7 +78,7 @@ def test_arcade_list_supports_shop_name_search_without_title_matches(tmp_path: P
         [
             {
                 "source": "bemanicn",
-                "source_id": 31,
+                "id": 31,
                 "source_url": "https://map.bemanicn.com/s/31",
                 "name": "星际传奇人民广场店",
                 "name_pinyin": "xing-ji-chuan-qi-ren-min-guang-chang-dian",
@@ -86,7 +86,7 @@ def test_arcade_list_supports_shop_name_search_without_title_matches(tmp_path: P
             },
             {
                 "source": "bemanicn",
-                "source_id": 32,
+                "id": 32,
                 "source_url": "https://map.bemanicn.com/s/32",
                 "name": "Gamma Arcade",
                 "arcades": [{"title_name": "maimai", "quantity": 2}],
@@ -97,7 +97,7 @@ def test_arcade_list_supports_shop_name_search_without_title_matches(tmp_path: P
     by_shop_name = client.get("/api/arcades", params={"shop_name": "星际传奇"})
     assert by_shop_name.status_code == 200
     assert by_shop_name.json()["total"] == 1
-    assert by_shop_name.json()["items"][0]["source_id"] == 31
+    assert by_shop_name.json()["items"][0]["id"] == 31
 
     by_title_as_shop_name = client.get("/api/arcades", params={"shop_name": "maimai"})
     assert by_title_as_shop_name.status_code == 200
@@ -106,7 +106,7 @@ def test_arcade_list_supports_shop_name_search_without_title_matches(tmp_path: P
     legacy_keyword = client.get("/api/arcades", params={"keyword": "maimai"})
     assert legacy_keyword.status_code == 200
     assert legacy_keyword.json()["total"] == 1
-    assert legacy_keyword.json()["items"][0]["source_id"] == 32
+    assert legacy_keyword.json()["items"][0]["id"] == 32
 
 def test_arcade_list_supports_title_name_filter(tmp_path: Path) -> None:
     client = _build_client_with_rows(
@@ -114,21 +114,21 @@ def test_arcade_list_supports_title_name_filter(tmp_path: Path) -> None:
         [
             {
                 "source": "bemanicn",
-                "source_id": 41,
+                "id": 41,
                 "source_url": "https://map.bemanicn.com/s/41",
                 "name": "星际传奇一号店",
                 "arcades": [{"title_name": "CHUNITHM", "quantity": 1}],
             },
             {
                 "source": "bemanicn",
-                "source_id": 42,
+                "id": 42,
                 "source_url": "https://map.bemanicn.com/s/42",
                 "name": "星际传奇二号店",
                 "arcades": [{"title_name": "SOUND VOLTEX", "quantity": 1}],
             },
             {
                 "source": "bemanicn",
-                "source_id": 43,
+                "id": 43,
                 "source_url": "https://map.bemanicn.com/s/43",
                 "name": "Delta Arcade",
                 "arcades": [{"title_name": "CHUNITHM", "quantity": 1}],
@@ -143,12 +143,12 @@ def test_arcade_list_supports_title_name_filter(tmp_path: Path) -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["total"] == 1
-    assert payload["items"][0]["source_id"] == 41
+    assert payload["items"][0]["id"] == 41
 
 def test_arcade_detail_returns_geo(tmp_path: Path) -> None:
     row = {
         "source": "bemanicn",
-        "source_id": 22,
+        "id": 22,
         "source_url": "https://map.bemanicn.com/s/22",
         "name": "Detail Geo Arcade",
         "address": "Xidan",
@@ -204,21 +204,21 @@ def test_arcades_api_supports_title_quantity_sorting(tmp_path: Path) -> None:
         [
             {
                 "source": "bemanicn",
-                "source_id": 10,
+                "id": 10,
                 "source_url": "https://map.bemanicn.com/s/10",
                 "name": "Gamma Arcade",
                 "arcades": [{"title_name": "maimai", "quantity": 1}],
             },
             {
                 "source": "bemanicn",
-                "source_id": 11,
+                "id": 11,
                 "source_url": "https://map.bemanicn.com/s/11",
                 "name": "Delta Arcade",
                 "arcades": [{"title_name": "maimai", "quantity": 4}],
             },
             {
                 "source": "bemanicn",
-                "source_id": 12,
+                "id": 12,
                 "source_url": "https://map.bemanicn.com/s/12",
                 "name": "Epsilon Arcade",
                 "arcades": [{"title_name": "sdvx", "quantity": 2}],
@@ -238,7 +238,7 @@ def test_arcades_api_supports_title_quantity_sorting(tmp_path: Path) -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["total"] == 3
-    assert [row["source_id"] for row in payload["items"]] == [11, 10, 12]
+    assert [row["id"] for row in payload["items"]] == [11, 10, 12]
 
 def test_arcades_api_supports_distance_sorting(tmp_path: Path) -> None:
     client = _build_client_with_rows(
@@ -246,7 +246,7 @@ def test_arcades_api_supports_distance_sorting(tmp_path: Path) -> None:
         [
             {
                 "source": "bemanicn",
-                "source_id": 10,
+                "id": 10,
                 "source_url": "https://map.bemanicn.com/s/10",
                 "name": "Near Arcade",
                 "longitude_wgs84": 116.397428,
@@ -255,7 +255,7 @@ def test_arcades_api_supports_distance_sorting(tmp_path: Path) -> None:
             },
             {
                 "source": "bemanicn",
-                "source_id": 11,
+                "id": 11,
                 "source_url": "https://map.bemanicn.com/s/11",
                 "name": "Far Arcade",
                 "longitude_wgs84": 116.407428,
@@ -279,5 +279,5 @@ def test_arcades_api_supports_distance_sorting(tmp_path: Path) -> None:
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["total"] == 2
-    assert [row["source_id"] for row in payload["items"]] == [10, 11]
+    assert [row["id"] for row in payload["items"]] == [10, 11]
     assert payload["items"][0]["distance_m"] == 0

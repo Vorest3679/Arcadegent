@@ -6,7 +6,25 @@ from typing import Any, Literal
 
 import httpx
 
+from app.infra.db.identity import shop_id_of
 from app.infra.db.online.config import SupabaseRepositoryConfig
+
+
+def _with_shop_id(row: dict[str, Any]) -> dict[str, Any]:
+    """Expose the single-source ``source_id`` as the merged catalog ``id``.
+
+    Per-row upstream refs are dropped so online and JSONL rows have the same
+    ``id`` + ``source`` shape.
+    """
+    cleaned = {
+        key: value
+        for key, value in row.items()
+        if key not in {"source_id", "source_url", "sources", "shop_key"}
+    }
+    if cleaned.get("id") is not None:
+        return cleaned
+    shop_id = shop_id_of(row)
+    return {**cleaned, "id": shop_id} if shop_id is not None else cleaned
 
 
 class SupabaseArcadeRepository:
@@ -67,7 +85,8 @@ class SupabaseArcadeRepository:
             "p_has_arcades": has_arcades,
             "p_page": page,
             "p_page_size": page_size,
-            "p_sort_by": sort_by,
+            # The deployed RPC only knows the single-source column name.
+            "p_sort_by": "source_id" if sort_by == "id" else sort_by,
             "p_sort_order": sort_order,
             "p_sort_title_name": sort_title_name,
             "p_origin_lng": origin_lng,
@@ -114,15 +133,18 @@ class SupabaseArcadeRepository:
             raise RuntimeError(
                 f"supabase_rpc_invalid_shape:arcadegent_search_shops:{preview}"
             )
-        return [row for row in rows if isinstance(row, dict)], total
+        return [_with_shop_id(row) for row in rows if isinstance(row, dict)], total
 
-    def get_shop(self, source_id: int) -> dict[str, Any] | None:
-        payload = self._rpc("arcadegent_get_shop", {"p_source_id": source_id})
+    def get_shop(self, shop_id: int) -> dict[str, Any] | None:
+        # The deployed RPC stays single-source and keys rows by ``source_id``;
+        # BEMANICN ids are preserved in the merged catalog, so the lookup is
+        # unchanged for the online read model.
+        payload = self._rpc("arcadegent_get_shop", {"p_source_id": shop_id})
         if payload is None:
             return None
         if not isinstance(payload, dict):
             raise RuntimeError("supabase_rpc_invalid_response:arcadegent_get_shop")
-        return payload
+        return _with_shop_id(payload)
 
     def list_provinces(self) -> list[dict[str, str]]:
         return self._list_regions(level="province", parent_code=None)

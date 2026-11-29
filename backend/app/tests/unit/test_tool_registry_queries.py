@@ -25,7 +25,7 @@ def test_tool_registry_can_lookup_one_shop(tmp_path: Path) -> None:
         allowed_tools=["db_query_tool"],
     ))
     assert result.status == "completed"
-    assert result.output["shop"]["source_id"] == 1
+    assert result.output["shop"]["id"] == 1
 
 def test_tool_registry_normalizes_city_name_in_city_code_field(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path)
@@ -49,28 +49,28 @@ def test_tool_registry_normalizes_city_name_in_city_code_field(tmp_path: Path) -
     ))
     assert result.status == "completed"
     assert result.output["total"] == 1
-    assert result.output["shops"][0]["source_id"] == 1
+    assert result.output["shops"][0]["id"] == 1
 
 def test_tool_registry_supports_title_quantity_sorting(tmp_path: Path) -> None:
     data_path = tmp_path / "shops_sort.jsonl"
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha Arcade",
             "arcades": [{"title_name": "maimai", "quantity": 1}],
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Beta Arcade",
             "arcades": [{"title_name": "maimai", "quantity": 3}],
         },
         {
             "source": "bemanicn",
-            "source_id": 3,
+            "id": 3,
             "source_url": "https://map.bemanicn.com/s/3",
             "name": "Gamma Arcade",
             "arcades": [{"title_name": "sdvx", "quantity": 5}],
@@ -98,7 +98,7 @@ def test_tool_registry_supports_title_quantity_sorting(tmp_path: Path) -> None:
     ))
     assert result.status == "completed"
     assert result.output["total"] == 3
-    assert [row["source_id"] for row in result.output["shops"]] == [2, 1, 3]
+    assert [row["id"] for row in result.output["shops"]] == [2, 1, 3]
     assert result.output["query"]["sort_by"] == "title_quantity"
     assert result.output["query"]["sort_order"] == "desc"
     assert result.output["query"]["sort_title_name"] == "maimai"
@@ -108,14 +108,14 @@ def test_tool_registry_backfills_sort_title_name_from_keyword(tmp_path: Path) ->
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Alpha Arcade",
             "arcades": [{"title_name": "maimai DX", "quantity": 2}],
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Beta Arcade",
             "arcades": [{"title_name": "maimai DX", "quantity": 5}],
@@ -142,7 +142,7 @@ def test_tool_registry_backfills_sort_title_name_from_keyword(tmp_path: Path) ->
         allowed_tools=["db_query_tool"],
     ))
     assert result.status == "completed"
-    assert [row["source_id"] for row in result.output["shops"]] == [2, 1]
+    assert [row["id"] for row in result.output["shops"]] == [2, 1]
     assert result.output["query"]["sort_title_name"] == "maimai"
 
 def test_tool_registry_supports_distance_sorting(tmp_path: Path) -> None:
@@ -150,7 +150,7 @@ def test_tool_registry_supports_distance_sorting(tmp_path: Path) -> None:
     rows = [
         {
             "source": "bemanicn",
-            "source_id": 1,
+            "id": 1,
             "source_url": "https://map.bemanicn.com/s/1",
             "name": "Near Arcade",
             "longitude_wgs84": 116.397428,
@@ -159,7 +159,7 @@ def test_tool_registry_supports_distance_sorting(tmp_path: Path) -> None:
         },
         {
             "source": "bemanicn",
-            "source_id": 2,
+            "id": 2,
             "source_url": "https://map.bemanicn.com/s/2",
             "name": "Far Arcade",
             "longitude_wgs84": 116.407428,
@@ -189,14 +189,14 @@ def test_tool_registry_supports_distance_sorting(tmp_path: Path) -> None:
         allowed_tools=["db_query_tool"],
     ))
     assert result.status == "completed"
-    assert [row["source_id"] for row in result.output["shops"]] == [1, 2]
+    assert [row["id"] for row in result.output["shops"]] == [1, 2]
     assert result.output["shops"][0]["distance_m"] == 0
     assert result.output["query"]["sort_by"] == "distance"
     assert result.output["query"]["origin_coord_system"] == "wgs84"
 
 def test_result_selection_tool_resolves_only_runtime_candidates(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path)
-    context = {"artifacts": {"search_candidates": [{"source_id": 1, "name": "Alpha Arcade"}]}}
+    context = {"artifacts": {"search_candidates": [{"id": 1, "name": "Alpha Arcade"}]}}
     prepared, hydrated = _run(registry.prepare_arguments(
         tool_name="result_selection_tool", raw_arguments={"selected_shop_ids": [1]}, runtime_context=context,
     ))
@@ -207,4 +207,4 @@ def test_result_selection_tool_resolves_only_runtime_candidates(tmp_path: Path) 
     assert hydrated == ["selected_shops"]
     assert result.status == "completed"
     assert result.output["selected_shop_ids"] == [1]
-    assert [shop["source_id"] for shop in result.output["shops"]] == [1]
+    assert [shop["id"] for shop in result.output["shops"]] == [1]

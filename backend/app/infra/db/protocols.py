@@ -41,8 +41,8 @@ class ArcadeRepository(Protocol):
         """Filter and paginate arcade shops."""
         ...
 
-    def get_shop(self, source_id: int) -> dict[str, Any] | None:
-        """Fetch one shop by source id."""
+    def get_shop(self, shop_id: int) -> dict[str, Any] | None:
+        """Fetch one shop by its merged-catalog id."""
         ...
 
     def list_provinces(self) -> list[dict[str, str]]:

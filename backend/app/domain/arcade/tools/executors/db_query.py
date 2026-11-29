@@ -10,6 +10,7 @@ from app.agent.tools.base import ToolOutcome
 from app.agent.tools.spec import ToolContext
 from app.domain.arcade.tools.executor_utils import as_region_code_or_name
 from app.domain.arcade.tools.geo_outlier_filter import filter_geo_outliers, row_coordinates
+from app.infra.db.identity import shop_id_of
 from app.infra.observability.logger import get_logger
 
 logger = get_logger(__name__)
@@ -30,6 +31,14 @@ def _is_nearby_search_request(memory: dict[str, Any]) -> bool:
         return True
     message = str(last_request.get("message") or "").lower()
     return bool(re.search(r"附近|最近|nearby|nearest|near me|near ", message))
+
+
+def _with_shop_id(row: Any) -> Any:
+    """Ensure a shop row carries the merged catalog ``id``."""
+    if not isinstance(row, dict) or row.get("id") is not None:
+        return row
+    shop_id = shop_id_of(row)
+    return {**row, "id": shop_id} if shop_id is not None else row
 
 
 def _coerce_float(value: Any) -> float | None:
@@ -164,7 +173,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
 
     shop_id = args.get("shop_id")
     if shop_id is not None:
-        shop = tool.get_shop(shop_id)
+        shop = _with_shop_id(tool.get_shop(shop_id))
         artifacts = ()
         if isinstance(shop, dict):
             artifacts = (
@@ -181,7 +190,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
                     scope="turn",
                     promote=False,
                     append=True,
-                    append_key="source_id",
+                    append_key="id",
                 ),
             )
         return ToolOutcome(output={"shop": shop}, artifacts=artifacts)
@@ -244,13 +253,13 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
         int(args["page_size"]),
         total,
     )
+    rows = [_with_shop_id(row) for row in rows]
     rows, removed_outliers = _apply_geo_outlier_filter(rows, origin_lng, origin_lat)
     if removed_outliers:
         sample = []
         for row, distance_km in removed_outliers[:5]:
-            source_id = row.get("source_id")
             sample.append({
-                "source_id": source_id if type(source_id) is int else None,
+                "id": row.get("id"),
                 "distance_km": round(distance_km, 1),
             })
         logger.info(
@@ -298,7 +307,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
                 scope="turn",
                 promote=False,
                 append=True,
-                append_key="source_id",
+                append_key="id",
             ),
             Artifact("total", total, scope="session"),
         ),
