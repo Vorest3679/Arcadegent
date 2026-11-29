@@ -390,7 +390,7 @@ def test_benchmark_has_broad_city_and_landmark_coverage(tmp_path, monkeypatch):
     assert len(target_rows) >= 18
     assert all(sum(row["city_name"] == city for row in target_rows) >= 3 for city in requested_cities)
     expected_ids = {sid for case in cfg.cases for turn in case.turns for sid in (turn.shop_ids or [])}
-    targets = [row for row in target_rows if row["source_id"] in expected_ids]
+    targets = [row for row in target_rows if row["id"] in expected_ids]
     assert all(sum(row["city_name"] == city for row in targets) >= 3 for city in requested_cities)
 
 
@@ -417,12 +417,12 @@ def test_real_benchmark_targets_are_retrievable_by_production_store():
                                    city_name=target["city"], title_name=target["title"])
         # Name search is fuzzy: e.g. 南京鸽屋 also retrieves its 仙林 branch.
         # The case specifies 金銮大厦, so its final oracle remains the one ID.
-        assert target["source_id"] in [s["source_id"] for s in shops], target
-        assert [s["source_id"] for s in shops if s["address"] == target["address"]] == [target["source_id"]], target
+        assert target["id"] in [s["id"] for s in shops], target
+        assert [s["id"] for s in shops if s["address"] == target["address"]] == [target["id"]], target
     for city, lng, lat, ids in [("上海市", 121.47, 31.23, [6, 1]), ("北京市", 116.37, 39.90, [2, 4])]:
         shops, _ = store.list_shops(**defaults, city_name=city, title_name="maimai", sort_by="distance",
                                    sort_order="asc", origin_lng=lng, origin_lat=lat, origin_coord_system="wgs84")
-        assert [s["source_id"] for s in shops if s["source_id"] in ids] == ids
+        assert [s["id"] for s in shops if s["id"] in ids] == ids
 
 
 def test_empty_clarification_does_not_require_a_fake_query_artifact():

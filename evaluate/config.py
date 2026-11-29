@@ -174,12 +174,15 @@ def load(env_file=BASE / ".env", models=None, cases_file=None, repeat=None) -> C
         raise ValueError("duplicate case IDs")
     data = path(values.get("EVAL_DATA", "fixtures/arcades/synthetic.jsonl"))
     rows = [json.loads(line) for line in data.read_text().splitlines() if line.strip()]
+    def row_id(row):
+        return row.get("id", row.get("source_id")) if isinstance(row, dict) else None
+
     if not rows or any(not isinstance(row, dict) or any(row.get(k) in (None, "") for k in
-                      ["source", "source_id", "source_url", "name"]) or type(row.get("source_id")) is not int for row in rows):
-        raise ConfigError("EVAL_DATA requires nonempty rows with source, integer source_id, source_url and name")
-    ids = {row["source_id"] for row in rows}
+                      ["source", "name"]) or type(row_id(row)) is not int for row in rows):
+        raise ConfigError("EVAL_DATA requires nonempty rows with source, integer id and name")
+    ids = {row_id(row) for row in rows}
     if len(ids) != len(rows):
-        raise ConfigError("EVAL_DATA contains duplicate source_id values")
+        raise ConfigError("EVAL_DATA contains duplicate id values")
     for case in cases:
         for turn in case.turns:
             expected_ids = set(turn.shop_ids or []) | set(turn.required_shop_ids) | set(turn.forbidden_shop_ids) | set(turn.ordered_prefix)

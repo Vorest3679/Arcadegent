@@ -46,7 +46,7 @@ def test_frozen_search_oracle(filters, expected):
                      has_arcades=None, page=1, page_size=10, sort_order="asc")
     arguments.update(filters)
     shops, total = store.list_shops(**arguments)
-    assert [shop["source_id"] for shop in shops] == expected
+    assert [shop["id"] for shop in shops] == expected
     if filters.get("page_size") == 1:
         assert total == 2
     else:

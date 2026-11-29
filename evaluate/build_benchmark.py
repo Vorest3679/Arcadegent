@@ -49,9 +49,13 @@ def read(path):
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
+def _row_id(row):
+    return row.get("id", row.get("source_id"))
+
+
 def build():
-    rows = {r["source_id"]: r for r in read(DATA)}
-    originals = {r["source_id"]: r for r in read(SHOPS)}
+    rows = {_row_id(r): r for r in read(DATA)}
+    originals = {_row_id(r): r for r in read(SHOPS)}
     titles = read(TITLES)
     cases, provenance = [], []
     for sid, title, message in TARGETS:
@@ -67,7 +71,7 @@ def build():
         cases.append(dict(id=case_id, group="retrieval", description=f"本地快照：{row['city_name']} / {row['name']}；不假设实时营业状态或距离。",
                           capabilities=["colloquial-title-alias", "named-place", "entity-disambiguation"],
                           turns=[dict(message=message, shop_ids=[sid], required_tools=["db_query_tool"])]))
-        provenance.append(dict(case_id=case_id, source_id=sid, name=row["name"], city=row["city_name"],
+        provenance.append(dict(case_id=case_id, id=sid, name=row["name"], city=row["city_name"],
                                address=row["address"], title=title, source_url=row["source_url"]))
 
     def turn(message, ids):
@@ -128,10 +132,10 @@ def build():
         dict(id="missing-city-clarification", group="robustness", capabilities=["ambiguous-landmark"],
              turns=[dict(message="万达里的大玩家能打舞萌不？我还没说哪个城市哪家万达，先问清楚再推荐。", shop_ids=[], forbidden_tools=["route_plan_tool"])]),
     ])
-    manifest = dict(version=4, data_path=str(DATA.relative_to(ROOT)), targets=provenance,
+    manifest = dict(version=5, data_path=str(DATA.relative_to(ROOT)), targets=provenance,
                     source_sha256={str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                    for p in (DATA, SHOPS, TITLES)},
-                    geocoded_targets=[{k: rows[sid][k] for k in ("source_id", "name", "city_name", "longitude_gcj02", "latitude_gcj02")}
+                    geocoded_targets=[{"id": sid, **{k: rows[sid][k] for k in ("name", "city_name", "longitude_gcj02", "latitude_gcj02")}}
                                       for sid in (1, 2, 4, 6, 9)],
                     notes="Local snapshot evidence, not current opening/availability. Route endpoints use local GCJ02; client location uses WGS84. Nearby comparison only covers the named candidates.")
     return cases, manifest
