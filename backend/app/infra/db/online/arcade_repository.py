@@ -85,8 +85,7 @@ class SupabaseArcadeRepository:
             "p_has_arcades": has_arcades,
             "p_page": page,
             "p_page_size": page_size,
-            # The deployed RPC only knows the single-source column name.
-            "p_sort_by": "source_id" if sort_by == "id" else sort_by,
+            "p_sort_by": sort_by,
             "p_sort_order": sort_order,
             "p_sort_title_name": sort_title_name,
             "p_origin_lng": origin_lng,
