@@ -519,23 +519,48 @@ python scripts/etl/merge_arcade_sources.py \
 
 两条记录只有在 `nearcade_id = 10000 + bemanicn_id` 且创建时间一致时才合并，其余各自保留。合并产物为每家门店分配一个全局唯一的整数 `id`：有 BEMANICN 记录的门店沿用原编号，仅 nearcade 门店使用 `10000000 + nearcade_id`；上游 `source_id` 只在合并时使用，输出只保留顶层 `source`，不再保留逐行来源链接。详情接口为 `GET /api/arcades/{id}`。把 `ARCADE_DATA_JSONL` 指向 `--runtime-output` 产物即可加载合并数据。字段与规则见 [datasets/arcades/README.md](datasets/arcades/README.md)。
 
-合并数据目前只支持 JSONL 模式：现有 Supabase RPC 仍按单一 `source_id` 查询，`sync_supabase.py` 也只读取 BEMANICN 产物。
+合并数据可以继续只走 JSONL 模式，也可以先应用 Supabase 合并目录迁移再导入。
 
 ### 3. 可选同步到 Supabase
 
-确认 `.env` 中已经配置 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY` 后，可以先 dry run：
+先在目标项目应用迁移；现有单源记录会保留，`catalog_id` 自动回填为原 `source_id`：
 
 ```bash
-python scripts/etl/sync_supabase.py --dry-run
+supabase db push --linked
 ```
 
-确认数量无误后再执行同步：
+确认 `.env` 中已经配置 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY` 后，先预览小批量 payload，再去掉 `--dry-run` 写入少量样本验证新字段：
 
 ```bash
-python scripts/etl/sync_supabase.py
+# 预览
+python -m scripts.etl.sync_supabase \
+  --merged \
+  --shops-path data/processed/merged/arcade_shops.jsonl \
+  --shop-ids 1,2,10000002,10000012 \
+  --skip-geo-cache \
+  --batch-id merged-preview-$(date +%Y%m%dT%H%M%S) \
+  --dry-run
+
+# 写入
+python -m scripts.etl.sync_supabase \
+  --merged \
+  --shops-path data/processed/merged/arcade_shops.jsonl \
+  --shop-ids 1,2,10000002,10000012 \
+  --skip-geo-cache \
+  --batch-id merged-preview-$(date +%Y%m%dT%H%M%S)
 ```
 
-`sync_supabase.py` 会读取 `data/processed/bemanicn/` 下的规范化产物，并通过 Supabase PostgREST 写入 `arcade_shops`、`arcade_titles` 和 `ingest_runs`。`SUPABASE_SERVICE_ROLE_KEY` 只允许在后端或本地脚本环境使用，不要写入前端环境变量或提交到仓库。
+`--merged` 会从合并 JSONL 生成 `arcade_shops` 与 `arcade_titles` 行：`catalog_id` 使用统一 `id`，`source_id` 从编号规则还原，只用于和标题表连接。小批量确认后，全量导入为：
+
+```bash
+python -m scripts.etl.sync_supabase \
+  --merged \
+  --shops-path data/processed/merged/arcade_shops.jsonl \
+  --skip-geo-cache \
+  --batch-id merged-full-$(date +%Y%m%dT%H%M%S)
+```
+
+`sync_supabase.py` 通过 Supabase PostgREST 写入 `arcade_shops`、`arcade_titles` 和 `ingest_runs`；`--shop-ids`/`--limit` 只用于分批验证。`SUPABASE_SERVICE_ROLE_KEY` 只允许在后端或本地脚本环境使用，不要写入前端环境变量或提交到仓库。
 
 ### 4. 可选补全机种图标
 
