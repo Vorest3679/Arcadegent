@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { getArcadeGcjPoint } from "../../lib/amap/coords";
+import { shopIdOf } from "../../lib/shopId";
 import { useArcadeBrowserStore } from "../../stores/arcadeBrowserStore";
 import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "../../types";
 import { ARCADE_TITLE_OPTIONS } from "./titleOptions";
@@ -50,7 +51,7 @@ export function ArcadeSearchPanel({
   const loading = useArcadeBrowserStore((state) => state.loading);
   const error = useArcadeBrowserStore((state) => state.error);
   const paged = useArcadeBrowserStore((state) => state.paged);
-  const selectedSourceId = useArcadeBrowserStore((state) => state.selectedSourceId);
+  const selectedShopId = useArcadeBrowserStore((state) => state.selectedShopId);
   const setShopName = useArcadeBrowserStore((state) => state.setShopName);
   const setTitleName = useArcadeBrowserStore((state) => state.setTitleName);
   const setProvinceCode = useArcadeBrowserStore((state) => state.setProvinceCode);
@@ -152,7 +153,7 @@ export function ArcadeSearchPanel({
               <NativeSelectOption value="title_quantity">指定机种机台数</NativeSelectOption>
               <NativeSelectOption value="arcade_count">机种数</NativeSelectOption>
               <NativeSelectOption value="updated_at">更新时间</NativeSelectOption>
-              <NativeSelectOption value="source_id">来源 ID</NativeSelectOption>
+              <NativeSelectOption value="id">编号</NativeSelectOption>
             </NativeSelect>
           )}
         </Field>
@@ -191,7 +192,8 @@ export function ArcadeSearchPanel({
       <ul className="grid gap-2">
         {paged.items.map((item) => {
           const mapped = Boolean(getArcadeGcjPoint(item));
-          const active = item.source_id === selectedSourceId;
+          const itemId = shopIdOf(item);
+          const active = itemId !== null && itemId === selectedShopId;
           const distanceText =
             typeof item.distance_m === "number"
               ? item.distance_m >= 1000
@@ -199,12 +201,12 @@ export function ArcadeSearchPanel({
                 : `${Math.round(item.distance_m)} m`
               : null;
           return (
-            <li key={item.source_id}>
+            <li key={itemId ?? item.name}>
               <button
                 type="button"
                 onClick={() => onSelectShop(item)}
                 aria-pressed={active}
-                data-testid={`arcade-list-item-${item.source_id}`}
+                data-testid={`arcade-list-item-${itemId ?? "legacy"}`}
                 className={cn(
                   "grid w-full gap-1 rounded-lg border bg-card p-3 text-left transition hover:border-primary/40",
                   active && "border-primary/60 bg-accent/50 ring-2 ring-primary/15"

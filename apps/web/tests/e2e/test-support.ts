@@ -2,9 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 const ARCADES = [
   {
+    id: 101,
     source: "bemanicn",
-    source_id: 101,
-    source_url: "https://map.bemanicn.com/s/101",
     name: "Arcade One",
     address: "Nanjing East Road",
     province_code: "310000000000",
@@ -28,9 +27,8 @@ const ARCADES = [
     }
   },
   {
+    id: 102,
     source: "bemanicn",
-    source_id: 102,
-    source_url: "https://map.bemanicn.com/s/102",
     name: "Arcade No Geo",
     address: "Unknown Mall",
     province_code: "310000000000",
@@ -44,9 +42,8 @@ const ARCADES = [
     geo: null
   },
   {
+    id: 103,
     source: "bemanicn",
-    source_id: 103,
-    source_url: "https://map.bemanicn.com/s/103",
     name: "Arcade Three",
     address: "People Square",
     province_code: "310000000000",
@@ -71,24 +68,61 @@ const ARCADES = [
   }
 ];
 
-const DETAILS: Record<number, object> = {
-  101: {
+// A nearcade-only shop lives in the reserved id block (10000000 + nearcade id).
+const NEARCADE_ONLY = {
+  id: 10000101,
+  source: "nearcade",
+  country_code: "JP",
+  name: "Tokyo Arcade",
+  address: "Akihabara",
+  province_code: "JP-13",
+  province_name: "东京都",
+  city_code: "JP:64500",
+  city_name: "东京",
+  county_code: null,
+  county_name: null,
+  updated_at: "2026-07-01T00:00:00Z",
+  arcade_count: 1,
+  geo: {
+    gcj02: { lng: 139.77, lat: 35.69, coord_system: "gcj02", source: "catalog", precision: "exact" },
+    wgs84: { lng: 139.77, lat: 35.69, coord_system: "wgs84", source: "catalog", precision: "exact" },
+    source: "catalog",
+    precision: "exact"
+  }
+};
+
+const DETAILS: Record<string, Record<string, unknown>> = {
+  "101": {
     ...ARCADES[0],
     transport: "Line 2",
     comment: "First detail",
+    opening_hours: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((day) => ({
+      day,
+      open: "10:00",
+      close: "+1 02:00"
+    })),
     arcades: [{ title_id: 1, title_name: "maimai DX", quantity: 2, version: "2026" }]
   },
-  102: {
+  "102": {
     ...ARCADES[1],
     transport: "Bus",
     comment: "No geo detail",
     arcades: [{ title_id: 2, title_name: "CHUNITHM", quantity: 1, version: "2026" }]
   },
-  103: {
+  "103": {
     ...ARCADES[2],
     transport: "Line 1",
     comment: "Third detail",
     arcades: [{ title_id: 3, title_name: "SDVX", quantity: 4, version: "2026" }]
+  },
+  "10000101": {
+    ...NEARCADE_ONLY,
+    comment: null,
+    opening_hours: [
+      ...["mon", "tue", "wed", "thu", "fri"].map((day) => ({ day, open: "10:00", close: "21:00" })),
+      ...["sat", "sun"].map((day) => ({ day, open: "09:30", close: "23:00" }))
+    ],
+    arcades: [{ title_id: 1, title_name: "maimai DX", quantity: 4, version: "PRiSM" }]
   }
 };
 
@@ -408,8 +442,12 @@ export async function releaseStreamFrame(page: Page, key: string) {
   await page.evaluate((name) => (window as any).__ARCADEGENT_RELEASE__?.(name), key);
 }
 
-export async function installApiMocks(page: Page, options: { totalPages?: number } = {}) {
+export async function installApiMocks(
+  page: Page,
+  options: { totalPages?: number; withNearcadeOnlyShop?: boolean } = {}
+) {
   const totalPages = options.totalPages ?? 1;
+  const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
   await page.route("**/api/chat/sessions**", async (route) => {
     await route.fulfill({ json: [] });
@@ -441,20 +479,27 @@ export async function installApiMocks(page: Page, options: { totalPages?: number
   await page.route("**/api/arcades?**", async (route) => {
     const requestUrl = new URL(route.request().url());
     const pageNumber = Number(requestUrl.searchParams.get("page") ?? "1");
-    const items = totalPages > 1 && pageNumber > 1 ? [ARCADES[2]] : ARCADES;
+    const items = totalPages > 1 && pageNumber > 1 ? [ARCADES[2]] : firstPage;
     await route.fulfill({
       json: {
         items,
         page: pageNumber,
         page_size: 20,
-        total: totalPages > 1 ? 21 : ARCADES.length,
+        total: totalPages > 1 ? 21 : firstPage.length,
         total_pages: totalPages
       }
     });
   });
+  // Details are served by the single merged-id route; a regression to the
+  // composite route would hit an unmocked URL and fail loudly.
   await page.route("**/api/arcades/*", async (route) => {
-    const id = Number(route.request().url().split("/").pop());
-    await route.fulfill({ json: DETAILS[id] });
+    const rawId = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const detail = DETAILS[rawId];
+    if (!detail) {
+      await route.fulfill({ status: 404, json: { detail: "not found" } });
+      return;
+    }
+    await route.fulfill({ json: detail });
   });
 }
 

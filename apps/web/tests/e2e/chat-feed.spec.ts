@@ -123,7 +123,7 @@ test("route events upsert one map item per round", () => {
 });
 
 test("selected shops fill the round's map before the run ends", () => {
-  const shop = { source: "bemanicn", source_id: 7, source_url: "u", name: "Arcade Seven", arcade_count: 1 };
+  const shop = { id: 7, source: "bemanicn", name: "Arcade Seven", arcade_count: 1 };
   let feed = appendUser(EMPTY_FEED, "q", "t0");
   feed = applyRunEvent(feed, envelope(1, "domain.arcade.results_ready", { shops: [shop, "junk"] }));
   const [map] = feed.items.filter((item) => item.kind === "map");

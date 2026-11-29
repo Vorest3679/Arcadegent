@@ -6,6 +6,7 @@ import { AmapMapCanvas } from "../map/AmapMapCanvas";
 import { AmapRouteOverlay } from "../map/AmapRouteOverlay";
 import { AmapShopMarkers } from "../map/AmapShopMarkers";
 import { MapActionBar, type MapAction } from "../map/MapActionBar";
+import { formatOpeningHours } from "./arcadeBrowserUtils";
 
 export type ArcadeDetailViewModel = {
   mapCenter: GeoPoint | null;
@@ -34,10 +35,15 @@ export function ArcadeDetailPanel({
   const detailLoading = useArcadeBrowserStore((state) => state.detailLoading);
   const detailError = useArcadeBrowserStore((state) => state.detailError);
   const mapRuntime = useArcadeBrowserStore((state) => state.mapRuntime);
-  const selectedSourceId = useArcadeBrowserStore((state) => state.selectedSourceId);
+  const selectedShopId = useArcadeBrowserStore((state) => state.selectedShopId);
   const setMapRuntime = useArcadeBrowserStore((state) => state.setMapRuntime);
   const setMapStatus = useArcadeBrowserStore((state) => state.setMapStatus);
   const shouldLoadMap = Boolean(selectedArcade);
+  const openingHours = formatOpeningHours(
+    selectedDetail?.opening_hours,
+    selectedArcade?.start_time,
+    selectedArcade?.end_time
+  );
   const positionHint = view.selectedPoint
     ? `地图坐标：${view.selectedPoint.lng.toFixed(6)}, ${view.selectedPoint.lat.toFixed(6)}`
     : view.mapCenter || view.selectedRegionLabel
@@ -63,7 +69,7 @@ export function ArcadeDetailPanel({
               runtime={mapRuntime}
               shop={selectedArcade}
               point={view.selectedPoint}
-              selectedSourceId={selectedSourceId}
+              selectedShopId={selectedShopId}
               onSelectShop={onMarkerSelect}
             />
             <AmapRouteOverlay runtime={mapRuntime} route={null} />
@@ -91,6 +97,11 @@ export function ArcadeDetailPanel({
           <h3 className="text-lg font-semibold" data-testid="browser-detail-title">{selectedArcade.name}</h3>
           <p className="text-sm">{selectedArcade.address || "暂无地址"}</p>
           <p className="text-sm text-muted-foreground">{selectedArcade.transport || "暂无交通信息"}</p>
+          {openingHours.length ? (
+            <p className="text-sm text-muted-foreground" data-testid="arcade-opening-hours">
+              营业时间：{openingHours.join("；")}
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">{positionHint}</p>
           <MapActionBar actions={view.actions} />
           {selectedDetail ? (

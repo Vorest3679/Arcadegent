@@ -9,6 +9,7 @@ import {
 } from "../../lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../../lib/amap/uri";
 import { hasMapContent } from "../../lib/mapArtifacts";
+import { shopIdOf } from "../../lib/shopId";
 import type { AgentMapScene, ArcadeSummary, ChatMapArtifacts, GeoPoint, RouteSummary } from "../../types";
 import { AmapMapCanvas, type AmapRuntime } from "./AmapMapCanvas";
 import { AmapRouteOverlay } from "./AmapRouteOverlay";
@@ -82,11 +83,15 @@ function firstShopWithGeo(shops: ArcadeSummary[]): ArcadeSummary | null {
   return shops.find((shop) => Boolean(getArcadeGcjPoint(shop))) ?? null;
 }
 
-function findShop(shops: ArcadeSummary[], sourceId?: number | null): ArcadeSummary | null {
-  if (sourceId == null) {
+function findShop(shops: ArcadeSummary[], shopId?: number | null): ArcadeSummary | null {
+  if (shopId == null) {
     return null;
   }
-  return shops.find((shop) => shop.source_id === sourceId) ?? null;
+  return shops.find((shop) => shopIdOf(shop) === shopId) ?? null;
+}
+
+function defaultSelectedId(artifacts: ChatMapArtifacts): number | null {
+  return shopIdOf(artifacts.destination ?? firstShopWithGeo(artifacts.shops) ?? artifacts.shops[0] ?? null);
 }
 
 function getFallbackRegionName(shop?: ArcadeSummary | null): string {
@@ -100,17 +105,15 @@ function routeDestinationPoint(route: RouteSummary | null, destination?: ArcadeS
 export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "full" }: AgentMapCardProps) {
   const [mapRuntime, setMapRuntime] = useState<AmapRuntime | null>(null);
   const [mapStatus, setMapStatus] = useState<MapStatus>({ state: "idle", message: "" });
-  const [selectedSourceId, setSelectedSourceId] = useState<number | null>(() => {
-    return artifacts.destination?.source_id ?? firstShopWithGeo(artifacts.shops)?.source_id ?? artifacts.shops[0]?.source_id ?? null;
-  });
+  const [selectedShopId, setSelectedShopId] = useState<number | null>(() => defaultSelectedId(artifacts));
 
   const normalizedRoute = useMemo(() => normalizeRouteToGcj02(artifacts.route), [artifacts.route]);
   const scene = readPayloadScene(artifacts.view_payload) ?? (normalizedRoute ? "agent_route" : "agent_candidates");
   const isRouteScene = scene === "agent_route";
   const hasRoute = isRouteScene && Boolean(normalizedRoute);
   const isRoutePending = isRouteScene && artifacts.route_pending && !normalizedRoute;
-  const destination = artifacts.destination ?? findShop(artifacts.shops, selectedSourceId) ?? artifacts.shops[0] ?? null;
-  const selectedShop = findShop(artifacts.shops, selectedSourceId) ?? destination ?? firstShopWithGeo(artifacts.shops);
+  const destination = artifacts.destination ?? findShop(artifacts.shops, selectedShopId) ?? artifacts.shops[0] ?? null;
+  const selectedShop = findShop(artifacts.shops, selectedShopId) ?? destination ?? firstShopWithGeo(artifacts.shops);
   const selectedPoint = getArcadeGcjPoint(selectedShop);
   const destinationPoint = routeDestinationPoint(normalizedRoute, destination);
   const clientOrigin = artifacts.client_location ? approximateWgs84ToGcj02(artifacts.client_location) : null;
@@ -135,16 +138,17 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
     : selectedPoint ?? getArcadeGcjPoint(firstShopWithGeo(artifacts.shops));
   const mapZoom = hasRoute ? 13 : selectedPoint ? 14 : 11;
 
+  const destinationId = shopIdOf(artifacts.destination);
   useEffect(() => {
-    const nextSelected =
-      artifacts.destination?.source_id ?? firstShopWithGeo(artifacts.shops)?.source_id ?? artifacts.shops[0]?.source_id ?? null;
-    setSelectedSourceId((current) => {
-      if (current != null && artifacts.shops.some((shop) => shop.source_id === current)) {
+    const nextSelected = defaultSelectedId(artifacts);
+    setSelectedShopId((current) => {
+      if (current != null && artifacts.shops.some((shop) => shopIdOf(shop) === current)) {
         return current;
       }
       return nextSelected;
     });
-  }, [artifacts.destination?.source_id, artifacts.shops]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when the shops or destination change
+  }, [destinationId, artifacts.shops]);
 
   const handleMapRuntimeChange = useCallback((runtime: AmapRuntime | null) => {
     setMapRuntime(runtime);
@@ -268,7 +272,7 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
           <AmapShopMarkers
             runtime={mapRuntime}
             shops={artifacts.shops}
-            selectedSourceId={selectedSourceId}
+            selectedShopId={selectedShopId}
             onSelectShop={() => undefined}
           />
         ) : null}
@@ -312,8 +316,8 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
           <AmapShopMarkers
             runtime={mapRuntime}
             shops={artifacts.shops}
-            selectedSourceId={selectedSourceId}
-            onSelectShop={(shop) => setSelectedSourceId(shop.source_id)}
+            selectedShopId={selectedShopId}
+            onSelectShop={(shop) => setSelectedShopId(shopIdOf(shop))}
           />
         ) : null}
         {mapStatusText ? (
@@ -340,14 +344,15 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
         <ul className="grid gap-2">
           {artifacts.shops.slice(0, 6).map((shop) => {
             const mapped = Boolean(getArcadeGcjPoint(shop));
-            const active = shop.source_id === selectedSourceId;
+            const shopId = shopIdOf(shop);
+            const active = shopId !== null && shopId === selectedShopId;
             return (
-              <li key={shop.source_id}>
+              <li key={shopId ?? shop.name}>
                 <button
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setSelectedSourceId(shop.source_id)}
-                  data-testid={`agent-candidate-${shop.source_id}`}
+                  onClick={() => setSelectedShopId(shopId)}
+                  data-testid={`agent-candidate-${shopId}`}
                   className={cn(
                     "grid w-full gap-0.5 rounded-lg border bg-card px-3 py-2 text-left transition hover:border-primary/40",
                     active && "border-primary/60 ring-2 ring-primary/15"

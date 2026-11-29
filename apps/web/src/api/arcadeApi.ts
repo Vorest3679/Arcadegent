@@ -29,8 +29,8 @@ export async function listArcades(params: {
   return fetchJson<PagedArcades>(buildUrl("/api/arcades", params));
 }
 
-export async function getArcadeDetail(sourceId: number): Promise<ArcadeDetail> {
-  return fetchJson<ArcadeDetail>(buildUrl(`/api/arcades/${sourceId}`));
+export async function getArcadeDetail(shopId: number): Promise<ArcadeDetail> {
+  return fetchJson<ArcadeDetail>(buildUrl(`/api/arcades/${encodeURIComponent(String(shopId))}`));
 }
 
 export async function listProvinces(): Promise<RegionItem[]> {

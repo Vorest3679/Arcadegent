@@ -91,6 +91,42 @@ test("ArcadeBrowser renders detailed cabinet information", async ({ page }) => {
   await expect(page.getByTestId("arcade-title-list").getByText("maimai DX", { exact: true })).toBeVisible();
   await expect(page.getByText("数量：2", { exact: true })).toBeVisible();
   await expect(page.getByText("版本：2026", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("arcade-opening-hours")).toHaveText("营业时间：每天 10:00-次日02:00");
+});
+
+test("ArcadeBrowser uses merged ids for list, markers and detail", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page, { withNearcadeOnlyShop: true });
+  const detailPaths: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/arcades/")) {
+      detailPaths.push(path);
+    }
+  });
+
+  await page.goto("/arcades");
+  const bemanicn = page.getByTestId("arcade-list-item-101");
+  const nearcade = page.getByTestId("arcade-list-item-10000101");
+  await expect(bemanicn).toBeVisible();
+  await expect(nearcade).toBeVisible();
+
+  await nearcade.click();
+  await expect(nearcade).toHaveAttribute("aria-pressed", "true");
+  await expect(bemanicn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Tokyo Arcade");
+  await expect(page.getByTestId("map-marker-10000101")).toBeVisible();
+  await expect(page.getByTestId("map-marker-101")).toHaveCount(0);
+  await expect(page.getByTestId("arcade-opening-hours")).toHaveText(
+    "营业时间：周一至周五 10:00-21:00；周六至周日 09:30-23:00"
+  );
+
+  await bemanicn.click();
+  await expect(bemanicn).toHaveAttribute("aria-pressed", "true");
+  await expect(nearcade).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+
+  expect(detailPaths).toEqual(["/api/arcades/10000101", "/api/arcades/101"]);
 });
 
 test("sidebar switches between chat and arcade views", async ({ page }) => {

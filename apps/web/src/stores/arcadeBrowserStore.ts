@@ -17,7 +17,7 @@ export type ArcadeMapStatus = {
 };
 
 export type SelectedRegionPoint = {
-  sourceId: number;
+  shopId: number;
   query: string;
   label: string;
   point: GeoPoint;
@@ -48,7 +48,7 @@ type ArcadeBrowserStore = {
   detail: ArcadeDetail | null;
   detailLoading: boolean;
   detailError: string;
-  selectedSourceId: number | null;
+  selectedShopId: number | null;
   paged: PagedArcades;
   mapRuntime: AmapRuntime | null;
   mapStatus: ArcadeMapStatus;
@@ -71,7 +71,7 @@ type ArcadeBrowserStore = {
   setDetail: (detail: ArcadeDetail | null) => void;
   setDetailLoading: (detailLoading: boolean) => void;
   setDetailError: (detailError: string) => void;
-  setSelectedSourceId: (selectedSourceId: number | null) => void;
+  setSelectedShopId: (selectedShopId: number | null) => void;
   setPaged: (paged: PagedArcades) => void;
   setMapRuntime: (mapRuntime: AmapRuntime | null) => void;
   setMapStatus: (state: ArcadeMapStatus["state"], message?: string) => void;
@@ -97,7 +97,7 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   detail: null,
   detailLoading: false,
   detailError: "",
-  selectedSourceId: null,
+  selectedShopId: null,
   paged: EMPTY_PAGED_ARCADES,
   mapRuntime: null,
   mapStatus: { state: "idle", message: "" },
@@ -133,7 +133,7 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   setDetail: (detail) => set({ detail }),
   setDetailLoading: (detailLoading) => set({ detailLoading }),
   setDetailError: (detailError) => set({ detailError }),
-  setSelectedSourceId: (selectedSourceId) => set({ selectedSourceId }),
+  setSelectedShopId: (selectedShopId) => set({ selectedShopId }),
   setPaged: (paged) => set({ paged }),
   setMapRuntime: (mapRuntime) => set({ mapRuntime }),
   setMapStatus: (state, message = "") => set({ mapStatus: { state, message } }),

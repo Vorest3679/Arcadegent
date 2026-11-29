@@ -3,6 +3,7 @@ import { getArcadeDetail, listArcades, listCities, listCounties, listProvinces }
 import { convertClientLocationToGcj02, geocodeAddressToGcj02, getArcadeGcjPoint } from "../lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../lib/amap/uri";
 import { warmupClientLocationCache } from "../lib/clientLocation";
+import { shopIdOf } from "../lib/shopId";
 import { useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
 import type { ArcadeSummary, GeoPoint } from "../types";
 import { ArcadeDetailPanel, type ArcadeDetailViewModel } from "./arcade/ArcadeDetailPanel";
@@ -24,7 +25,7 @@ export function ArcadeBrowser() {
   const paged = useArcadeBrowserStore((state) => state.paged);
   const detail = useArcadeBrowserStore((state) => state.detail);
   const detailError = useArcadeBrowserStore((state) => state.detailError);
-  const selectedSourceId = useArcadeBrowserStore((state) => state.selectedSourceId);
+  const selectedShopId = useArcadeBrowserStore((state) => state.selectedShopId);
   const mapRuntime = useArcadeBrowserStore((state) => state.mapRuntime);
   const mapStatus = useArcadeBrowserStore((state) => state.mapStatus);
   const clientLocation = useArcadeBrowserStore((state) => state.clientLocation);
@@ -128,8 +129,8 @@ export function ArcadeBrowser() {
   }, [clientLocation, mapRuntime]);
 
   const selectedSummary = useMemo(
-    () => paged.items.find((item) => item.source_id === selectedSourceId) ?? null,
-    [paged.items, selectedSourceId]
+    () => paged.items.find((item) => shopIdOf(item) === selectedShopId) ?? null,
+    [paged.items, selectedShopId]
   );
 
   const loadDetailForItem = useCallback(async (item: ArcadeSummary) => {
@@ -138,7 +139,7 @@ export function ArcadeBrowser() {
     store.setDetailLoading(true);
     store.setDetailError("");
     try {
-      const payload = await getArcadeDetail(item.source_id);
+      const payload = await getArcadeDetail(item.id);
       if (requestId !== detailRequestIdRef.current) {
         return;
       }
@@ -157,13 +158,15 @@ export function ArcadeBrowser() {
     }
   }, []);
 
+  const detailShopId = shopIdOf(detail);
   const selectShop = useCallback(async (item: ArcadeSummary) => {
-    useArcadeBrowserStore.getState().setSelectedSourceId(item.source_id);
-    if (detail?.source_id === item.source_id && !detailError) {
+    const itemId = shopIdOf(item);
+    useArcadeBrowserStore.getState().setSelectedShopId(itemId);
+    if (detailShopId === itemId && !detailError) {
       return;
     }
     await loadDetailForItem(item);
-  }, [detail?.source_id, detailError, loadDetailForItem]);
+  }, [detailShopId, detailError, loadDetailForItem]);
 
   async function runSearch(page = 1): Promise<void> {
     const state = useArcadeBrowserStore.getState();
@@ -192,10 +195,10 @@ export function ArcadeBrowser() {
       const latestStore = useArcadeBrowserStore.getState();
       latestStore.setPaged(payload);
 
-      const existing = payload.items.find((item) => item.source_id === latestStore.selectedSourceId) ?? null;
+      const existing = payload.items.find((item) => shopIdOf(item) === latestStore.selectedShopId) ?? null;
       if (!existing) {
         detailRequestIdRef.current += 1;
-        latestStore.setSelectedSourceId(null);
+        latestStore.setSelectedShopId(null);
         latestStore.setDetail(null);
         latestStore.setDetailError("");
         latestStore.setDetailLoading(false);
@@ -203,8 +206,8 @@ export function ArcadeBrowser() {
         latestStore.setMapStatus("idle");
         return;
       }
-      latestStore.setSelectedSourceId(existing.source_id);
-      if (latestStore.detail?.source_id !== existing.source_id || latestStore.detailError) {
+      latestStore.setSelectedShopId(shopIdOf(existing));
+      if (shopIdOf(latestStore.detail) !== shopIdOf(existing) || latestStore.detailError) {
         await loadDetailForItem(existing);
       }
     } catch (err) {
@@ -223,7 +226,7 @@ export function ArcadeBrowser() {
     await runSearch(1);
   }
 
-  const selectedArcade = detail?.source_id === selectedSourceId ? detail : selectedSummary;
+  const selectedArcade = detail && detailShopId === selectedShopId ? detail : selectedSummary;
   const selectedDetail = isArcadeDetail(selectedArcade) ? selectedArcade : null;
   const selectedCatalogPoint = getArcadeGcjPoint(selectedArcade);
   const selectedKnownRegionCenter = useMemo(() => getKnownRegionCenter(selectedArcade), [selectedArcade]);
@@ -243,7 +246,7 @@ export function ArcadeBrowser() {
       const point = await geocodeAddressToGcj02(mapRuntime.AMap, selectedRegionQuery, selectedArcade.city_name);
       if (!cancelled && point) {
         useArcadeBrowserStore.getState().setSelectedRegionPoint({
-          sourceId: selectedArcade.source_id,
+          shopId: shopIdOf(selectedArcade) ?? 0,
           query: selectedRegionQuery,
           label: selectedRegionLabel,
           point
@@ -267,7 +270,7 @@ export function ArcadeBrowser() {
   let selectedRegionCenterPoint: GeoPoint | null = null;
   if (
     selectedRegionPoint
-    && selectedRegionPoint.sourceId === selectedArcade?.source_id
+    && selectedRegionPoint.shopId === shopIdOf(selectedArcade)
     && selectedRegionPoint.query === selectedRegionQuery
   ) {
     selectedRegionCenterPoint = selectedRegionPoint.point;

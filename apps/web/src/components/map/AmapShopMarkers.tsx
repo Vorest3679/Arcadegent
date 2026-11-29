@@ -7,6 +7,7 @@ AmapShopMarkers 组件负责在高德地图上渲染机厅位置的标记，
 import { useEffect, useRef } from "react";
 import type { ArcadeSummary, GeoPoint } from "../../types";
 import { getArcadeGcjPoint, toLngLatTuple } from "../../lib/amap/coords";
+import { shopIdOf } from "../../lib/shopId";
 import type { AmapRuntime } from "./AmapMapCanvas";
 
 type AmapShopMarkersProps = {
@@ -14,7 +15,7 @@ type AmapShopMarkersProps = {
   shops?: ArcadeSummary[];
   shop?: ArcadeSummary | null;
   point?: GeoPoint | null;
-  selectedSourceId?: number | null;
+  selectedShopId?: number | null;
   onSelectShop?: (shop: ArcadeSummary) => void;
 };
 
@@ -34,12 +35,13 @@ function escapeHtml(value: string): string {
 }
 
 function markerHtml(shop: ArcadeSummary, selected: boolean): string {
+  const shopId = escapeHtml(String(shopIdOf(shop) ?? "legacy"));
   return `
     <button
       type="button"
       class="amap-shop-marker${selected ? " is-selected" : ""}"
-      data-testid="map-marker-${shop.source_id}"
-      data-source-id="${shop.source_id}"
+      data-testid="map-marker-${shopId}"
+      data-shop-id="${shopId}"
       aria-label="${escapeHtml(shop.name)}"
     ></button>
   `;
@@ -80,7 +82,7 @@ export function AmapShopMarkers({
   shops,
   shop,
   point,
-  selectedSourceId,
+  selectedShopId,
   onSelectShop
 }: AmapShopMarkersProps) {
   const markersRef = useRef<any[]>([]);
@@ -105,7 +107,7 @@ export function AmapShopMarkers({
       entries.push({
         shop: item,
         point: itemPoint,
-        selected: item.source_id === selectedSourceId || (!shops?.length && item.source_id === shop?.source_id)
+        selected: shopIdOf(item) === selectedShopId || (!shops?.length && shopIdOf(item) === shopIdOf(shop))
       });
     });
 
@@ -144,7 +146,7 @@ export function AmapShopMarkers({
       }
       markersRef.current = [];
     };
-  }, [onSelectShop, point, runtime, selectedSourceId, shop, shops]);
+  }, [onSelectShop, point, runtime, selectedShopId, shop, shops]);
 
   return null;
 }

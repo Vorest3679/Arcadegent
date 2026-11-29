@@ -93,3 +93,58 @@ export function getArcadeRegionZoom(arcade?: ArcadeSummary | null): number {
 export function isArcadeDetail(arcade?: ArcadeSummary | ArcadeDetail | null): arcade is ArcadeDetail {
   return Boolean(arcade && Array.isArray((arcade as ArcadeDetail).arcades));
 }
+
+const WEEKDAY_LABELS: Record<string, string> = {
+  mon: "周一",
+  tue: "周二",
+  wed: "周三",
+  thu: "周四",
+  fri: "周五",
+  sat: "周六",
+  sun: "周日"
+};
+
+// Hours as numbers: minutes are fractions (23.5 = 23:30), values past 24 run into the next day.
+function formatHourNumber(value: number): string {
+  const nextDay = value >= 24;
+  const minutes = Math.round((value % 24) * 60);
+  const clock = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  return nextDay ? `次日${clock}` : clock;
+}
+
+// Groups consecutive weekdays that share an interval: "周一至周五 10:00-22:00".
+// Rows without a weekly schedule fall back to the legacy start/end hour pair.
+export function formatOpeningHours(
+  hours: ArcadeDetail["opening_hours"],
+  startTime?: ArcadeDetail["start_time"],
+  endTime?: ArcadeDetail["end_time"]
+): string[] {
+  if (!hours?.length) {
+    const start = typeof startTime === "number" ? formatHourNumber(startTime) : null;
+    const end = typeof endTime === "number" ? formatHourNumber(endTime) : null;
+    if (start && end) {
+      return [`每天 ${start}-${end}`];
+    }
+    if (start || end) {
+      return [start ? `每日 ${start} 起` : `每日至 ${end} 止`];
+    }
+    return [];
+  }
+  const groups: Array<{ days: string[]; interval: string }> = [];
+  for (const item of hours) {
+    const interval = `${item.open}-${item.close.replace("+1 ", "次日")}`;
+    const day = WEEKDAY_LABELS[item.day] ?? item.day;
+    const last = groups[groups.length - 1];
+    if (last && last.interval === interval) {
+      last.days.push(day);
+    } else {
+      groups.push({ days: [day], interval });
+    }
+  }
+  if (groups.length === 1) {
+    return [`每天 ${groups[0].interval}`];
+  }
+  return groups.map(({ days, interval }) =>
+    `${days.length === 1 ? days[0] : `${days[0]}至${days[days.length - 1]}`} ${interval}`
+  );
+}
