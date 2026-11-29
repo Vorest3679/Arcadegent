@@ -1,7 +1,7 @@
 # Arcadegent
 
-Arcadegent 是一个面向音游机厅检索、Agent 问答和路线建议的全栈应用。当前公开仓库保留应用运行、Agent 编排、地图渲染、数据采集脚本和部署相关代码；抓取产物、运行缓存和生产密钥不随仓库公开。
-注：数据源来自于全国音游地图：https://map.bemanicn.com/ 
+Arcadegent 是一个面向音游机厅检索、Agent 问答和路线建议的全栈应用。当前公开仓库保留应用运行、Agent 编排、地图渲染、数据采集脚本、部署相关代码和一份合并机厅数据集；抓取产物、运行缓存和生产密钥不随仓库公开。
+注：数据源来自于全国音游地图 https://map.bemanicn.com/ 与 nearcade https://nearcade.cn/ （海外门店经 nearcade 收录自 Zenius -I- vanisher.com），合并数据集见 [datasets/arcades](datasets/arcades/README.md)。
 
 QQ群：1091316877
 
@@ -406,7 +406,7 @@ SSE 事件流依赖长连接，Nginx 配置里 `/api/stream/` 已关闭 bufferin
 
 - `GET /health`：健康检查、数据加载状态、tool provider 和 MCP discovery 状态
 - `GET /api/arcades`：机厅列表、筛选、排序和分页
-- `GET /api/arcades/{source_id}`：机厅详情
+- `GET /api/arcades/{id}`：机厅详情（合并目录的全局唯一整数 ID）
 - `GET /api/regions/provinces`：省份列表
 - `GET /api/regions/cities`：城市列表，参数 `province_code`
 - `GET /api/regions/counties`：区县列表，参数 `city_code`
@@ -451,9 +451,9 @@ Skill 使用标准 Agent Skills 格式，通过目录自动发现，正文和引
 
 ## 数据说明
 
-公开仓库包含数据采集和 ETL 脚本，但不包含真实机厅数据、抓取产物、运行缓存或生产数据库迁移。后端只要求运行时提供兼容的数据源：
+仓库在 [`datasets/arcades/`](datasets/arcades/README.md) 公开一份合并后的机厅数据集：由 BEMANICN 全国音游地图与 [nearcade](https://github.com/Naptie/nearcade) 种子快照合并并脱敏，覆盖国内外 7,500 余家门店，nearcade 衍生部分以 MPL-2.0 提供。使用时请保留其中列出的来源署名。除此之外，抓取产物、运行缓存和生产数据库迁移不随仓库公开。后端只要求运行时提供兼容的数据源：
 
-- JSONL 模式：设置 `ARCADE_DATA_SOURCE=jsonl`，并让 `ARCADE_DATA_JSONL` 指向本地私有 JSONL 文件。
+- JSONL 模式：设置 `ARCADE_DATA_SOURCE=jsonl`，并让 `ARCADE_DATA_JSONL` 指向本地 JSONL 文件。公开数据集是脱敏的发布格式，后端加载用的完整字段版本由下文“合并 nearcade 种子快照”一节的脚本生成到私有目录。
 - 数据库模式：设置 `ARCADE_DATA_SOURCE=supabase`，并配置对应数据库连接变量。
 - Docker 模式：宿主机 `data/` 会挂载到后端容器的 `/app/data`，适合放置本地私有 JSONL 和运行缓存。
 
@@ -501,6 +501,25 @@ ETL 会输出 `arcade_shops.jsonl`、`arcade_titles.jsonl`、`bad_rows.jsonl`、
 ARCADE_DATA_SOURCE=jsonl
 ARCADE_DATA_JSONL=data/processed/bemanicn/arcade_shops.jsonl
 ```
+
+### 2b. 合并 nearcade 种子快照（可选）
+
+[nearcade](https://github.com/Naptie/nearcade) 在 `data/seed/` 发布了全球门店的脱敏快照（MPL-2.0）。下载固定提交的 `shops.json` 与 `regions.json` 后，可以把它与上一步的 BEMANICN 数据合并，同时生成后端读模型和公开数据集：
+
+```bash
+python scripts/etl/merge_arcade_sources.py \
+  --bemanicn data/raw/bemanicn/shops_detail.jsonl \
+  --nearcade-shops <下载目录>/shops.json \
+  --nearcade-regions <下载目录>/regions.json \
+  --seed-commit <nearcade 提交哈希> \
+  --runtime-output data/processed/merged/arcade_shops.jsonl \
+  --dataset-dir datasets/arcades \
+  --report data/processed/merged/qa_report.json
+```
+
+两条记录只有在 `nearcade_id = 10000 + bemanicn_id` 且创建时间一致时才合并，其余各自保留。合并产物为每家门店分配一个全局唯一的整数 `id`：有 BEMANICN 记录的门店沿用原编号，仅 nearcade 门店使用 `10000000 + nearcade_id`；上游 `source_id` 只在合并时使用，输出只保留顶层 `source`，不再保留逐行来源链接。详情接口为 `GET /api/arcades/{id}`。把 `ARCADE_DATA_JSONL` 指向 `--runtime-output` 产物即可加载合并数据。字段与规则见 [datasets/arcades/README.md](datasets/arcades/README.md)。
+
+合并数据目前只支持 JSONL 模式：现有 Supabase RPC 仍按单一 `source_id` 查询，`sync_supabase.py` 也只读取 BEMANICN 产物。
 
 ### 3. 可选同步到 Supabase
 
@@ -562,7 +581,7 @@ pnpm run test:e2e
 
 ## License
 
-本项目采用 MIT License，详见根目录 [LICENSE](LICENSE)。项目中的第三方依赖、地图服务、数据源及本地评测数据可能适用各自的许可或使用条款。
+本项目采用 MIT License，详见根目录 [LICENSE](LICENSE)。[`datasets/arcades/`](datasets/arcades/README.md) 下的数据文件例外，以 Mozilla Public License 2.0 发布，见该目录的 LICENSE。项目中的第三方依赖、地图服务、数据源及本地评测数据可能适用各自的许可或使用条款。
 
 ## 故障排查
 

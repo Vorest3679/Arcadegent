@@ -28,6 +28,7 @@
 | [智能体地图结果渲染](./dev-details/智能体地图结果渲染.md) | 后端 artifacts 契约与前端地图渲染 |
 | [前端聊天信息流与 UI 架构](./dev-details/前端聊天信息流与UI架构.md) | 单一信息流数组、SSE 折叠与交接、shadcn/Tailwind UI 约定 |
 | [浏览器定位与逆地理编码](./dev-details/浏览器定位与逆地理编码.md) | 定位、逆地理与 Agent 上下文注入 |
+| [多源机厅身份与数据合并](./dev-details/多源机厅身份与数据合并.md) | 合并目录的单一整数 `id` 编号、BEMANICN 与 nearcade 种子合并规则、地区/坐标/营业时间规范化、旧单源数据兼容 |
 | [会话运行生命周期与 SSE](./dev-details/会话运行生命周期与SSE.md) | run 的接受、取消、收尾与 SSE 回放/结束条件 |
 | [会话加载性能优化](./dev-details/会话加载性能优化.md) | 会话列表/详情/删除的加载态、摘要搜索字段与数据库 select 投影 |
 | [ReAct 运行时核心逻辑](./dev-details/ReAct运行时核心逻辑.md) | 从 ReAct 出发讲解运行时：工具调用、artifact、多 agent、生命周期与领域注入、并发、SSE 事件 |
@@ -40,7 +41,7 @@
 
 以下内容不要写入公开文档或提交到仓库：
 
-- 真实机厅数据、抓取产物、运行缓存、QA/评测报告和数据库导出。
+- 真实机厅数据、抓取产物、运行缓存、QA/评测报告和数据库导出。唯一例外是 [`datasets/arcades/`](../datasets/arcades/README.md) 中经脱敏、带来源署名并以 MPL-2.0 发布的合并数据集；更新它只能通过 `scripts/etl/merge_arcade_sources.py` 重新生成。
 - 生产 `.env`、API key、Supabase service role key、地图服务密钥。
 - 可反推出私有数据规模、抓取批次或生产库结构的细节。
 - 计划草稿、issue 讨论、上线清单、临时调试输出、截图、浏览器 traces 和本机绝对路径。
