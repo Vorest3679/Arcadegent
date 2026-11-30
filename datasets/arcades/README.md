@@ -9,16 +9,14 @@
 | 来源 | 地址 | 说明 |
 | --- | --- | --- |
 | nearcade | <https://nearcade.cn> · <https://github.com/Naptie/nearcade> | 种子快照 `data/seed/shops.json`、`regions.json`，固定在提交 `fcbfd555c7b81c3d10a1ccc2460836ea55a9a90a`（数据截至 2026-08-18），以 MPL-2.0 发布 |
-| BEMANICN 全国音游地图 | <https://map.bemanicn.com> | 国内机厅目录；nearcade 国内门店也采集自此站 |
-| Zenius -I- vanisher.com | <https://zenius-i-vanisher.com/v5.2/arcades.php> | nearcade 海外门店的上游，经 nearcade 种子间接收录 |
+| BEMANICN 全国音游地图 | <https://map.bemanicn.com> | 国内机厅目录，项目初期数据采集来源于此 |
+| Zenius -I- vanisher.com | <https://zenius-i-vanisher.com/v5.2/arcades.php> | 海外门店的机厅目录 |
 
 数据集不保留逐行上游链接；来源归属、快照版本与许可以上方清单和 `manifest.json` 为准。
 
 ## 许可
 
-本目录下的数据文件（`arcades.jsonl`、`manifest.json`）作为 nearcade 种子数据的衍生作品，以 **Mozilla Public License 2.0** 提供，全文见同目录 [LICENSE](LICENSE)；仓库其余代码仍为根目录的 MIT License。
-
-其中来自 BEMANICN 全国音游地图的字段，以及仅见于 BEMANICN 的 216 家门店，按原站署名收录，不在 nearcade 的 MPL 授权范围内。若相关权利人提出异议，将按 `manifest.json` 记录的范围移除或替换。
+本目录下的数据文件（`arcades.jsonl`、`manifest.json`）作为 上述平台种子数据的衍生作品，以 **Mozilla Public License 2.0** 提供，全文见同目录 [LICENSE](LICENSE)；仓库其余代码仍为根目录的 MIT License。
 
 MPL-2.0 是文件级许可：再分发本数据文件或其修改版时，需随附 MPL-2.0 文本、保留来源与许可声明，修改后的文件仍须以 MPL-2.0 提供。数据中的机台说明为社区用户贡献内容，请勿将其用于识别或联系个人。
 
@@ -55,26 +53,3 @@ MPL-2.0 是文件级许可：再分发本数据文件或其修改版时，需随
 | `price` | 代币单价（仅 BEMANICN 提供） |
 | `created_at`, `updated_at` | 上游记录的创建与更新时间（UTC） |
 | `arcades` | 机台：`[{title_id, title_name, quantity, version, coin, comment}]`。`title_id` 两源同一套编号；`coin` 为 BEMANICN 的币数或 nearcade 的价格说明文本 |
-
-## 合并规则
-
-nearcade 国内门店从 BEMANICN 迁移而来，迁移时保留了 `nearcade_id = 10000 + bemanicn_id` 与原始创建时间。两条记录仅在 **ID 满足该规则且创建时间到秒一致** 时合并，不做名称或坐标模糊匹配：
-
-- 合并门店：名称、地址、坐标、机台、营业时间、更新时间取 nearcade（更新）；拼音、交通、代币价格与行政区划代码取 BEMANICN。
-- 其余门店各自保留，因此两源中个别同一实体仍可能各出现一次。
-- 输出阶段统一编号：沿用 BEMANICN ID；仅 nearcade 门店使用 `10000000 + nearcade_id`，不会与 BEMANICN 编号冲突。请始终用顶层 `id` 识别门店。
-- `source` 只表示主记录来源；合并行可能包含两源字段，逐行不再保留第二来源或上游链接。
-
-## 重新生成
-
-```bash
-python scripts/etl/merge_arcade_sources.py \
-  --bemanicn <BEMANICN shops JSONL> \
-  --nearcade-shops <nearcade data/seed/shops.json> \
-  --nearcade-regions <nearcade data/seed/regions.json> \
-  --seed-commit fcbfd555c7b81c3d10a1ccc2460836ea55a9a90a \
-  --dataset-dir datasets/arcades \
-  --runtime-output <私有目录>/arcade_shops.jsonl
-```
-
-`--runtime-output` 产出供后端 JSONL 模式加载的完整字段版本（含门店级说明），只放在私有目录，不要提交。

@@ -19,10 +19,8 @@ QQ群：1091316877
 ## 技术栈
 
 - Backend: Python 3.11+, FastAPI, Pydantic, httpx, FastMCP
-- Agent: OpenAI-compatible LLM provider, ReAct runtime, YAML subagent definitions, JSON Schema tool registry
 - Frontend: React 18, TypeScript, Vite, Zustand, marked, DOMPurify
 - Map: 高德 Web JS API, 高德 REST API, 高德 MCP endpoint
-- Data: JSONL 读模型、可选 Supabase 读模型、本地 JSON 会话存储
 - Tests: pytest, Playwright
 
 ## 目录结构
