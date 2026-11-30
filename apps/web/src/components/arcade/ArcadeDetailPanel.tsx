@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { Info, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { ArcadeDetail, ArcadeSummary, GeoPoint } from "../../types";
 import { useArcadeBrowserStore, type SelectedRegionPoint } from "../../stores/arcadeBrowserStore";
+import { sanitizeArcadeCommentHtml } from "../../lib/sanitizeArcadeComment";
 import { AmapMapCanvas } from "../map/AmapMapCanvas";
 import { AmapRouteOverlay } from "../map/AmapRouteOverlay";
 import { AmapShopMarkers } from "../map/AmapShopMarkers";
@@ -44,6 +46,12 @@ export function ArcadeDetailPanel({
     selectedArcade?.start_time,
     selectedArcade?.end_time
   );
+  const commentMarkup = useMemo(() => {
+    if (!selectedDetail?.comment_html) {
+      return null;
+    }
+    return sanitizeArcadeCommentHtml(selectedDetail.comment_html) || "暂无备注";
+  }, [selectedDetail?.comment_html]);
   const positionHint = view.selectedPoint
     ? `地图坐标：${view.selectedPoint.lng.toFixed(6)}, ${view.selectedPoint.lat.toFixed(6)}`
     : view.mapCenter || view.selectedRegionLabel
@@ -105,9 +113,20 @@ export function ArcadeDetailPanel({
           <p className="text-xs text-muted-foreground">{positionHint}</p>
           <MapActionBar actions={view.actions} />
           {selectedDetail ? (
-            <p className="flex gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+            <p
+              className="flex min-w-0 gap-2 rounded-md bg-muted px-3 py-2 text-sm"
+              data-testid="arcade-detail-comment"
+            >
               <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-              {selectedDetail.comment || "暂无备注"}
+              {commentMarkup ? (
+                <span
+                  className="min-w-0 break-words [&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2"
+                  data-testid="arcade-detail-comment-html"
+                  dangerouslySetInnerHTML={{ __html: commentMarkup }}
+                />
+              ) : (
+                <span className="min-w-0 whitespace-pre-wrap break-words">{selectedDetail.comment || "暂无备注"}</span>
+              )}
             </p>
           ) : null}
           {selectedDetail ? (

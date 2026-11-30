@@ -86,7 +86,22 @@ test("ArcadeBrowser renders detailed cabinet information", async ({ page }) => {
   await page.getByTestId("arcade-list-item-101").click();
 
   await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
-  await expect(page.getByText("First detail")).toBeVisible();
+  await expect(page.getByText("First detail", { exact: false })).toBeVisible();
+  const commentCard = page.getByTestId("arcade-detail-comment");
+  await expect(commentCard).toContainText("玩家交流群");
+  const commentLink = commentCard.getByRole("link", { name: "玩家交流群" });
+  await expect(commentLink).toHaveAttribute("href", /qm\.qq\.com/);
+  await expect(commentLink).toHaveAttribute("target", "_blank");
+  await expect(commentLink).toHaveAttribute("rel", /noopener noreferrer/);
+  await expect(commentCard.locator("script, img")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__ARCADE_COMMENT_PWNED__)).toBeUndefined();
+  const commentFitsViewport = await commentCard.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth;
+  });
+  expect(commentFitsViewport).toBe(true);
+  const commentDoesNotOverflow = await commentCard.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+  expect(commentDoesNotOverflow).toBe(true);
   await expect(page.getByRole("heading", { name: "机台信息（1）" })).toBeVisible();
   await expect(page.getByTestId("arcade-title-list").getByText("maimai DX", { exact: true })).toBeVisible();
   await expect(page.getByText("数量：2", { exact: true })).toBeVisible();

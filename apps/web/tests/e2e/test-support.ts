@@ -95,7 +95,12 @@ const DETAILS: Record<string, Record<string, unknown>> = {
   "101": {
     ...ARCADES[0],
     transport: "Line 2",
-    comment: "First detail",
+    comment:
+      'First detail <a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=h4abIDffFPIhLdBNNIZgJySXtCQDbzKjx&authKey=zvHROVi4UrqEb4%2FZxyCxH4y2wW9aQ0k&noverify=0&group_code=1001069741">玩家交流群</a>',
+    comment_html:
+      'First detail <a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=h4abIDffFPIhLdBNNIZgJySXtCQDbzKjx&authKey=zvHROVi4UrqEb4%2FZxyCxH4y2wW9aQ0k&noverify=0&group_code=1001069741" target="_blank" rel="noopener noreferrer">玩家交流群</a>' +
+      '<script>window.__ARCADE_COMMENT_PWNED__ = 1</script>' +
+      '<img src="/x" onerror="window.__ARCADE_COMMENT_PWNED__ = 2">',
     opening_hours: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((day) => ({
       day,
       open: "10:00",

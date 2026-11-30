@@ -143,6 +143,7 @@ class ArcadeShopDetailDto(ArcadeShopSummaryDto):
     """Detailed shop payload including titles/raw optional metadata."""
 
     comment: str | None = None
+    comment_html: str | None = None
     url: str | None = None
     opening_hours: list[ArcadeOpeningHoursDto] | None = None
     image_thumb: dict[str, Any] | None = None

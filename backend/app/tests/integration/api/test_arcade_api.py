@@ -172,6 +172,32 @@ def test_arcade_detail_returns_geo(tmp_path: Path) -> None:
     assert resp.status_code == 200
     assert resp.json()["geo"]["gcj02"]["lat"] == 39.9087
 
+
+def test_arcade_detail_exposes_sanitized_comment_html(tmp_path: Path) -> None:
+    original = (
+        "营业时间：每日 10:00-23:00\n"
+        '<a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=abc">玩家交流群</a>'
+        "<script>alert(1)</script>"
+    )
+    row = {
+        "source": "bemanicn",
+        "id": 23,
+        "source_url": "https://map.bemanicn.com/s/23",
+        "name": "Comment Arcade",
+        "comment": original,
+        "arcades": [],
+    }
+    client = _build_client_with_rows(tmp_path, [row])
+
+    payload = client.get("/api/arcades/23").json()
+
+    assert payload["comment"] == original
+    assert payload["comment_html"] == (
+        "营业时间：每日 10:00-23:00<br />"
+        '<a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&amp;k=abc" '
+        'target="_blank" rel="noopener noreferrer">玩家交流群</a>'
+    )
+
 def test_health_reports_mcp_tools_loaded_from_config_directory(tmp_path: Path) -> None:
     mcp_dir = tmp_path / "mcp_servers"
     mcp_dir.mkdir()

@@ -77,6 +77,7 @@ export type ArcadeTitle = {
 
 export type ArcadeDetail = ArcadeSummary & {
   comment?: string | null;
+  comment_html?: string | null;
   url?: string | null;
   opening_hours?: ArcadeOpeningHours[] | null;
   image_thumb?: Record<string, unknown> | null;

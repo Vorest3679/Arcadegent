@@ -15,6 +15,7 @@ from app.protocol.messages import (
     ClientLocationContext,
     RouteSummaryDto,
 )
+from app.services.arcade_comment import sanitize_comment_html
 from app.services.arcade_geo_resolver import ArcadeGeoResolver
 
 
@@ -86,9 +87,11 @@ class ArcadePayloadMapper:
 
     def detail_from_row(self, row: Mapping[str, Any]) -> ArcadeShopDetailDto:
         summary = self.summary_from_row(row)
+        comment = self._pick_optional_str(row.get("comment"))
         return ArcadeShopDetailDto(
             **summary.model_dump(mode="json"),
-            comment=self._pick_optional_str(row.get("comment")),
+            comment=comment,
+            comment_html=sanitize_comment_html(comment),
             url=self._pick_optional_str(row.get("url")),
             opening_hours=self._opening_hours(row.get("opening_hours")),
             image_thumb=row.get("image_thumb") if isinstance(row.get("image_thumb"), dict) else None,
