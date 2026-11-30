@@ -390,7 +390,7 @@ arcade_domain = ArcadeTurnDomain(payload_mapper=..., artifact_sink=artifact_sink
 react_runtime = ReactRuntime(..., domain=arcade_domain, artifacts=artifact_sink)
 ```
 
-`domain` を渡さなければ `BaseTurnDomain` が使われ、カーネルはそれでも 1 ターンを完走できます（`backend/app/tests/integration/test_runtime_kernel_domain.py` が最小の非ゲームセンタードメインで確認しています）。
+`domain` を渡さなければ `BaseTurnDomain` が使われ、カーネルはそれでも 1 ターンを完走できます（`backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` が最小の非ゲームセンタードメインで確認しています）。
 
 ドメインがカーネルに作用する方法は 2 種類あり、Vue にたとえられます：**ライフサイクル hook は状態を変え**（`mounted`、`updated` のように）、**プロトコル関数はデータを返します**（`computed`、`render` のように）。
 
@@ -630,7 +630,7 @@ sequenceDiagram
 | `KernelEvent` | `agent/runtime/events.py` | `session/events.py` が `RunEvent` として再エクスポートし、`AppEvent`、`ControlEvent` とともにイベント目録を構成 |
 | ログ | `agent/_logging.py` | 標準ライブラリのみに依存し、`get_logger` と秘匿化の補助（`log_ref` など）を提供。`infra.observability.logger` がこれを再利用し、handler と書式を担当 |
 
-境界を越えてよいのは `react_runtime.py` だけです（`ChatRequest`/`ChatResponse` を知る必要があるため）。`backend/app/tests/integration/test_runtime_package_boundary.py` が AST でこれらのモジュール（`TYPE_CHECKING` と関数内 import を含む）を検査し、境界を守っています。
+境界を越えてよいのは `react_runtime.py` だけです（`ChatRequest`/`ChatResponse` を知る必要があるため）。`backend/app/tests/integration/runtime/test_runtime_package_boundary.py` が AST でこれらのモジュール（`TYPE_CHECKING` と関数内 import を含む）を検査し、境界を守っています。
 
 ### 10.2 予約済み・未実装のもの
 
@@ -652,12 +652,12 @@ sequenceDiagram
 
 | テスト | 対象 |
 | --- | --- |
-| `backend/app/tests/integration/test_runtime_kernel_domain.py` | `BaseTurnDomain` と最小の非ゲームセンタードメインで `AgentKernel.run_turn` を直接実行 |
-| `backend/app/tests/integration/test_runtime_kernel_golden.py` | 代表的なシナリオのイベント列と永続化結果 |
-| `backend/app/tests/integration/test_runtime_stream_output.py` | ストリーミング出力と `output_id` のルール |
-| `backend/app/tests/integration/test_runtime_artifacts.py` | artifact のスコープ、無効化、昇格、スナップショット |
-| `backend/app/tests/integration/test_worker_runner.py` | worker キャンセル後の親状態の復元、証跡の一回限りの書き込み、`commit` の冪等性、派遣例外の失敗結果への変換 |
-| `backend/app/tests/integration/test_runtime_supervisor.py` | 並列セグメント、モデル順の commit、キャンセル時の後始末 |
-| `backend/app/tests/integration/test_runtime_package_boundary.py` | カーネルモジュールの import 境界 |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` | `BaseTurnDomain` と最小の非ゲームセンタードメインで `AgentKernel.run_turn` を直接実行 |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_golden.py` | 代表的なシナリオのイベント列と永続化結果 |
+| `backend/app/tests/integration/runtime/test_runtime_stream_output.py` | ストリーミング出力と `output_id` のルール |
+| `backend/app/tests/integration/runtime/test_runtime_artifacts.py` | artifact のスコープ、無効化、昇格、スナップショット |
+| `backend/app/tests/integration/runtime/test_worker_runner.py` | worker キャンセル後の親状態の復元、証跡の一回限りの書き込み、`commit` の冪等性、派遣例外の失敗結果への変換 |
+| `backend/app/tests/integration/runtime/test_runtime_supervisor.py` | 並列セグメント、モデル順の commit、キャンセル時の後始末 |
+| `backend/app/tests/integration/runtime/test_runtime_package_boundary.py` | カーネルモジュールの import 境界 |
 
-共有のテストダブルは `backend/app/tests/integration/_runtime_kernel_test_support.py` にあります。
+共有のテストダブルは `backend/app/tests/integration/support/_runtime_kernel_test_support.py` にあります。

@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.tests.integration._api_test_support import _build_client, _stub_provider_adapter
+from backend.app.tests.integration.support._api_test_support import _build_client, _stub_provider_adapter
 
 
 @pytest.mark.parametrize("path", ["/api/chat", "/api/chat/sessions"])

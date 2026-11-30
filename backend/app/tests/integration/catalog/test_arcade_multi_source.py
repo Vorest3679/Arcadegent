@@ -18,7 +18,7 @@ from app.domain.arcade.tools.db_query_tool import DBQueryTool
 from app.domain.arcade.tools.executors import db_query, result_selection
 from app.domain.arcade.replies import snapshot_shops
 from app.infra.db.local.arcade_store import LocalArcadeStore
-from backend.app.tests.integration._api_test_support import _build_client_with_rows
+from backend.app.tests.integration.support._api_test_support import _build_client_with_rows
 from scripts.etl import merge_arcade_sources as merge
 
 REGIONS = [

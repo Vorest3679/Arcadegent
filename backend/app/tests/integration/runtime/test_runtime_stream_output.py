@@ -16,7 +16,7 @@ import uvicorn
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
 from app.agent.llm.streaming import StreamDone, TextDelta
-from backend.app.tests.integration._api_test_support import (
+from backend.app.tests.integration.support._api_test_support import (
     _build_client,
     _stream_events,
     _wait_for_session_status,

@@ -18,7 +18,7 @@ import ast
 import re
 from pathlib import Path
 
-AGENT_DIR = Path(__file__).resolve().parents[2] / "agent"
+AGENT_DIR = Path(__file__).resolve().parents[3] / "agent"
 
 BUSINESS_TOKENS = re.compile(
     r"shop|arcade|amap|gcj02|db_query_tool|route_plan_tool|geo_resolve_tool|summary_tool"

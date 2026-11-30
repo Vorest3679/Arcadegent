@@ -29,7 +29,7 @@ from app.agent.runtime.lifecycle import (
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn, set_working_memory_artifact
 from app.agent.tools.registry import ToolExecutionResult
 from app.session.events import RunEvent
-from backend.app.tests.integration._runtime_kernel_test_support import (
+from backend.app.tests.integration.support._runtime_kernel_test_support import (
     _Context,
     _ContextBuilder,
     _Provider,

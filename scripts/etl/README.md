@@ -34,7 +34,7 @@ python scripts/etl/merge_arcade_sources.py \
 - `--runtime-output`：后端 JSONL 读模型（完整字段，私有，不提交），每行带统一整数 `id`。
 - `--dataset-dir`：脱敏的公开数据集 `arcades.jsonl` 与 `manifest.json`（MPL-2.0）。
 - 编号：有 BEMANICN 记录的门店沿用 BEMANICN ID；仅 nearcade 门店使用 `10000000 + nearcade_id`。`source_id` 只在合并时使用，输出只保留顶层 `source`。
-- 合并规则、字段与署名见 [datasets/arcades/README.md](../../datasets/arcades/README.md)。测试在 `backend/app/tests/integration/test_arcade_multi_source.py`。
+- 合并规则、字段与署名见 [datasets/arcades/README.md](../../datasets/arcades/README.md)。测试在 `backend/app/tests/integration/catalog/test_arcade_multi_source.py`。
 
 ### 导入 Supabase
 

@@ -7,7 +7,7 @@ import pytest
 from app.domain.arcade.tools.route_plan_tool import RoutePlanTool
 from app.agent.tools.registry import _is_strict_compatible
 from app.protocol.messages import Location
-from backend.app.tests.unit._tool_registry_test_support import _build_registry, _run
+from backend.app.tests.unit.support._tool_registry_test_support import _build_registry, _run
 
 
 def test_strict_compatibility_check_requires_closed_objects() -> None:

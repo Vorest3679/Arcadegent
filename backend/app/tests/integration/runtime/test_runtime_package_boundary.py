@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-AGENT_DIR = Path(__file__).resolve().parents[2] / "agent"
+AGENT_DIR = Path(__file__).resolve().parents[3] / "agent"
 
 KERNEL_MODULES = (
     *sorted((AGENT_DIR / "runtime").glob("*.py")),

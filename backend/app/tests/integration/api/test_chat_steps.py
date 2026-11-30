@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
-from backend.app.tests.integration._api_test_support import _build_client, _wait_for_session_status
+from backend.app.tests.integration.support._api_test_support import _build_client, _wait_for_session_status
 
 INTERMEDIATE = "我先帮你查一下。"
 FINAL = "找到了 Gamma Arcade。"
@@ -110,7 +110,7 @@ def test_steps_are_attached_to_the_round_that_produced_them(tmp_path: Path, chat
 
 
 def test_round_without_tools_has_no_steps(tmp_path: Path) -> None:
-    from backend.app.tests.integration._api_test_support import _stub_provider_adapter
+    from backend.app.tests.integration.support._api_test_support import _stub_provider_adapter
 
     client = _build_client(tmp_path)
     _stub_provider_adapter(client, reply="直接回答。")

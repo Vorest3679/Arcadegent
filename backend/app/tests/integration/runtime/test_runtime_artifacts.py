@@ -16,7 +16,7 @@ from app.agent.artifacts.model import Artifact
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
 from app.agent.runtime.session_state import AgentSessionState
-from backend.app.tests.integration._api_test_support import (
+from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
     _build_client_with_rows,
 )

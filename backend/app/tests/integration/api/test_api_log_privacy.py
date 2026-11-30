@@ -13,7 +13,7 @@ from app.agent.llm.llm_config import LLMConfig
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall, ProviderAdapter
 from app.core.lifecycle import on_startup
 from app.infra.observability.logger import PrivacyFormatter, log_ref
-from backend.app.tests.integration._api_test_support import _build_client
+from backend.app.tests.integration.support._api_test_support import _build_client
 
 
 def test_external_log_and_exception_body_are_not_rendered() -> None:

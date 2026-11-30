@@ -390,7 +390,7 @@ arcade_domain = ArcadeTurnDomain(payload_mapper=..., artifact_sink=artifact_sink
 react_runtime = ReactRuntime(..., domain=arcade_domain, artifacts=artifact_sink)
 ```
 
-不传 `domain` 时使用 `BaseTurnDomain`，内核仍能完整跑通一轮（`backend/app/tests/integration/test_runtime_kernel_domain.py` 用一个最小的非机厅领域验证了这一点）。
+不传 `domain` 时使用 `BaseTurnDomain`，内核仍能完整跑通一轮（`backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` 用一个最小的非机厅领域验证了这一点）。
 
 领域对内核的作用分两类，可以类比 Vue：**生命周期钩子负责改状态**（类似 `mounted`、`updated`），**协议函数负责产出数据**（类似 `computed`、`render`）。
 
@@ -630,7 +630,7 @@ sequenceDiagram
 | `KernelEvent` | `agent/runtime/events.py` | `session/events.py` 以 `RunEvent` 名称再导出，与 `AppEvent`、`ControlEvent` 组成事件目录 |
 | 日志 | `agent/_logging.py` | 只依赖标准库，提供 `get_logger` 与脱敏辅助（`log_ref` 等）；`infra.observability.logger` 复用这些辅助，并负责 handler 与格式化 |
 
-`react_runtime.py` 是唯一允许越界的模块（它需要认识 `ChatRequest`/`ChatResponse`）。`backend/app/tests/integration/test_runtime_package_boundary.py` 用 AST 扫描上述模块（包括 `TYPE_CHECKING` 与函数内导入）守住这条边界。
+`react_runtime.py` 是唯一允许越界的模块（它需要认识 `ChatRequest`/`ChatResponse`）。`backend/app/tests/integration/runtime/test_runtime_package_boundary.py` 用 AST 扫描上述模块（包括 `TYPE_CHECKING` 与函数内导入）守住这条边界。
 
 ### 10.2 预留与尚未实现
 
@@ -652,12 +652,12 @@ sequenceDiagram
 
 | 测试 | 覆盖 |
 | --- | --- |
-| `backend/app/tests/integration/test_runtime_kernel_domain.py` | 用 `BaseTurnDomain` 和最小非机厅领域直接跑 `AgentKernel.run_turn` |
-| `backend/app/tests/integration/test_runtime_kernel_golden.py` | 典型场景的事件序列与持久化结果 |
-| `backend/app/tests/integration/test_runtime_stream_output.py` | 流式输出与 `output_id` 规则 |
-| `backend/app/tests/integration/test_runtime_artifacts.py` | artifact 的作用域、失效、提升与快照 |
-| `backend/app/tests/integration/test_worker_runner.py` | worker 取消后的父状态恢复、证据只写一次、`commit` 幂等、派发异常转为失败结果 |
-| `backend/app/tests/integration/test_runtime_supervisor.py` | 并行分段、按模型顺序提交、取消清理 |
-| `backend/app/tests/integration/test_runtime_package_boundary.py` | 内核模块的 import 边界 |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` | 用 `BaseTurnDomain` 和最小非机厅领域直接跑 `AgentKernel.run_turn` |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_golden.py` | 典型场景的事件序列与持久化结果 |
+| `backend/app/tests/integration/runtime/test_runtime_stream_output.py` | 流式输出与 `output_id` 规则 |
+| `backend/app/tests/integration/runtime/test_runtime_artifacts.py` | artifact 的作用域、失效、提升与快照 |
+| `backend/app/tests/integration/runtime/test_worker_runner.py` | worker 取消后的父状态恢复、证据只写一次、`commit` 幂等、派发异常转为失败结果 |
+| `backend/app/tests/integration/runtime/test_runtime_supervisor.py` | 并行分段、按模型顺序提交、取消清理 |
+| `backend/app/tests/integration/runtime/test_runtime_package_boundary.py` | 内核模块的 import 边界 |
 
-共享的测试替身在 `backend/app/tests/integration/_runtime_kernel_test_support.py`。
+共享的测试替身在 `backend/app/tests/integration/support/_runtime_kernel_test_support.py`。

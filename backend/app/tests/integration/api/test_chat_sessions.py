@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn, state_from_dict
-from backend.app.tests.integration._api_test_support import (
+from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
     _build_client,
     _stub_provider_adapter,

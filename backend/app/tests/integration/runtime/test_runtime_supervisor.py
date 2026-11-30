@@ -28,7 +28,7 @@ from app.agent.tools.registry import ToolRegistry
 from app.protocol.messages import ChatRequest
 from app.session.events import RunEvent
 from app.session.injector import CollectingPublisher
-from backend.app.tests.integration._runtime_kernel_test_support import (
+from backend.app.tests.integration.support._runtime_kernel_test_support import (
     _ContextBuilder,
     _Store,
     _text,

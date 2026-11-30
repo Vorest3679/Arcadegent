@@ -28,7 +28,7 @@ def test_exception_frames_are_relative_to_the_application_tree() -> None:
 
     # The application logger widened the root to backend/app at import time,
     # so test and agent frames keep the historical ``agent/...`` style paths.
-    assert "tests/integration/test_agent_logging.py:" in frames
+    assert "tests/integration/agent/test_agent_logging.py:" in frames
     assert not frames.startswith("/") and "detail" not in frames
 
 

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from backend.app.tests.unit._tool_registry_test_support import (
+from backend.app.tests.unit.support._tool_registry_test_support import (
     _build_mcp_gateway,
     _build_registry,
     _run,

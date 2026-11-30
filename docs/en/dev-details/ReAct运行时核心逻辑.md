@@ -390,7 +390,7 @@ arcade_domain = ArcadeTurnDomain(payload_mapper=..., artifact_sink=artifact_sink
 react_runtime = ReactRuntime(..., domain=arcade_domain, artifacts=artifact_sink)
 ```
 
-Without a `domain`, `BaseTurnDomain` is used and the kernel still completes a turn (`backend/app/tests/integration/test_runtime_kernel_domain.py` checks this with a minimal non-arcade domain).
+Without a `domain`, `BaseTurnDomain` is used and the kernel still completes a turn (`backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` checks this with a minimal non-arcade domain).
 
 A domain affects the kernel in two ways, much like Vue: **lifecycle hooks change state** (like `mounted`, `updated`), and **protocol functions produce data** (like `computed`, `render`).
 
@@ -630,7 +630,7 @@ The kernel modules (`agent/runtime/`, `agent/artifacts/`, `llm/model_gateway.py`
 | `KernelEvent` | `agent/runtime/events.py` | Re-exported by `session/events.py` as `RunEvent`; together with `AppEvent` and `ControlEvent` it forms the event catalog |
 | Logging | `agent/_logging.py` | Standard library only; provides `get_logger` and redaction helpers (`log_ref`, ...); `infra.observability.logger` reuses these helpers and owns handlers and formatting |
 
-`react_runtime.py` is the only module allowed to cross the boundary (it has to know `ChatRequest`/`ChatResponse`). `backend/app/tests/integration/test_runtime_package_boundary.py` scans these modules with the AST (including `TYPE_CHECKING` and function-local imports) to enforce it.
+`react_runtime.py` is the only module allowed to cross the boundary (it has to know `ChatRequest`/`ChatResponse`). `backend/app/tests/integration/runtime/test_runtime_package_boundary.py` scans these modules with the AST (including `TYPE_CHECKING` and function-local imports) to enforce it.
 
 ### 10.2 Reserved and not yet implemented
 
@@ -652,12 +652,12 @@ The kernel modules (`agent/runtime/`, `agent/artifacts/`, `llm/model_gateway.py`
 
 | Test | Covers |
 | --- | --- |
-| `backend/app/tests/integration/test_runtime_kernel_domain.py` | Runs `AgentKernel.run_turn` directly with `BaseTurnDomain` and a minimal non-arcade domain |
-| `backend/app/tests/integration/test_runtime_kernel_golden.py` | Event sequences and persisted results for typical scenarios |
-| `backend/app/tests/integration/test_runtime_stream_output.py` | Streaming output and the `output_id` rules |
-| `backend/app/tests/integration/test_runtime_artifacts.py` | Artifact scope, invalidation, promotion and snapshots |
-| `backend/app/tests/integration/test_worker_runner.py` | Parent restore after worker cancellation, evidence written once, idempotent `commit`, dispatch errors turned into failed results |
-| `backend/app/tests/integration/test_runtime_supervisor.py` | Parallel segments, model-order commits, cancellation cleanup |
-| `backend/app/tests/integration/test_runtime_package_boundary.py` | Import boundaries of the kernel modules |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_domain.py` | Runs `AgentKernel.run_turn` directly with `BaseTurnDomain` and a minimal non-arcade domain |
+| `backend/app/tests/integration/runtime/test_runtime_kernel_golden.py` | Event sequences and persisted results for typical scenarios |
+| `backend/app/tests/integration/runtime/test_runtime_stream_output.py` | Streaming output and the `output_id` rules |
+| `backend/app/tests/integration/runtime/test_runtime_artifacts.py` | Artifact scope, invalidation, promotion and snapshots |
+| `backend/app/tests/integration/runtime/test_worker_runner.py` | Parent restore after worker cancellation, evidence written once, idempotent `commit`, dispatch errors turned into failed results |
+| `backend/app/tests/integration/runtime/test_runtime_supervisor.py` | Parallel segments, model-order commits, cancellation cleanup |
+| `backend/app/tests/integration/runtime/test_runtime_package_boundary.py` | Import boundaries of the kernel modules |
 
-Shared test doubles live in `backend/app/tests/integration/_runtime_kernel_test_support.py`.
+Shared test doubles live in `backend/app/tests/integration/support/_runtime_kernel_test_support.py`.

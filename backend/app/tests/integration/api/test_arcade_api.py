@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, state_from_dict
 from app.infra.db.protocols import SessionStateRepository
-from backend.app.tests.integration._api_test_support import (
+from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
     _build_client,
     _build_client_with_rows,
@@ -175,7 +175,7 @@ def test_arcade_detail_returns_geo(tmp_path: Path) -> None:
 def test_health_reports_mcp_tools_loaded_from_config_directory(tmp_path: Path) -> None:
     mcp_dir = tmp_path / "mcp_servers"
     mcp_dir.mkdir()
-    fixture_server = Path(__file__).resolve().parents[1] / "fixtures" / "mock_amap_mcp_server.py"
+    fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     (mcp_dir / "amap.json").write_text(
         json.dumps(
             {

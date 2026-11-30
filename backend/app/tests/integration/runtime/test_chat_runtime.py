@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, state_from_dict, state_to_dict
 from app.infra.db.protocols import SessionStateRepository
-from backend.app.tests.integration._api_test_support import (
+from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
     _build_client,
     _build_client_with_rows,
@@ -138,7 +138,7 @@ def test_navigation_worker_hydrates_route_strings_and_returns_route(tmp_path: Pa
 
     mcp_dir = tmp_path / "navigation_mcp"
     mcp_dir.mkdir()
-    fixture_server = Path(__file__).resolve().parents[1] / "fixtures" / "mock_amap_mcp_server.py"
+    fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     (mcp_dir / "amap.json").write_text(json.dumps({
         "command": sys.executable,
         "args": [str(fixture_server)],

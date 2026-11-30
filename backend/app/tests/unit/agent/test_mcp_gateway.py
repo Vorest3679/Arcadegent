@@ -165,7 +165,7 @@ def test_build_mcp_server_configs_rejects_unresolved_placeholders() -> None:
 
 
 def test_mcp_gateway_discovers_and_executes_tools_from_json_directory(tmp_path: Path) -> None:
-    fixture_server = Path(__file__).resolve().parents[1] / "fixtures" / "mock_amap_mcp_server.py"
+    fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     config_dir = tmp_path / "mcp_servers"
     config_dir.mkdir()
     (config_dir / "amap.json").write_text(

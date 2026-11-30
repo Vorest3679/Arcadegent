@@ -24,9 +24,9 @@ import pytest
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
 from app.agent.llm.streaming import StreamDone, TextDelta
-from backend.app.tests.integration._api_test_support import _build_client, _stream_events
+from backend.app.tests.integration.support._api_test_support import _build_client, _stream_events
 
-GOLDEN_DIR = Path(__file__).resolve().parent / "golden" / "runtime_kernel"
+GOLDEN_DIR = Path(__file__).resolve().parents[1] / "golden" / "runtime_kernel"
 UPDATE = os.getenv("UPDATE_RUNTIME_GOLDEN") == "1"
 
 _ID_PATTERNS = (
@@ -220,7 +220,7 @@ def test_golden_search_worker_then_summary(tmp_path: Path) -> None:
 def test_golden_navigation_worker_route(tmp_path: Path) -> None:
     mcp_dir = tmp_path / "navigation_mcp"
     mcp_dir.mkdir()
-    fixture_server = Path(__file__).resolve().parents[1] / "fixtures" / "mock_amap_mcp_server.py"
+    fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     (mcp_dir / "amap.json").write_text(json.dumps({
         "command": sys.executable,
         "args": [str(fixture_server)],

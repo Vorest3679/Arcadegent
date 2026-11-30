@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from app.infra.db.local import LocalArcadeStore
-from backend.app.tests.unit._tool_registry_test_support import _build_arcade_registry, _build_registry, _run
+from backend.app.tests.unit.support._tool_registry_test_support import _build_arcade_registry, _build_registry, _run
 
 
 def test_tool_registry_can_lookup_one_shop(tmp_path: Path) -> None:
