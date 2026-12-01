@@ -53,7 +53,7 @@ export function ArcadeDetailPanel({
     return sanitizeArcadeCommentHtml(selectedDetail.comment_html) || "暂无备注";
   }, [selectedDetail?.comment_html]);
   const positionHint = view.selectedPoint
-    ? `地图坐标：${view.selectedPoint.lng.toFixed(6)}, ${view.selectedPoint.lat.toFixed(6)}`
+    ? null
     : view.mapCenter || view.selectedRegionLabel
       ? `该机厅暂时没有精确地图坐标，地图已停在 ${view.selectedRegionPoint?.label || view.selectedRegionLabel}`
       : "该机厅暂时没有可用地图坐标";
@@ -110,7 +110,7 @@ export function ArcadeDetailPanel({
               营业时间：{openingHours.join("；")}
             </p>
           ) : null}
-          <p className="text-xs text-muted-foreground">{positionHint}</p>
+          {positionHint ? <p className="text-xs text-muted-foreground">{positionHint}</p> : null}
           <MapActionBar actions={view.actions} />
           {selectedDetail ? (
             <p

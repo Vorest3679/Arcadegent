@@ -19,6 +19,7 @@ test("ArcadeBrowser keeps list, map, and actions in sync", async ({ page }) => {
   await expect(page.getByTestId("map-marker-103")).toHaveCount(0);
   await expect(page.getByTestId("map-marker-102")).toHaveCount(0);
   await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+  await expect(page.getByText(/地图坐标：/)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__ARCADEGENT_AMAP_LOADS__)).toBeGreaterThan(0);
   const mapLoadsAfterFirstSelection = await page.evaluate(() => (window as any).__ARCADEGENT_AMAP_LOADS__);
 
