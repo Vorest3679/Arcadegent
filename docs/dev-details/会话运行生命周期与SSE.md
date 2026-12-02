@@ -1,5 +1,7 @@
 # 会话运行生命周期与 SSE
 
+[简体中文] · [English](../en/dev-details/会话运行生命周期与SSE.md) · [日本語](../ja/dev-details/会话运行生命周期与SSE.md)
+
 本文说明一次 Agent 对话（一个 run）如何被接受、执行、取消和结束，SSE 事件流如何回放与结束，以及前端如何订阅。对应源码：`backend/app/session/`、`backend/app/services/chat/chat_run_service.py`、`backend/app/api/stream/sse.py`、`apps/web/src/lib/sse/runStream.ts`。
 
 ## 模块划分

@@ -1,5 +1,7 @@
 # 前端聊天信息流与 UI 架构
 
+[简体中文] · [English](../en/dev-details/前端聊天信息流与UI架构.md) · [日本語](../ja/dev-details/前端聊天信息流与UI架构.md)
+
 本文说明 Web 端聊天视图的数据结构（单一信息流数组 + 工具状态表）、SSE 事件如何折叠进信息流、实时 run 与历史的交接，以及 UI 层（Tailwind CSS v4 + shadcn/ui）的约定。
 
 ## 目标

@@ -1,5 +1,7 @@
 # ReAct 运行时核心逻辑
 
+[简体中文] · [English](../en/dev-details/ReAct运行时核心逻辑.md) · [日本語](../ja/dev-details/ReAct运行时核心逻辑.md)
+
 本文面向第一次阅读 Arcadegent 后端的开发者，说明“用户发一句话之后，Agent 是怎么一步步得出回复的”。阅读顺序从 ReAct 的基本思想出发，依次展开：
 
 1. [什么是 ReAct](#1-什么是-react)
