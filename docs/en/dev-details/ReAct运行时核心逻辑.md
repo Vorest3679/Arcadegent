@@ -1,5 +1,7 @@
 # ReAct Runtime Core Logic
 
+[简体中文](../../dev-details/ReAct运行时核心逻辑.md) · English · [日本語](../../ja/dev-details/ReAct运行时核心逻辑.md)
+
 This note is for developers reading the Arcadegent backend for the first time. It explains how the agent gets from a user's message to a reply. It starts from the basic idea of ReAct and then covers:
 
 1. [What ReAct is](#1-what-react-is)

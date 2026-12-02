@@ -1,6 +1,8 @@
 # Session Run Lifecycle and SSE
 
-This note explains how one Agent conversation turn (a run) is accepted, executed, cancelled, and finished, how the SSE stream replays and ends, and how the frontend subscribes. Source: `backend/app/session/`, `backend/app/services/chat_run_service.py`, `backend/app/api/stream/sse.py`, `apps/web/src/lib/sse/runStream.ts`.
+[简体中文](../../dev-details/会话运行生命周期与SSE.md) · English · [日本語](../../ja/dev-details/会话运行生命周期与SSE.md)
+
+This note explains how one Agent conversation turn (a run) is accepted, executed, cancelled, and finished, how the SSE stream replays and ends, and how the frontend subscribes. Source: `backend/app/session/`, `backend/app/services/chat/chat_run_service.py`, `backend/app/api/stream/sse.py`, `apps/web/src/lib/sse/runStream.ts`.
 
 ## Modules
 
@@ -10,7 +12,7 @@ This note explains how one Agent conversation turn (a run) is accepted, executed
 | `session/injector.py` | Entry points handed to the runtime: `RunPublisher`, `RunContext`, `RunExecutor`, `TerminalHook`, plus `CollectingPublisher` for evaluation and tests |
 | `session/run_log.py` | `RunLog`: one event book per session for its latest run; per-run numbering, replay, waiting, sealing |
 | `session/runs.py` | `RunManager`: at most one active run per session; owns tasks, cancellation, shutdown drain, and finishing |
-| `services/chat_run_service.py` | Application glue: owner-scope check, wraps `ReactRuntime.run_chat` as a run, records cancelled/failed runs in the session store |
+| `services/chat/chat_run_service.py` | Application glue: owner-scope check, wraps `ReactRuntime.run_chat` as a run, records cancelled/failed runs in the session store |
 
 `session/` does not depend on agent, protocol, services, or database code and never interprets event payloads. The runtime only publishes through `RunPublisher.publish(event, data, output_id=)`.
 
