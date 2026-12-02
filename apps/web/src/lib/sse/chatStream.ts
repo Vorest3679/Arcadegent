@@ -17,6 +17,7 @@ const TOOL_LABEL: Record<string, string> = {
   invoke_worker: "派发任务",
   db_query_tool: "数据检索",
   geo_resolve_tool: "位置解析",
+  place_geocode_tool: "地标解析",
   route_plan_tool: "路线规划",
   summary_tool: "结果总结",
   result_selection_tool: "结果筛选",
@@ -59,7 +60,13 @@ export function formatToolName(name: string | null | undefined, fallback = "工�
 export function coerceStreamRoute(data: Record<string, unknown>): RouteSummary | null {
   const provider = data.provider;
   const mode = data.mode;
-  if (provider !== "amap" && provider !== "google" && provider !== "none") {
+  if (
+    provider !== "amap"
+    && provider !== "tomtom"
+    && provider !== "geoapify"
+    && provider !== "google"
+    && provider !== "none"
+  ) {
     return null;
   }
   if (typeof mode !== "string" || !mode.trim()) {

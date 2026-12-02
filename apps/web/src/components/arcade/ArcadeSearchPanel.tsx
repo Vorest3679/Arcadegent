@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
-import { getArcadeGcjPoint } from "../../lib/amap/coords";
+import { getArcadeAnyPoint } from "../../lib/map/coords";
 import { shopIdOf } from "../../lib/shopId";
 import { useArcadeBrowserStore } from "../../stores/arcadeBrowserStore";
 import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "../../types";
@@ -191,7 +191,7 @@ export function ArcadeSearchPanel({
 
       <ul className="grid gap-2">
         {paged.items.map((item) => {
-          const mapped = Boolean(getArcadeGcjPoint(item));
+          const mapped = Boolean(getArcadeAnyPoint(item));
           const itemId = shopIdOf(item);
           const active = itemId !== null && itemId === selectedShopId;
           const distanceText =

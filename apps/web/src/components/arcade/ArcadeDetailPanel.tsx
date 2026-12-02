@@ -1,16 +1,15 @@
 import { useMemo } from "react";
 import { Info, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import type { ArcadeDetail, ArcadeSummary, GeoPoint } from "../../types";
+import type { ArcadeDetail, ArcadeSummary, GeoPoint, MapEngine } from "../../types";
 import { useArcadeBrowserStore, type SelectedRegionPoint } from "../../stores/arcadeBrowserStore";
 import { sanitizeArcadeCommentHtml } from "../../lib/sanitizeArcadeComment";
-import { AmapMapCanvas } from "../map/AmapMapCanvas";
-import { AmapRouteOverlay } from "../map/AmapRouteOverlay";
-import { AmapShopMarkers } from "../map/AmapShopMarkers";
 import { MapActionBar, type MapAction } from "../map/MapActionBar";
+import { UnifiedMapView } from "../map/UnifiedMapView";
 import { formatOpeningHours } from "./arcadeBrowserUtils";
 
 export type ArcadeDetailViewModel = {
+  engine: MapEngine;
   mapCenter: GeoPoint | null;
   mapZoom: number;
   fallbackRegionName: string;
@@ -36,10 +35,9 @@ export function ArcadeDetailPanel({
 }: ArcadeDetailPanelProps) {
   const detailLoading = useArcadeBrowserStore((state) => state.detailLoading);
   const detailError = useArcadeBrowserStore((state) => state.detailError);
-  const mapRuntime = useArcadeBrowserStore((state) => state.mapRuntime);
   const selectedShopId = useArcadeBrowserStore((state) => state.selectedShopId);
-  const setMapRuntime = useArcadeBrowserStore((state) => state.setMapRuntime);
   const setMapStatus = useArcadeBrowserStore((state) => state.setMapStatus);
+  const setMapRuntime = useArcadeBrowserStore((state) => state.setMapRuntime);
   const shouldLoadMap = Boolean(selectedArcade);
   const openingHours = formatOpeningHours(
     selectedDetail?.opening_hours,
@@ -64,27 +62,27 @@ export function ArcadeDetailPanel({
 
       <div className="relative">
         {shouldLoadMap ? (
-          <>
-            <AmapMapCanvas
-              center={view.mapCenter}
-              zoom={view.mapZoom}
-              fallbackRegionName={view.fallbackRegionName}
-              emptyMessage="等待地图就绪"
-              onRuntimeChange={setMapRuntime}
-              onStatusChange={setMapStatus}
-            />
-            <AmapShopMarkers
-              runtime={mapRuntime}
-              shop={selectedArcade}
-              point={view.selectedPoint}
-              selectedShopId={selectedShopId}
-              onSelectShop={onMarkerSelect}
-            />
-            <AmapRouteOverlay runtime={mapRuntime} route={null} />
-          </>
+          <UnifiedMapView
+            engine={view.engine}
+            center={view.mapCenter}
+            zoom={view.mapZoom}
+            fallbackRegionName={view.fallbackRegionName}
+            emptyMessage="等待地图就绪"
+            onStatusChange={setMapStatus}
+            onAmapRuntimeChange={setMapRuntime}
+            shop={selectedArcade}
+            point={view.selectedPoint}
+            selectedShopId={selectedShopId}
+            onSelectShop={onMarkerSelect}
+          />
         ) : (
-          <div className="amap-canvas-shell" data-testid="arcade-map-placeholder">
-            <div className="amap-empty-copy">选择一个机厅后加载地图</div>
+          <div
+            className={view.engine === "maplibre" ? "maplibre-canvas-shell" : "amap-canvas-shell"}
+            data-testid="arcade-map-placeholder"
+          >
+            <div className={view.engine === "maplibre" ? "maplibre-empty-copy" : "amap-empty-copy"}>
+              选择一个机厅后加载地图
+            </div>
           </div>
         )}
         {view.mapStatusText ? (

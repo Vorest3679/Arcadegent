@@ -1,22 +1,23 @@
 /*
-AmapShopMarkers 组件负责在高德地图上渲染机厅位置的标记，
+Hook: 在高德地图上渲染机厅位置的标记，
 可以为候选列表或当前选中的单个机厅生成 Marker 覆盖物，并添加到地图上。
-组件会监听机厅列表、选中态、坐标和地图实例的变化，在数据更新时重新渲染标记，
-并在组件卸载时清除标记，确保地图上不会混入过期点位。
+会监听机厅列表、选中态、坐标和地图实例的变化，在数据更新时重新渲染标记，
+并在卸载或不活跃时清除标记，确保地图上不会混入过期点位。
 */
 import { useEffect, useRef } from "react";
+import type { AmapRuntime } from "../../lib/map/runtime";
 import type { ArcadeSummary, GeoPoint } from "../../types";
 import { getArcadeGcjPoint, toLngLatTuple } from "../../lib/amap/coords";
 import { shopIdOf } from "../../lib/shopId";
-import type { AmapRuntime } from "./AmapMapCanvas";
 
-type AmapShopMarkersProps = {
+type UseAmapShopMarkersOptions = {
   runtime: AmapRuntime | null;
   shops?: ArcadeSummary[];
   shop?: ArcadeSummary | null;
   point?: GeoPoint | null;
   selectedShopId?: number | null;
   onSelectShop?: (shop: ArcadeSummary) => void;
+  enabled?: boolean;
 };
 
 type MarkerEntry = {
@@ -77,17 +78,25 @@ function detachMarkers(map: any, markers: any[]): void {
   });
 }
 
-export function AmapShopMarkers({
+export function useAmapShopMarkers({
   runtime,
   shops,
   shop,
   point,
   selectedShopId,
-  onSelectShop
-}: AmapShopMarkersProps) {
+  onSelectShop,
+  enabled = true
+}: UseAmapShopMarkersOptions): void {
   const markersRef = useRef<any[]>([]);
 
   useEffect(() => {
+    if (!enabled) {
+      if (runtime?.map && markersRef.current.length) {
+        detachMarkers(runtime.map, markersRef.current);
+      }
+      markersRef.current = [];
+      return;
+    }
     if (!runtime?.AMap || !runtime.map) {
       return;
     }
@@ -146,7 +155,5 @@ export function AmapShopMarkers({
       }
       markersRef.current = [];
     };
-  }, [onSelectShop, point, runtime, selectedShopId, shop, shops]);
-
-  return null;
+  }, [enabled, onSelectShop, point, runtime, selectedShopId, shop, shops]);
 }

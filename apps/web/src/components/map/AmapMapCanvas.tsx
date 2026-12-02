@@ -5,14 +5,10 @@ AmapMapCanvas 组件负责在 Web 端渲染高德地图，
 同时，组件会处理地图资源的加载和销毁，确保在组件卸载时正确释放资源，避免内存泄漏。
 */
 import { useEffect, useRef, useState } from "react";
+import type { AmapRuntime } from "../../lib/map/runtime";
 import type { GeoPoint } from "../../types";
 import { toLngLatTuple } from "../../lib/amap/coords";
 import { isAmapConfigured, loadAmapSdk } from "../../lib/amap/loader";
-
-export type AmapRuntime = {
-  AMap: any;
-  map: any;
-};
 
 type AmapMapCanvasProps = {
   center?: GeoPoint | null;
@@ -36,8 +32,8 @@ export function AmapMapCanvas({
   interactive = true,
   className
 }: AmapMapCanvasProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const runtimeRef = useRef<AmapRuntime | null>(null);
+  const amapContainerRef = useRef<HTMLDivElement | null>(null);
+  const amapInstanceRef = useRef<AmapRuntime | null>(null);
   const centerRef = useRef(center);
   const fallbackRegionNameRef = useRef(fallbackRegionName);
   const zoomRef = useRef(zoom);
@@ -47,7 +43,7 @@ export function AmapMapCanvas({
 
   function moveToFallbackRegion(regionName?: string | null): void {
     const trimmedRegionName = regionName?.trim();
-    const map = runtimeRef.current?.map;
+    const map = amapInstanceRef.current?.map;
     if (!trimmedRegionName || !map) {
       return;
     }
@@ -61,8 +57,8 @@ export function AmapMapCanvas({
 
   useEffect(() => {
     zoomRef.current = zoom;
-    if (typeof runtimeRef.current?.map?.setZoom === "function") {
-      runtimeRef.current.map.setZoom(zoom);
+    if (typeof amapInstanceRef.current?.map?.setZoom === "function") {
+      amapInstanceRef.current.map.setZoom(zoom);
     }
   }, [zoom]);
 
@@ -80,10 +76,10 @@ export function AmapMapCanvas({
       onStatusChange?.("loading");
       try {
         const AMap = await loadAmapSdk();
-        if (disposed || !containerRef.current || !AMap?.Map) {
+        if (disposed || !amapContainerRef.current || !AMap?.Map) {
           return;
         }
-        const map = new AMap.Map(containerRef.current, {
+        const map = new AMap.Map(amapContainerRef.current, {
           zoom: zoomRef.current,
           center: toLngLatTuple(centerRef.current) ?? undefined,
           resizeEnable: true,
@@ -97,11 +93,11 @@ export function AmapMapCanvas({
         if (interactiveRef.current && AMap.ToolBar) {
           map.addControl(new AMap.ToolBar());
         }
-        runtimeRef.current = { AMap, map };
+        amapInstanceRef.current = { AMap, map };
         if (!centerRef.current) {
           moveToFallbackRegion(fallbackRegionNameRef.current);
         }
-        onRuntimeChange(runtimeRef.current);
+        onRuntimeChange(amapInstanceRef.current);
         setReady(true);
         onStatusChange?.("ready");
       } catch (error) {
@@ -117,7 +113,7 @@ export function AmapMapCanvas({
 
     return () => {
       disposed = true;
-      const map = runtimeRef.current?.map;
+      const map = amapInstanceRef.current?.map;
       if (typeof map?.destroy === "function") {
         try {
           map.destroy();
@@ -125,7 +121,7 @@ export function AmapMapCanvas({
           // AMap controls can throw while removing themselves during React remounts.
         }
       }
-      runtimeRef.current = null;
+      amapInstanceRef.current = null;
       setReady(false);
       onRuntimeChange(null);
     };
@@ -138,10 +134,10 @@ export function AmapMapCanvas({
       moveToFallbackRegion(fallbackRegionNameRef.current);
       return;
     }
-    if (!runtimeRef.current?.map?.setCenter) {
+    if (!amapInstanceRef.current?.map?.setCenter) {
       return;
     }
-    runtimeRef.current.map.setCenter(tuple);
+    amapInstanceRef.current.map.setCenter(tuple);
   }, [center]);
 
   useEffect(() => {
@@ -157,7 +153,8 @@ export function AmapMapCanvas({
           mounts into, which would cancel an absolute layout; size it inline
           inside an absolutely placed wrapper instead. */}
       <div className="amap-canvas">
-        <div ref={containerRef} style={{ width: "100%", height: "100%" }} data-testid="arcade-map-canvas" />
+        {/* AMap.Map attaches its canvas, panes, and overlays to this node. */}
+        <div ref={amapContainerRef} style={{ width: "100%", height: "100%" }} data-testid="arcade-map-canvas" />
       </div>
       {ready ? null : <div className="amap-empty-copy">{emptyMessage}</div>}
     </div>

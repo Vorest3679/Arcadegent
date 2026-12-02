@@ -297,6 +297,129 @@ export async function installAmapMock(page: Page) {
   });
 }
 
+export async function installMapLibreMock(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).__ARCADEGENT_MAPLIBRE_LOADS__ = 0;
+
+    class MockMap {
+      container: HTMLElement;
+      center: [number, number] | null;
+      zoom: number;
+      sources = new Set<string>();
+      layers = new Set<string>();
+
+      constructor(options: any) {
+        this.container = options.container;
+        this.center = options.center ?? null;
+        this.zoom = options.zoom ?? 10;
+        this.container.setAttribute("data-mock-maplibre-root", "true");
+      }
+
+      on(eventName: string, handler: () => void) {
+        if (eventName === "load") {
+          window.setTimeout(handler, 0);
+        }
+      }
+
+      once(eventName: string, handler: () => void) {
+        this.on(eventName, handler);
+      }
+
+      off() {}
+
+      isStyleLoaded() {
+        return true;
+      }
+
+      addSource(id: string) {
+        this.sources.add(id);
+      }
+
+      getSource(id: string) {
+        return this.sources.has(id) ? {} : undefined;
+      }
+
+      removeSource(id: string) {
+        this.sources.delete(id);
+      }
+
+      addLayer(layer: { id: string }) {
+        this.layers.add(layer.id);
+      }
+
+      getLayer(id: string) {
+        return this.layers.has(id) ? {} : undefined;
+      }
+
+      removeLayer(id: string) {
+        this.layers.delete(id);
+      }
+
+      jumpTo(view: { center?: [number, number] }) {
+        if (view.center) {
+          this.center = view.center;
+        }
+      }
+
+      setCenter(center: [number, number]) {
+        this.center = center;
+      }
+
+      setZoom(zoom: number) {
+        this.zoom = zoom;
+      }
+
+      fitBounds() {}
+
+      remove() {
+        this.container.innerHTML = "";
+      }
+    }
+
+    class MockMarker {
+      element: HTMLElement;
+      coords: [number, number] | null = null;
+
+      constructor(options: { element: HTMLElement }) {
+        this.element = options.element;
+      }
+
+      setLngLat(coords: [number, number]) {
+        this.coords = coords;
+        return this;
+      }
+
+      addTo(map: MockMap) {
+        map.container.appendChild(this.element);
+        return this;
+      }
+
+      remove() {
+        this.element.remove();
+      }
+    }
+
+    window.__ARCADEGENT_MAPLIBRE_MOCK__ = {
+      Map: MockMap,
+      Marker: MockMarker
+    };
+    (window as any).__ARCADEGENT_MAPLIBRE_LOADS__ += 1;
+    window.localStorage.setItem(
+      "arcadegent.client_location.v1",
+      JSON.stringify({
+        lng: 139.76,
+        lat: 35.68,
+        accuracy_m: 25,
+        country_code: "JP",
+        province: "東京都",
+        city: "千代田区",
+        region_text: "东京 / 千代田区"
+      })
+    );
+  });
+}
+
+
 // One scripted SSE connection: frames are emitted `at` ms after the
 // connection opens. Envelope fields left out (session_id, run_id, kind, at)
 // are filled from the connection URL, so a frame may override run_id to

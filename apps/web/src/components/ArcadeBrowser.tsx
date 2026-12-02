@@ -1,7 +1,13 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { getArcadeDetail, listArcades, listCities, listCounties, listProvinces } from "../api/arcadeApi";
-import { convertClientLocationToGcj02, geocodeAddressToGcj02, getArcadeGcjPoint } from "../lib/amap/coords";
+import { convertClientLocationToGcj02, geocodeAddressToGcj02 } from "../lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../lib/amap/uri";
+import { arcadeMapEngine, getArcadePointForEngine, normalizePointForEngine } from "../lib/map/coords";
+import {
+  buildAppleMapsMarkerUri,
+  buildGoogleMapsMarkerUri,
+  buildGoogleMapsNavigationUri
+} from "../lib/map/uri";
 import { warmupClientLocationCache } from "../lib/clientLocation";
 import { shopIdOf } from "../lib/shopId";
 import { useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
@@ -228,7 +234,8 @@ export function ArcadeBrowser() {
 
   const selectedArcade = detail && detailShopId === selectedShopId ? detail : selectedSummary;
   const selectedDetail = isArcadeDetail(selectedArcade) ? selectedArcade : null;
-  const selectedCatalogPoint = getArcadeGcjPoint(selectedArcade);
+  const selectedEngine = useMemo(() => arcadeMapEngine(selectedArcade), [selectedArcade]);
+  const selectedCatalogPoint = getArcadePointForEngine(selectedArcade, selectedEngine);
   const selectedKnownRegionCenter = useMemo(() => getKnownRegionCenter(selectedArcade), [selectedArcade]);
   const selectedRegionParts = useMemo(() => getArcadeRegionParts(selectedArcade), [selectedArcade]);
   const selectedRegionQuery = selectedRegionParts.join("");
@@ -240,7 +247,13 @@ export function ArcadeBrowser() {
 
     async function resolveSelectedRegionPoint() {
       useArcadeBrowserStore.getState().setSelectedRegionPoint(null);
-      if (selectedCatalogPoint || !selectedArcade || !selectedRegionQuery || !mapRuntime?.AMap) {
+      if (
+        selectedCatalogPoint
+        || !selectedArcade
+        || !selectedRegionQuery
+        || selectedEngine !== "amap"
+        || !mapRuntime?.AMap
+      ) {
         return;
       }
       const point = await geocodeAddressToGcj02(mapRuntime.AMap, selectedRegionQuery, selectedArcade.city_name);
@@ -258,14 +271,7 @@ export function ArcadeBrowser() {
     return () => {
       cancelled = true;
     };
-  }, [
-    mapRuntime,
-    selectedArcade,
-    selectedArcade?.city_name,
-    selectedCatalogPoint,
-    selectedRegionLabel,
-    selectedRegionQuery
-  ]);
+  }, [mapRuntime, selectedArcade, selectedCatalogPoint, selectedEngine, selectedRegionLabel, selectedRegionQuery]);
 
   let selectedRegionCenterPoint: GeoPoint | null = null;
   if (
@@ -273,11 +279,14 @@ export function ArcadeBrowser() {
     && selectedRegionPoint.shopId === shopIdOf(selectedArcade)
     && selectedRegionPoint.query === selectedRegionQuery
   ) {
-    selectedRegionCenterPoint = selectedRegionPoint.point;
+    selectedRegionCenterPoint = normalizePointForEngine(selectedRegionPoint.point, selectedEngine);
   }
 
   const selectedPoint = selectedCatalogPoint;
-  const mapCenter = selectedPoint ?? selectedRegionCenterPoint ?? selectedKnownRegionCenter;
+  const mapCenter =
+    selectedPoint
+    ?? selectedRegionCenterPoint
+    ?? normalizePointForEngine(selectedKnownRegionCenter, selectedEngine);
   const mapZoom = selectedPoint ? 15 : getArcadeRegionZoom(selectedArcade);
   const handleMarkerSelect = useCallback((item: ArcadeSummary) => {
     void selectShop(item);
@@ -297,6 +306,46 @@ export function ArcadeBrowser() {
       return [];
     }
 
+    const clientOrigin: GeoPoint | null = clientLocation
+      ? {
+          lng: clientLocation.lng,
+          lat: clientLocation.lat,
+          coord_system: "wgs84",
+          source: "client",
+          precision: "approx"
+        }
+      : null;
+
+    if (selectedEngine === "maplibre") {
+      const originWgs = normalizePointForEngine(clientOrigin, "maplibre");
+      return [
+        {
+          key: "view",
+          label: "Google 地图",
+          href: buildGoogleMapsMarkerUri(selectedPoint),
+          emphasis: "secondary"
+        },
+        {
+          key: "navigate",
+          label: "Google 导航",
+          href: buildGoogleMapsNavigationUri({
+            destination: selectedPoint,
+            destinationName: selectedArcade.name,
+            origin: originWgs,
+            mode: "walk"
+          }),
+          emphasis: "primary"
+        },
+        {
+          key: "apple",
+          label: "Apple 地图",
+          href: buildAppleMapsMarkerUri(selectedPoint, selectedArcade.name),
+          emphasis: "secondary"
+        }
+      ];
+    }
+
+    const origin = clientOriginGcj ?? normalizePointForEngine(clientOrigin, "amap");
     const markerHref = buildAmapMarkerUri({
       point: selectedPoint,
       name: selectedArcade.name
@@ -304,7 +353,7 @@ export function ArcadeBrowser() {
     const navHref = buildAmapNavigationUri({
       destination: selectedPoint,
       destinationName: selectedArcade.name,
-      origin: clientOriginGcj,
+      origin,
       originName: clientLocation?.region_text || clientLocation?.formatted_address || "我的位置",
       mode: "walk"
     });
@@ -323,17 +372,19 @@ export function ArcadeBrowser() {
         emphasis: "primary"
       }
     ];
-  }, [clientLocation, clientOriginGcj, selectedArcade, selectedPoint]);
+  }, [clientLocation, clientOriginGcj, selectedArcade, selectedEngine, selectedPoint]);
 
   const mapStatusText = useMemo(() => {
     if (!selectedArcade) {
       return "选择一个机厅后加载地图";
     }
     if (mapStatus.state === "disabled") {
-      return mapStatus.message || "未配置高德地图 Web JS Key；已保留列表和高德导航。";
+      return mapStatus.message || (selectedEngine === "amap"
+        ? "未配置高德地图 Web JS Key；已保留列表和高德导航。"
+        : "全球地图样式暂不可用；已保留列表和外跳导航。");
     }
     if (mapStatus.state === "error") {
-      return mapStatus.message || "地图加载失败；已保留列表和高德导航。";
+      return mapStatus.message || "地图加载失败；已保留列表和导航。";
     }
     if (mapStatus.state === "loading") {
       return "地图加载中...";
@@ -345,9 +396,10 @@ export function ArcadeBrowser() {
       return "该机厅暂时没有可用地图定位";
     }
     return "";
-  }, [mapCenter, mapStatus, selectedArcade, selectedPoint, selectedRegionLabel, selectedRegionPoint?.label]);
+  }, [mapCenter, mapStatus, selectedArcade, selectedEngine, selectedPoint, selectedRegionLabel, selectedRegionPoint?.label]);
 
   const detailView = useMemo<ArcadeDetailViewModel>(() => ({
+    engine: selectedEngine,
     mapCenter,
     mapZoom,
     fallbackRegionName: selectedFallbackRegionName,
@@ -361,6 +413,7 @@ export function ArcadeBrowser() {
     mapCenter,
     mapStatusText,
     mapZoom,
+    selectedEngine,
     selectedFallbackRegionName,
     selectedPoint,
     selectedRegionLabel,
@@ -371,7 +424,7 @@ export function ArcadeBrowser() {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start">
         <p className="text-sm text-muted-foreground lg:col-span-2">
-          筛选机厅、在地图上看点位，并直接跳转到高德查看或导航。
+          筛选机厅、在地图上看点位，并直接跳转到地图导航。
         </p>
         <ArcadeSearchPanel
           pageHint={pageHint}

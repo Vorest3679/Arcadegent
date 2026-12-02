@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { loadCachedClientLocation } from "../lib/clientLocation";
-import type { AmapRuntime } from "../components/map/AmapMapCanvas";
+import type { AmapRuntime } from "../lib/map/runtime";
 import type {
   ArcadeDetail,
   ArcadeSortBy,

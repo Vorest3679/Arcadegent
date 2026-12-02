@@ -101,6 +101,7 @@ export type ClientLocationContext = {
   lng: number;
   lat: number;
   accuracy_m?: number | null;
+  country_code?: string | null;
   province?: string | null;
   city?: string | null;
   district?: string | null;
@@ -134,8 +135,11 @@ export type ChatRequest = {
   page_size?: number;
 };
 
+export type MapEngine = "amap" | "maplibre";
+export type MapProvider = "amap" | "tomtom" | "geoapify" | "google" | "none";
+
 export type RouteSummary = {
-  provider: "amap" | "google" | "none";
+  provider: MapProvider;
   mode: string;
   distance_m?: number | null;
   duration_s?: number | null;

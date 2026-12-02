@@ -24,6 +24,11 @@ export default defineConfig({
       "/health": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true
+      },
+      "/map-tiles": {
+        target: "https://tiles.openfreemap.org",
+        changeOrigin: true,
+        rewrite: (requestPath) => requestPath.replace(/^\/map-tiles/, "")
       }
     }
   }
