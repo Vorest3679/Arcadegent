@@ -147,6 +147,19 @@ MCP_DEFAULT_TIMEOUT_SECONDS=10
 AMAP_API_KEY=
 AMAP_BASE_URL=https://restapi.amap.com
 AMAP_TIMEOUT_SECONDS=8
+
+# 全球路线/逆地理编码/地标检索；免费层均不要求信用卡。
+GLOBAL_ROUTE_PROVIDER=auto
+GLOBAL_REVERSE_GEOCODER=auto
+GLOBAL_PLACE_GEOCODER=auto
+TOMTOM_API_KEY=
+TOMTOM_BASE_URL=https://api.tomtom.com
+GEOAPIFY_API_KEY=
+GEOAPIFY_BASE_URL=https://api.geoapify.com
+GLOBAL_MAP_TIMEOUT_SECONDS=8
+REVERSE_GEOCODE_CACHE_SECONDS=600
+REVERSE_GEOCODE_GRID_DEGREES=0.001
+
 ARCADE_GEO_CACHE_PATH=data/runtime/arcade_geo_cache.json
 ARCADE_GEO_SYNC_LIMIT=8
 ARCADE_GEO_MAX_WORKERS=4
@@ -162,7 +175,9 @@ ARCADE_GEO_REQUEST_TIMEOUT_SECONDS=1.2
 - `LLM_API_KEY` 为空时服务可以启动，机厅列表接口也可使用，但 Agent 对话不会产生有意义的模型编排结果。API Key需要使用兼容OpenAI的接口，建议使用DeepSeek的API。
 - `ARCADE_GEO_CACHE_PATH` 会写入 `data/runtime/`，目录不存在时会自动创建。旧的 `data/runtime/chat_sessions.json` 可通过 `scripts/migrate_chat_sessions_to_supabase.py` 导入到 Supabase。
 - `AMAP_API_KEY` 用于高德 REST 路线、逆地理编码和后端地理缓存；高德 Web JS API 的浏览器 key 需要单独配在前端。
-- 插件启用列表与插件配置默认读取 `backend/plugins.yaml`，可用 `AGENT_PLUGINS_FILE` 覆盖（相对路径在仓库根或 `backend/` 下运行都能找到）。`core` 与 `arcade` 都是必需插件，禁用会启动失败。路线工具的高德配置来自该文件，密钥只能写成 `${AMAP_API_KEY}` 或 `${AMAP_API_KEY:-}`，不能带字面默认值；逆地理编码与地理缓存仍直接读取 `AMAP_*`。
+- 中国大陆继续使用高德。港澳台及海外路线默认 `TomTom`（Routing 免费额度当前为每月 20K，不绑卡），地标/车站检索默认 `Geoapify`（免费 3,000 credits/天），逆地理编码默认 `TomTom`、失败回退 `Geoapify`。`GLOBAL_ROUTE_PROVIDER` / `GLOBAL_REVERSE_GEOCODER` / `GLOBAL_PLACE_GEOCODER` 可显式切换；`auto` 会优先选择已配置 key 的提供方。`TOMTOM_API_KEY`、`GEOAPIFY_API_KEY` 只允许放在后端 `.env` 或 `plugins.yaml` 占位符中，不能写进 `VITE_*`。
+- 前端境外底图使用 MapLibre GL JS + OpenFreeMap。开发环境默认直连 `https://tiles.openfreemap.org/styles/liberty`；Docker 构建默认 `VITE_GLOBAL_MAP_STYLE_URL=/map-tiles/styles/liberty`，由 Nginx 缓存反代 `/map-tiles/`（见 `apps/web/nginx.conf` 与 `deploy/nginx/arcadegent.conf.example`）。OpenFreeMap 需要显示 OpenStreetMap/OpenMapTiles 署名，MapLibre 会自动添加。
+- 插件启用列表与插件配置默认读取 `backend/plugins.yaml`，可用 `AGENT_PLUGINS_FILE` 覆盖（相对路径在仓库根或 `backend/` 下运行都能找到）。`core` 与 `arcade` 都是必需插件，禁用会启动失败。路线工具的高德配置来自该文件的 `amap` 段，全球路线/地理编码配置来自 `global_map` 段；密钥只能写成 `${VAR}` 或 `${VAR:-}`，不能带字面默认值。逆地理编码与地理缓存仍直接读取对应环境变量。
 
 ### 4. 配置 MCP
 
@@ -248,9 +263,10 @@ VITE_API_BASE=http://127.0.0.1:8000
 VITE_AMAP_WEB_KEY=
 VITE_AMAP_SECURITY_JS_CODE=
 VITE_AMAP_URI_SRC=arcadegent_web
+VITE_GLOBAL_MAP_STYLE_URL=
 ```
 
-注意：`VITE_AMAP_WEB_KEY` 必须是高德 Web JS API 可用的浏览器 key，不能直接复用只给 REST / MCP 用的 key，否则页面会报 `USERKEY_PLAT_NOMATCH` 或类似鉴权错误。
+注意：`VITE_AMAP_WEB_KEY` 必须是高德 Web JS API 可用的浏览器 key，不能直接复用只给 REST / MCP 用的 key，否则页面会报 `USERKEY_PLAT_NOMATCH` 或类似鉴权错误。`VITE_GLOBAL_MAP_STYLE_URL` 留空时境外底图直连 OpenFreeMap；Docker 构建默认 `/map-tiles/styles/liberty`。
 
 启动：
 
@@ -324,6 +340,7 @@ Copy-Item backend/.env.example .env
 VITE_AMAP_WEB_KEY=
 VITE_AMAP_SECURITY_JS_CODE=
 VITE_AMAP_URI_SRC=arcadegent_web
+VITE_GLOBAL_MAP_STYLE_URL=/map-tiles/styles/liberty
 ```
 
 真实数据和运行缓存仍放在宿主机 `data/` 目录。该目录会挂载到后端容器内的 `/app/data`，但不会进入镜像。
@@ -612,8 +629,9 @@ pnpm run test:e2e
 - Agent 回复 provider 错误：检查 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 和 `AGENT_PROVIDER_PROFILE`。
 - 高德 MCP 没有路线：访问 `/health`，查看 `mcp.servers.amap.available_tools`、`selected_route_tool`、`last_error`，必要时配置 `route_tool_name`。
 - 浏览器不弹定位授权：确认线上页面是 `https://` 打开，外层 Nginx 或 CDN 没有设置禁止定位的 `Permissions-Policy`，并在浏览器地址栏站点设置里清除旧的定位拒绝记录。
-- 前端地图不可用：检查 `VITE_AMAP_WEB_KEY` 是否是 Web JS API key，必要时配置 `VITE_AMAP_SECURITY_JS_CODE`。
-- 路线不可用或报错：通常是高德 MCP 和 REST 都不可用，检查 `AMAP_API_KEY`、额度、网络和 `/health`。
+- 前端地图不可用：大陆地图检查 `VITE_AMAP_WEB_KEY` 是否是 Web JS API key，必要时配置 `VITE_AMAP_SECURITY_JS_CODE`；境外地图检查 `VITE_GLOBAL_MAP_STYLE_URL`、`/map-tiles/` 反代和 OpenFreeMap 网络。
+- 路线不可用或报错：大陆通常是高德 MCP 和 REST 都不可用，检查 `AMAP_API_KEY`、额度、网络和 `/health`；境外检查 `TOMTOM_API_KEY` / `GEOAPIFY_API_KEY` 与 `GLOBAL_*_PROVIDER` 配置。
+- 境外地点被误判为大陆或坐标偏移：检查 `country_code`、`province_code`（71/81/82）以及 `lib/map/region.ts` 的边界数据；港澳 GCJ-02 门店应在后端派生 WGS-84。
 - 前端跨域错误：确认 `.env` 里的 `CORS_ALLOW_ORIGINS` 包含当前 Vite 地址。
 
 ## 当前限制

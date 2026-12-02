@@ -36,6 +36,7 @@ services:
         VITE_AMAP_WEB_KEY: ${VITE_AMAP_WEB_KEY:-}
         VITE_AMAP_SECURITY_JS_CODE: ${VITE_AMAP_SECURITY_JS_CODE:-}
         VITE_AMAP_URI_SRC: ${VITE_AMAP_URI_SRC:-arcadegent_web}
+        VITE_GLOBAL_MAP_STYLE_URL: ${VITE_GLOBAL_MAP_STYLE_URL:-/map-tiles/styles/liberty}
     depends_on:
       backend:
         condition: service_healthy
