@@ -28,6 +28,7 @@ def test_arcade_roster_uses_default_profiles_and_yaml_overlay() -> None:
         "invoke_worker",
         "db_query_tool",
         "geo_resolve_tool",
+        "place_geocode_tool",
         "route_plan_tool",
         "summary_tool",
         "result_selection_tool",
@@ -41,6 +42,7 @@ def test_arcade_roster_uses_default_profiles_and_yaml_overlay() -> None:
         "list_skills",
         "read_skill",
         "db_query_tool",
+        "place_geocode_tool",
         "result_selection_tool",
         "mcp__*",
     )
@@ -52,6 +54,7 @@ def test_arcade_roster_uses_default_profiles_and_yaml_overlay() -> None:
         "read_skill",
         "db_query_tool",
         "geo_resolve_tool",
+        "place_geocode_tool",
         "route_plan_tool",
         "mcp__*",
     )

@@ -1,0 +1,29 @@
+{
+  "name": "place_geocode_tool",
+  "kind": "function",
+  "description": "Resolve a station, landmark, address or POI name to lng/lat. Use it for requests like 'arcades near Akihabara Station' or 'walk from Shinjuku Station'. Mainland China returns GCJ-02 (provider=amap); Hong Kong, Macao, Taiwan and overseas return WGS-84 (provider=geoapify/tomtom).",
+  "capabilities": ["read_only", "geo"],
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Place name, station name or address, e.g. 秋叶原站 / 新宿駅 / Akihabara Station.",
+        "title": "Query"
+      },
+      "country_code": {
+        "anyOf": [{ "type": "string" }, { "type": "null" }],
+        "description": "ISO 3166-1 alpha-2 code, e.g. JP, US, CN. Strongly recommended for overseas names.",
+        "title": "Country Code"
+      },
+      "city_name": {
+        "anyOf": [{ "type": "string" }, { "type": "null" }],
+        "description": "Optional city or prefecture to disambiguate the result.",
+        "title": "City Name"
+      }
+    },
+    "required": ["query"],
+    "title": "PlaceGeocodeArgs",
+    "type": "object"
+  }
+}

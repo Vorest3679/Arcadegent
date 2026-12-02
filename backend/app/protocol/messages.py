@@ -11,7 +11,7 @@ from app.session.models import RunStatus
 
 IntentType = Literal["search_nearby", "navigate", "search"]
 ChatRoleType = Literal["user", "assistant", "tool"]
-ProviderType = Literal["amap", "google", "none"]
+ProviderType = Literal["amap", "tomtom", "geoapify", "google", "none"]
 ChatSessionStatusType = Literal["idle", "running", "completed", "failed"]
 CoordSystemType = Literal["gcj02", "wgs84"]
 GeoSourceType = Literal["catalog", "geocode", "client", "route"]
@@ -21,8 +21,9 @@ GeoPrecisionType = Literal["exact", "approx"]
 class Location(BaseModel):
     """Client-side location DTO."""
 
-    lng: float = Field(..., description="Longitude in WGS84.")
-    lat: float = Field(..., description="Latitude in WGS84.")
+    lng: float = Field(..., description="Longitude in WGS84 unless coord_system says otherwise.")
+    lat: float = Field(..., description="Latitude in WGS84 unless coord_system says otherwise.")
+    coord_system: CoordSystemType | None = None
 
 
 class GeoPoint(BaseModel):
@@ -63,6 +64,7 @@ class ClientLocationContext(BaseModel):
     lng: float = Field(..., description="Longitude in WGS84.")
     lat: float = Field(..., description="Latitude in WGS84.")
     accuracy_m: float | None = Field(default=None, ge=0, description="Browser-reported accuracy in meters.")
+    country_code: str | None = None
     province: str | None = None
     city: str | None = None
     district: str | None = None

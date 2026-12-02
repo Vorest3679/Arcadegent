@@ -23,6 +23,15 @@ plugins:
         api_key: ${AMAP_API_KEY:-}
         base_url: ${AMAP_BASE_URL:-}
         timeout_seconds: ${AMAP_TIMEOUT_SECONDS:-}
+      global_map:
+        route_provider: ${GLOBAL_ROUTE_PROVIDER:-}
+        reverse_geocoder: ${GLOBAL_REVERSE_GEOCODER:-}
+        place_geocoder: ${GLOBAL_PLACE_GEOCODER:-}
+        tomtom_api_key: ${TOMTOM_API_KEY:-}
+        tomtom_base_url: ${TOMTOM_BASE_URL:-}
+        geoapify_api_key: ${GEOAPIFY_API_KEY:-}
+        geoapify_base_url: ${GEOAPIFY_BASE_URL:-}
+        timeout_seconds: ${GLOBAL_MAP_TIMEOUT_SECONDS:-}
       agents:
         yaml_overlay: ${AGENT_SUBAGENT_YAML_OVERLAY_ENABLED:-}
         definitions_dir: ${AGENT_NODES_DEFINITIONS_DIR:-}

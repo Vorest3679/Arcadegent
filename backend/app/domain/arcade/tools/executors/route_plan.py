@@ -11,13 +11,16 @@ from app.agent.artifacts.model import Artifact
 from app.agent.tools.base import ToolOutcome
 from app.agent.tools.spec import ToolContext
 from app.protocol.messages import Location
-from app.services.geo.coordinate_transform import wgs84_to_gcj02
+from app.services.geo.coordinate_transform import gcj02_to_wgs84, wgs84_to_gcj02
+
+_PROVIDERS = {"amap", "tomtom", "geoapify", "google", "none"}
+_COORD_SYSTEMS = {"wgs84", "gcj02"}
 
 
 def _memory_artifact(memory: dict[str, Any], key: str) -> Any:
     artifacts = memory.get("artifacts")
     if isinstance(artifacts, dict) and key in artifacts:
-        return artifacts.get(key)
+        return artifacts[key]
     return memory.get(key)
 
 
@@ -54,14 +57,41 @@ def _point(value: Any) -> dict[str, float] | None:
     return {"lng": lng, "lat": lat}
 
 
-def _shop_point(shop: dict[str, Any]) -> dict[str, float] | None:
+def _convert_point(point: dict[str, float], source: str, target: str) -> dict[str, float]:
+    if source == target:
+        return point
+    if source == "wgs84" and target == "gcj02":
+        lng, lat = wgs84_to_gcj02(point["lng"], point["lat"])
+    elif source == "gcj02" and target == "wgs84":
+        lng, lat = gcj02_to_wgs84(point["lng"], point["lat"])
+    else:
+        return point
+    return {"lng": lng, "lat": lat}
+
+
+def _provider_target(provider: str) -> str:
+    return "gcj02" if provider == "amap" else "wgs84"
+
+
+def _shop_point(shop: dict[str, Any], provider: str) -> dict[str, float] | None:
+    preferred = _provider_target(provider)
+    fallback = "wgs84" if preferred == "gcj02" else "gcj02"
     geo = shop.get("geo")
     if isinstance(geo, dict):
-        gcj02 = geo.get("gcj02")
-        point = _point(gcj02)
+        for system in (preferred, fallback):
+            point = _point(geo.get(system))
+            if point is not None:
+                return _convert_point(point, system, preferred)
+    for system in (preferred, fallback):
+        point = _point(
+            {
+                "lng": shop.get(f"longitude_{system}"),
+                "lat": shop.get(f"latitude_{system}"),
+            }
+        )
         if point is not None:
-            return point
-    return _point({"lng": shop.get("longitude_gcj02"), "lat": shop.get("latitude_gcj02")})
+            return _convert_point(point, system, preferred)
+    return None
 
 
 def _distance_meters(a: dict[str, float], b: dict[str, float]) -> float:
@@ -74,8 +104,14 @@ def _distance_meters(a: dict[str, float], b: dict[str, float]) -> float:
     return radius_m * 2 * math.atan2(math.sqrt(value), math.sqrt(max(1e-12, 1 - value)))
 
 
-def _client_origin_gcj02(runtime_context: dict[str, Any], point: dict[str, float]) -> dict[str, float] | None:
+def _client_origin_for_provider(
+    runtime_context: dict[str, Any],
+    point: dict[str, float],
+    provider: str,
+) -> dict[str, float] | None:
     """Convert a route origin only when it is the browser's WGS84 location."""
+    if provider != "amap":
+        return None
     client_location = _memory_artifact(runtime_context, "client_location")
     browser_point = _point(client_location)
     if browser_point is None:
@@ -110,7 +146,7 @@ def _normalized_name(value: str) -> str:
     return re.sub(r"[\s（）()·•\-—_]", "", value).casefold()
 
 
-def _named_shop_point(value: Any, memory: dict[str, Any]) -> dict[str, float] | None:
+def _named_shop_point(value: Any, memory: dict[str, Any], provider: str) -> dict[str, float] | None:
     if not isinstance(value, str) or not value.strip():
         return None
     target = _normalized_name(value)
@@ -122,7 +158,7 @@ def _named_shop_point(value: Any, memory: dict[str, Any]) -> dict[str, float] | 
         normalized = _normalized_name(name)
         if normalized not in target and target not in normalized:
             continue
-        point = _shop_point(shop)
+        point = _shop_point(shop, provider)
         if point is not None and point not in matches:
             matches.append(point)
     return matches[0] if len(matches) == 1 else None
@@ -144,20 +180,45 @@ def _infer_mode(memory: dict[str, Any]) -> str | None:
     return None
 
 
+def _resolve_provider(raw_arguments: dict[str, Any], runtime_context: dict[str, Any]) -> str:
+    provider = raw_arguments.get("provider")
+    if provider in _PROVIDERS:
+        return provider
+    context_provider = runtime_context.get("provider")
+    return context_provider if context_provider in _PROVIDERS else "none"
+
+
+def _explicit_coord_system(raw: Any) -> str | None:
+    if isinstance(raw, dict):
+        value = raw.get("coord_system")
+        if value in _COORD_SYSTEMS:
+            return value
+    return None
+
+
 def prepare_arguments(raw_arguments: dict[str, Any], runtime_context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Bind model-friendly endpoint names/strings to strict route coordinates."""
     args = dict(raw_arguments)
     hydrated: list[str] = []
     previous = runtime_context.get("last_route_endpoints")
     can_reuse = _reuse_previous_endpoints(runtime_context) and isinstance(previous, dict)
+    provider = _resolve_provider(args, runtime_context)
 
     for key in ("origin", "destination"):
         raw = args.get(key)
-        resolved = _point(raw) or _named_shop_point(raw, runtime_context)
+        named = _named_shop_point(raw, runtime_context, provider)
+        resolved = _point(raw) or named
+        source_payload = raw
         if resolved is None and can_reuse:
-            resolved = _point(previous.get(key))
-        if key == "origin" and resolved is not None:
-            resolved = _client_origin_gcj02(runtime_context, resolved) or resolved
+            source_payload = previous.get(key)
+            resolved = _point(source_payload)
+        explicit_system = _explicit_coord_system(source_payload) if named is None else None
+        if resolved is not None and explicit_system is not None:
+            # Trust explicit coord_system from the caller/previous route and
+            # convert once; never also run the browser-location heuristic.
+            resolved = _convert_point(resolved, explicit_system, _provider_target(provider))
+        elif key == "origin" and resolved is not None and named is None:
+            resolved = _client_origin_for_provider(runtime_context, resolved, provider) or resolved
         if resolved is not None and resolved != raw:
             args[key] = resolved
             hydrated.append(key)
@@ -167,16 +228,14 @@ def prepare_arguments(raw_arguments: dict[str, Any], runtime_context: dict[str, 
         if mode is not None:
             args["mode"] = mode
             hydrated.append("mode")
-    if args.get("provider") not in {"amap", "google", "none"}:
-        provider = runtime_context.get("provider")
-        if provider in {"amap", "google", "none"}:
-            args["provider"] = provider
-            hydrated.append("provider")
+    if provider != args.get("provider"):
+        args["provider"] = provider
+        hydrated.append("provider")
     return args, hydrated
 
 
 async def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
-    """Prefer MCP-based AMap routing when available, otherwise call the online REST service."""
+    """Prefer MCP-based AMap routing when available, otherwise call the online provider."""
     tool = context.require("route_plan_tool")
     origin = Location.model_validate(args["origin"])
     destination = Location.model_validate(args["destination"])

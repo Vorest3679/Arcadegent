@@ -28,7 +28,11 @@ def test_health_arcades_and_chat(tmp_path: Path) -> None:
     assert [(plugin["name"], plugin["trusted"]) for plugin in plugins] == [("core", True), ("arcade", False)]
     assert plugins[1]["contributions"]["hooks"] is True
     assert "route_plan_tool" in plugins[1]["contributions"]["tools"]
-    assert plugins[1]["secrets"] == {"amap.api_key": "set"}
+    assert plugins[1]["secrets"] == {
+        "amap.api_key": "set",
+        "global_map.geoapify_api_key": "missing",
+        "global_map.tomtom_api_key": "missing",
+    }
     assert "test-amap-key" not in health.text
     assert list(health.json()["tool_providers"]) == ["mcp", "core", "arcade", "runtime"]
 

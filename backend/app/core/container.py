@@ -34,17 +34,17 @@ from app.agent.tools.registry import ToolRegistry
 from app.agent_host.llm import resolve_llm_config
 from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
-from app.domain.arcade.plugin import ArcadePlugin
+from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
 from app.infra.db.local import LocalArcadeStore
 from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
-from app.services.geo.amap_reverse_geocoder import AMapReverseGeocoder
 from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
 from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 from app.services.chat.chat_rate_limit import ChatRateLimiter
 from app.services.chat.chat_run_service import ChatRunService
 from app.services.chat.chat_session_detail import ChatSessionDetailService
+from app.services.geo.global_reverse_geocoder import CompositeReverseGeocoder
 from app.session.run_log import RunLog
 from app.session.runs import RunManager
 
@@ -66,7 +66,7 @@ class AppContainer:
     run_log: RunLog
     run_manager: RunManager
     session_store: SessionStateRepository
-    reverse_geocoder: AMapReverseGeocoder
+    reverse_geocoder: CompositeReverseGeocoder
     arcade_geo_resolver: ArcadeGeoResolver
     arcade_payload_mapper: ArcadePayloadMapper
     chat_session_detail: ChatSessionDetailService
@@ -104,10 +104,15 @@ def build_container(
     run_log = RunLog(max_events_per_run=settings.replay_buffer_size)
     run_manager = RunManager(log=run_log)
     provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(resolve_llm_config(settings))
-    arcade = build_arcade_services(settings, payload_mapper=arcade_payload_mapper)
-
     configs = _resolve_plugin_configs(settings, plugin_configs)
     require_enabled_plugins(configs, REQUIRED_PLUGINS)
+    arcade_config = cast(ArcadeConfig, configs["arcade"])
+    arcade = build_arcade_services(
+        settings,
+        payload_mapper=arcade_payload_mapper,
+        global_map_overrides=arcade_config.global_map.explicit_overrides(),
+    )
+
     resources = resolve_plugin_resources(PLUGIN_TYPES, configs)
     core_config = cast(CoreConfig, configs["core"])
     skill_registry = SkillRegistry(
@@ -134,6 +139,7 @@ def build_container(
             payload_mapper=arcade.payload_mapper,
             artifact_sink=artifact_sink,
             mcp_tool_gateway=mcp_tool_gateway,
+            global_map_config=arcade.global_map,
         ),
     }
     plugin_set = install_configured(

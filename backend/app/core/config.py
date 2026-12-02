@@ -51,6 +51,13 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _choice(name: str, default: str, allowed: set[str]) -> str:
+    raw = (os.getenv(name) or default).strip().lower()
+    if raw not in allowed:
+        raise ValueError(f"invalid_{name.lower()}:{raw}")
+    return raw
+
+
 def _load_dotenv_if_exists() -> None:
     """加载项目根目录下的 .env 文件（如果存在），将其中的键值对设置到环境变量中，供后续配置加载使用。"""
     project_root = Path(__file__).resolve().parents[3]
@@ -109,6 +116,16 @@ class Settings:
     amap_api_key: str = ""
     amap_base_url: str = "https://restapi.amap.com"
     amap_timeout_seconds: float = 8.0
+    global_route_provider: Literal["auto", "tomtom", "geoapify"] = "auto"
+    global_reverse_geocoder: Literal["auto", "tomtom", "geoapify"] = "auto"
+    global_place_geocoder: Literal["auto", "geoapify", "tomtom"] = "auto"
+    tomtom_api_key: str = ""
+    tomtom_base_url: str = "https://api.tomtom.com"
+    geoapify_api_key: str = ""
+    geoapify_base_url: str = "https://api.geoapify.com"
+    global_map_timeout_seconds: float = 8.0
+    reverse_geocode_cache_seconds: float = 600.0
+    reverse_geocode_grid_degrees: float = 0.001
     arcade_geo_cache_path: Path = Path("data/runtime/arcade_geo_cache.json")
     arcade_geo_sync_limit: int = 8
     arcade_geo_max_workers: int = 4
@@ -185,6 +202,40 @@ class Settings:
             amap_base_url=os.getenv("AMAP_BASE_URL", cls.amap_base_url),
             amap_timeout_seconds=float(
                 os.getenv("AMAP_TIMEOUT_SECONDS", str(cls.amap_timeout_seconds))
+            ),
+            global_route_provider=_choice(
+                "GLOBAL_ROUTE_PROVIDER",
+                cls.global_route_provider,
+                {"auto", "tomtom", "geoapify"},
+            ),
+            global_reverse_geocoder=_choice(
+                "GLOBAL_REVERSE_GEOCODER",
+                cls.global_reverse_geocoder,
+                {"auto", "tomtom", "geoapify"},
+            ),
+            global_place_geocoder=_choice(
+                "GLOBAL_PLACE_GEOCODER",
+                cls.global_place_geocoder,
+                {"auto", "geoapify", "tomtom"},
+            ),
+            tomtom_api_key=os.getenv("TOMTOM_API_KEY", cls.tomtom_api_key).strip(),
+            tomtom_base_url=os.getenv("TOMTOM_BASE_URL", cls.tomtom_base_url).strip(),
+            geoapify_api_key=os.getenv("GEOAPIFY_API_KEY", cls.geoapify_api_key).strip(),
+            geoapify_base_url=os.getenv("GEOAPIFY_BASE_URL", cls.geoapify_base_url).strip(),
+            global_map_timeout_seconds=float(
+                os.getenv("GLOBAL_MAP_TIMEOUT_SECONDS", str(cls.global_map_timeout_seconds))
+            ),
+            reverse_geocode_cache_seconds=float(
+                os.getenv(
+                    "REVERSE_GEOCODE_CACHE_SECONDS",
+                    str(cls.reverse_geocode_cache_seconds),
+                )
+            ),
+            reverse_geocode_grid_degrees=float(
+                os.getenv(
+                    "REVERSE_GEOCODE_GRID_DEGREES",
+                    str(cls.reverse_geocode_grid_degrees),
+                )
             ),
             arcade_geo_cache_path=_resolve_project_path(
                 os.getenv("ARCADE_GEO_CACHE_PATH", str(cls.arcade_geo_cache_path))

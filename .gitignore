@@ -57,6 +57,10 @@ backend/app/tests/unit/*
 !backend/app/tests/unit/test_tool_registry_*.py
 !backend/app/tests/unit/test_session_*.py
 !backend/app/tests/unit/test_provider_streaming.py
+!backend/app/tests/unit/arcade/
+backend/app/tests/unit/arcade/*
+!backend/app/tests/unit/arcade/test_geo_region.py
+!backend/app/tests/unit/arcade/test_global_map_providers.py
 !apps/web/tests/
 !apps/web/tests/e2e/
 !apps/web/tests/e2e/*.spec.ts

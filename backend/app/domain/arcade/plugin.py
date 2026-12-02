@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, SecretStr
 
@@ -21,6 +21,7 @@ from app.domain.arcade.profiles import MCP_SERVERS_DIR, PROMPTS_DIR, SKILLS_DIR,
 from app.domain.arcade.tools import AMapConfig, arcade_tool_services, arcade_tool_specs
 from app.infra.db.protocols import ArcadeRepository
 from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.geo.global_map_config import GeoapifyConfig, GlobalMapConfig, TomTomConfig
 
 
 class AMapSettings(PluginConfig):
@@ -38,6 +39,53 @@ class AMapSettings(PluginConfig):
         )
 
 
+class GlobalMapSettings(PluginConfig):
+    """Global provider selection and credentials (TomTom + Geoapify)."""
+
+    route_provider: Literal["auto", "tomtom", "geoapify"] = "auto"
+    reverse_geocoder: Literal["auto", "tomtom", "geoapify"] = "auto"
+    place_geocoder: Literal["auto", "geoapify", "tomtom"] = "auto"
+    tomtom_api_key: SecretStr = SecretStr("")
+    tomtom_base_url: str = "https://api.tomtom.com"
+    geoapify_api_key: SecretStr = SecretStr("")
+    geoapify_base_url: str = "https://api.geoapify.com"
+    timeout_seconds: float = Field(8.0, gt=0)
+
+    def to_global_map_config(self) -> GlobalMapConfig:
+        return GlobalMapConfig(
+            route_provider=self.route_provider,
+            reverse_geocoder=self.reverse_geocoder,
+            place_geocoder=self.place_geocoder,
+            tomtom=TomTomConfig(
+                api_key=self.tomtom_api_key.get_secret_value(),
+                base_url=self.tomtom_base_url,
+                timeout_seconds=self.timeout_seconds,
+            ),
+            geoapify=GeoapifyConfig(
+                api_key=self.geoapify_api_key.get_secret_value(),
+                base_url=self.geoapify_base_url,
+                timeout_seconds=self.timeout_seconds,
+            ),
+        )
+
+    def explicit_overrides(self) -> dict[str, Any]:
+        """Return only fields explicitly set in plugin config (ignoring unset defaults)."""
+        overrides: dict[str, Any] = {}
+        for field_name in self.model_fields_set:
+            value = getattr(self, field_name)
+            if isinstance(value, SecretStr):
+                secret = value.get_secret_value().strip()
+                if secret:
+                    overrides[field_name] = secret
+            elif isinstance(value, str):
+                text = value.strip()
+                if text:
+                    overrides[field_name] = text
+            elif value is not None:
+                overrides[field_name] = value
+        return overrides
+
+
 class ArcadeAgentsSettings(PluginConfig):
     """Whether and from where the arcade agent YAML overlay is read."""
 
@@ -49,6 +97,7 @@ class ArcadeConfig(PluginConfig):
     """Configuration values for the arcade plugin (from ``plugins.yaml``)."""
 
     amap: AMapSettings = AMapSettings()
+    global_map: GlobalMapSettings = GlobalMapSettings()
     agents: ArcadeAgentsSettings = ArcadeAgentsSettings()
     mcp_servers_dir: RelPath | None = None
 
@@ -67,11 +116,13 @@ class ArcadePlugin(Plugin):
         payload_mapper: ArcadePayloadMapper,
         artifact_sink: ArtifactSink,
         mcp_tool_gateway: Any | None = None,
+        global_map_config: GlobalMapConfig | None = None,
     ) -> None:
         self._store = store
         self._payload_mapper = payload_mapper
         self._artifact_sink = artifact_sink
         self._mcp_tool_gateway = mcp_tool_gateway
+        self._global_map_config = global_map_config
 
     @classmethod
     def resolved_resources(cls, config: ArcadeConfig) -> PluginResources:
@@ -92,6 +143,7 @@ class ArcadePlugin(Plugin):
             services=arcade_tool_services(
                 store=self._store,
                 amap_config=config.amap.to_amap_config(),
+                global_map_config=self._global_map_config or config.global_map.to_global_map_config(),
                 mcp_tool_gateway=self._mcp_tool_gateway,
             ),
         )
@@ -103,4 +155,4 @@ class ArcadePlugin(Plugin):
         )
 
 
-__all__ = ["AMapSettings", "ArcadeAgentsSettings", "ArcadeConfig", "ArcadePlugin"]
+__all__ = ["AMapSettings", "ArcadeAgentsSettings", "ArcadeConfig", "ArcadePlugin", "GlobalMapSettings"]

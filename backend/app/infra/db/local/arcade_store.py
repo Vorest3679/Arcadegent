@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.infra.db.identity import shop_id_of
+from app.services.geo.coordinate_transform import gcj02_to_wgs84, wgs84_to_gcj02
 
 
 @dataclass(frozen=True)
@@ -111,8 +112,6 @@ def _keyword_terms(keyword: str | None) -> list[str]:
 _SORT_BY_VALUES = {"default", "updated_at", "id", "arcade_count", "title_quantity", "distance"}
 _SORT_ORDER_VALUES = {"asc", "desc"}
 _COORD_SYSTEM_VALUES = {"wgs84", "gcj02"}
-_EARTH_RADIUS = 6378245.0
-_EE = 0.00669342162296594323
 
 
 def _normalize_title_name(value: str | None) -> str:
@@ -155,6 +154,56 @@ def _valid_lng_lat(lng: float | None, lat: float | None) -> bool:
     return lng is not None and lat is not None and -180 <= lng <= 180 and -90 <= lat <= 90
 
 
+def _coordinate_fields(raw: dict[str, Any]) -> dict[str, float | None]:
+    """Normalize split and single-pair coordinates into the runtime shape.
+
+    Runtime JSONL uses ``longitude_gcj02``/``longitude_wgs84``; the published
+    dataset uses ``longitude``/``latitude`` plus ``coord_system``.  The local
+    store always exposes the split fields so the rest of the application keeps
+    one coordinate contract.
+    """
+    fields: dict[str, float | None] = {
+        "longitude_gcj02": None,
+        "latitude_gcj02": None,
+        "longitude_wgs84": None,
+        "latitude_wgs84": None,
+    }
+    for system in ("gcj02", "wgs84"):
+        lng = _as_float(raw.get(f"longitude_{system}"))
+        lat = _as_float(raw.get(f"latitude_{system}"))
+        if _valid_lng_lat(lng, lat):
+            fields[f"longitude_{system}"] = lng
+            fields[f"latitude_{system}"] = lat
+
+    embedded = raw.get("geo")
+    if isinstance(embedded, dict):
+        for system in ("gcj02", "wgs84"):
+            point = embedded.get(system)
+            if not isinstance(point, dict):
+                continue
+            lng = _as_float(point.get("lng"))
+            lat = _as_float(point.get("lat"))
+            if _valid_lng_lat(lng, lat) and fields[f"longitude_{system}"] is None:
+                fields[f"longitude_{system}"] = lng
+                fields[f"latitude_{system}"] = lat
+
+    lng = _as_float(raw.get("longitude"))
+    lat = _as_float(raw.get("latitude"))
+    if _valid_lng_lat(lng, lat):
+        system = str(raw.get("coord_system") or "").strip().lower()
+        if system not in _COORD_SYSTEM_VALUES:
+            country = str(raw.get("country_code") or "CN").strip().upper()
+            province_prefix = str(raw.get("province_code") or "")[:2]
+            if country == "CN" and province_prefix not in {"71", "81", "82"}:
+                system = "gcj02"
+            else:
+                system = "wgs84"
+        if fields[f"longitude_{system}"] is None:
+            fields[f"longitude_{system}"] = lng
+            fields[f"latitude_{system}"] = lat
+    return fields
+
+
 def _haversine_meters(origin_lng: float, origin_lat: float, dest_lng: float, dest_lat: float) -> float:
     radius_m = 6371000.0
     lat1 = math.radians(origin_lat)
@@ -166,44 +215,6 @@ def _haversine_meters(origin_lng: float, origin_lat: float, dest_lng: float, des
     return radius_m * c
 
 
-def _outside_china(lng: float, lat: float) -> bool:
-    return not (72.004 <= lng <= 137.8347 and 0.8293 <= lat <= 55.8271)
-
-
-def _transform_lat(lng: float, lat: float) -> float:
-    value = -100.0 + 2.0 * lng + 3.0 * lat + 0.2 * lat * lat + 0.1 * lng * lat + 0.2 * math.sqrt(abs(lng))
-    value += (20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0 / 3.0
-    value += (20.0 * math.sin(lat * math.pi) + 40.0 * math.sin(lat / 3.0 * math.pi)) * 2.0 / 3.0
-    return value + (160.0 * math.sin(lat / 12.0 * math.pi) + 320.0 * math.sin(lat * math.pi / 30.0)) * 2.0 / 3.0
-
-
-def _transform_lng(lng: float, lat: float) -> float:
-    value = 300.0 + lng + 2.0 * lat + 0.1 * lng * lng + 0.1 * lng * lat + 0.1 * math.sqrt(abs(lng))
-    value += (20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0 / 3.0
-    value += (20.0 * math.sin(lng * math.pi) + 40.0 * math.sin(lng / 3.0 * math.pi)) * 2.0 / 3.0
-    return value + (150.0 * math.sin(lng / 12.0 * math.pi) + 300.0 * math.sin(lng / 30.0 * math.pi)) * 2.0 / 3.0
-
-
-def _wgs84_to_gcj02(lng: float, lat: float) -> tuple[float, float]:
-    if _outside_china(lng, lat):
-        return lng, lat
-    d_lat = _transform_lat(lng - 105.0, lat - 35.0)
-    d_lng = _transform_lng(lng - 105.0, lat - 35.0)
-    rad_lat = lat / 180.0 * math.pi
-    magic = 1 - _EE * math.sin(rad_lat) ** 2
-    sqrt_magic = math.sqrt(magic)
-    d_lat = (d_lat * 180.0) / ((_EARTH_RADIUS * (1 - _EE)) / (magic * sqrt_magic) * math.pi)
-    d_lng = (d_lng * 180.0) / (_EARTH_RADIUS / sqrt_magic * math.cos(rad_lat) * math.pi)
-    return lng + d_lng, lat + d_lat
-
-
-def _gcj02_to_wgs84(lng: float, lat: float) -> tuple[float, float]:
-    if _outside_china(lng, lat):
-        return lng, lat
-    converted_lng, converted_lat = _wgs84_to_gcj02(lng, lat)
-    return lng * 2.0 - converted_lng, lat * 2.0 - converted_lat
-
-
 def _row_coordinates(row: dict[str, Any], coord_system: str) -> tuple[float, float] | None:
     preferred = coord_system if coord_system in _COORD_SYSTEM_VALUES else "wgs84"
     fallbacks = (preferred, "gcj02" if preferred == "wgs84" else "wgs84")
@@ -213,7 +224,17 @@ def _row_coordinates(row: dict[str, Any], coord_system: str) -> tuple[float, flo
         if _valid_lng_lat(lng, lat):
             if system == preferred:
                 return lng, lat
-            return _gcj02_to_wgs84(lng, lat) if system == "gcj02" else _wgs84_to_gcj02(lng, lat)
+            return gcj02_to_wgs84(lng, lat) if system == "gcj02" else wgs84_to_gcj02(lng, lat)
+    # Public dataset rows use one ``longitude``/``latitude`` pair plus a
+    # ``coord_system`` marker instead of the runtime's split columns.
+    generic_system = str(row.get("coord_system") or "").strip().lower()
+    if generic_system in _COORD_SYSTEM_VALUES:
+        lng = _as_float(row.get("longitude"))
+        lat = _as_float(row.get("latitude"))
+        if _valid_lng_lat(lng, lat):
+            if generic_system == preferred:
+                return lng, lat
+            return gcj02_to_wgs84(lng, lat) if generic_system == "gcj02" else wgs84_to_gcj02(lng, lat)
     return None
 
 
@@ -494,10 +515,7 @@ class LocalArcadeStore:
             "events": raw.get("events") if isinstance(raw.get("events"), list) else [],
             "arcades": arcades,
             "arcade_count": len(arcades),
-            "longitude_gcj02": raw.get("longitude_gcj02"),
-            "latitude_gcj02": raw.get("latitude_gcj02"),
-            "longitude_wgs84": raw.get("longitude_wgs84"),
-            "latitude_wgs84": raw.get("latitude_wgs84"),
+            **_coordinate_fields(raw),
             # Keep the upstream payload for diagnostics, without identity/link refs.
             "raw": {
                 key: value

@@ -1,7 +1,7 @@
 {
   "name": "geo_resolve_tool",
   "kind": "function",
-  "description": "Resolve map provider by province code.",
+  "description": "Resolve the map/navigation provider. Pass country_code and province_code when known; otherwise pass browser WGS84 lng/lat. Mainland China uses amap; Hong Kong, Macao, Taiwan and overseas use the active global provider (tomtom/geoapify).",
   "capabilities": ["read_only", "geo"],
   "input_schema": {
     "additionalProperties": false,
@@ -9,9 +9,24 @@
       "province_code": {
         "anyOf": [{ "type": "string" }, { "type": "null" }],
         "title": "Province Code"
+      },
+      "country_code": {
+        "anyOf": [{ "type": "string" }, { "type": "null" }],
+        "description": "ISO 3166-1 alpha-2 country code, e.g. CN, JP, US. Hong Kong/Macao/Taiwan rows use CN with province codes 81/82/71.",
+        "title": "Country Code"
+      },
+      "lng": {
+        "anyOf": [{ "type": "number" }, { "type": "null" }],
+        "description": "WGS84 longitude, used when no admin code is available.",
+        "title": "Lng"
+      },
+      "lat": {
+        "anyOf": [{ "type": "number" }, { "type": "null" }],
+        "description": "WGS84 latitude, used when no admin code is available.",
+        "title": "Lat"
       }
     },
-    "required": ["province_code"],
+    "required": [],
     "title": "GeoResolveArgs",
     "type": "object"
   }

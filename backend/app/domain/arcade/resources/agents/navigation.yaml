@@ -11,6 +11,7 @@ allowed_tools:
   - read_skill
   - db_query_tool
   - geo_resolve_tool
+  - place_geocode_tool
   - route_plan_tool
   - mcp__*
 output_schema:

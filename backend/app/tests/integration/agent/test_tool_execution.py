@@ -303,7 +303,7 @@ def test_arcade_tools_stay_exclusive() -> None:
 
     modes = {spec.name: spec.execution_mode for spec in arcade_tool_specs()}
     assert modes == dict.fromkeys(
-        ["db_query_tool", "geo_resolve_tool", "route_plan_tool", "summary_tool", "result_selection_tool"],
+        ["db_query_tool", "geo_resolve_tool", "place_geocode_tool", "route_plan_tool", "summary_tool", "result_selection_tool"],
         "exclusive",
     )
 

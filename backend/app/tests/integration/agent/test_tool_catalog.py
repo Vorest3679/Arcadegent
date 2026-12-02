@@ -364,7 +364,7 @@ def test_container_installs_plugin_providers_and_a_separate_runtime_catalog(tmp_
     with pytest.raises(ToolSpecError, match="runtime_writes_locked"):
         providers["arcade"].add([_spec("late_tool")])
     services = providers["arcade"].health()["services"]
-    assert services == sorted(["db_query_tool", "geo_resolve_tool", "route_plan_tool",
+    assert services == sorted(["db_query_tool", "geo_resolve_tool", "place_geocode_tool", "route_plan_tool",
                                "summary_tool", "mcp_tool_gateway"])
     assert "concludes_turn" in arcade_entries["summary_tool"].spec.capabilities
     assert all(not arcade_entries[name].spec.reserved_capabilities for name in arcade)
