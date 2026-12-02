@@ -11,7 +11,7 @@ from app.agent.artifacts.model import Artifact
 from app.agent.tools.base import ToolOutcome
 from app.agent.tools.spec import ToolContext
 from app.protocol.messages import Location
-from app.services.coordinate_transform import wgs84_to_gcj02
+from app.services.geo.coordinate_transform import wgs84_to_gcj02
 
 
 def _memory_artifact(memory: dict[str, Any], key: str) -> Any:

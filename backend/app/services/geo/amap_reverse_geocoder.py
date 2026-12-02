@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from urllib import error, parse, request
 
 from app.protocol.messages import ReverseGeocodeRequest, ReverseGeocodeResponse
-from app.services.coordinate_transform import wgs84_to_gcj02
+from app.services.geo.coordinate_transform import wgs84_to_gcj02
 
 
 def _string_or_none(value: object) -> str | None:

@@ -12,7 +12,7 @@ from app.agent.runtime.session_state import AgentSessionState, _client_can_acces
 from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.core.config import Settings
 from app.core.container import build_container
-from app.services.chat_session_summary import summary_record_from_state
+from app.services.chat.chat_session_summary import summary_record_from_state
 from app.session.models import utc_now_iso
 
 
@@ -155,8 +155,8 @@ def environment(config, model, budget, directory, attempt_id, write, session_id)
     # Avoid synchronous geocoding inside DTO mapping; route REST remains opt-in.
     from app.agent.plugins import CoreConfig
     from app.domain.arcade.plugin import AMapSettings, ArcadeConfig
-    from app.services.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
-    from app.services.arcade_payload_mapper import ArcadePayloadMapper
+    from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
+    from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
     from pydantic import SecretStr
     mapper = ArcadePayloadMapper(geo_resolver=ArcadeGeoResolver(config=ArcadeGeoResolverConfig(
         api_key="", base_url="https://fixture.invalid", cache_path=directory / "geo-cache.json",

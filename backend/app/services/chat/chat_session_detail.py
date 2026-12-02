@@ -26,8 +26,8 @@ from app.protocol.messages import (
     IntentType,
 )
 from app.domain.arcade.display import ArcadeDisplay
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
-from app.services.chat_session_summary import visible_turns as _visible_turns
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.chat.chat_session_summary import visible_turns as _visible_turns
 
 
 def normalize_intent(raw: str | None) -> IntentType:

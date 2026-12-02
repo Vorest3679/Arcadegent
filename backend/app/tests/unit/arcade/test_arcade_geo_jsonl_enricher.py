@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from app.services.arcade_geo_jsonl_enricher import ArcadeGeoJsonlEnricher
-from app.services.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
+from app.services.arcade.arcade_geo_jsonl_enricher import ArcadeGeoJsonlEnricher
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
 
 
 def _resolver(tmp_path: Path) -> ArcadeGeoResolver:

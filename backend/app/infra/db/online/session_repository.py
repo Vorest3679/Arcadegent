@@ -22,8 +22,8 @@ from app.protocol.session_dto import (
     ChatSessionRecord,
     ChatSessionSummaryRecord,
 )
-from app.services.chat_session_mapper import ChatSessionMapper
-from app.services.chat_session_summary import summary_record_from_state
+from app.services.chat.chat_session_mapper import ChatSessionMapper
+from app.services.chat.chat_session_summary import summary_record_from_state
 
 
 _SUMMARY_COLUMNS = (

@@ -10,7 +10,7 @@ from app.agent.runtime.session_state import AgentSessionState, get_working_memor
 from app.domain.arcade.display import ArcadeDisplay
 from app.domain.arcade.intent import IntentPolicy
 from app.protocol.messages import ChatRequest, ChatResponse
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 
 _MISSING = object()
 

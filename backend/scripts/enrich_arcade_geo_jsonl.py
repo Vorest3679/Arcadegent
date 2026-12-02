@@ -15,11 +15,11 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.core.config import Settings  # noqa: E402
-from app.services.arcade_geo_jsonl_enricher import (  # noqa: E402
+from app.services.arcade.arcade_geo_jsonl_enricher import (  # noqa: E402
     ArcadeGeoJsonlEnricher,
     ArcadeGeoJsonlEnrichStats,
 )
-from app.services.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig  # noqa: E402
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig  # noqa: E402
 
 
 MAX_QPS = 3.0

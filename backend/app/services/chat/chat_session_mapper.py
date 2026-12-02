@@ -8,7 +8,7 @@ from app.agent.runtime.session_state import (
     ensure_working_memory_shape,
 )
 from app.protocol.session_dto import AgentTurnRecord, ChatSessionRecord
-from app.services.chat_session_summary import summarize_state
+from app.services.chat.chat_session_summary import summarize_state
 
 
 def _utc_now_iso() -> str:

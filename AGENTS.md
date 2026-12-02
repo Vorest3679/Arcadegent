@@ -9,11 +9,24 @@ Arcadegent 是面向音游机厅检索、Agent 问答和路线建议的全栈应
 - 后端：Python 3.11+、FastAPI、Pydantic、httpx、FastMCP；pytest 测试。
 - Agent：兼容 OpenAI 的模型接口、ReAct runtime、YAML subagent 定义、JSON Schema 工具注册；支持内建工具和 MCP 工具。
 - 前端：React 18、TypeScript、Vite、Zustand；marked 与 DOMPurify 处理 Markdown；Playwright 做端到端测试。
-- 地图：高德 Web JS API、REST API 和 MCP endpoint。
+- 地图：中国大陆使用高德 Web JS API、REST API 和 MCP endpoint；港澳台及海外使用 MapLibre GL JS（OpenFreeMap）与 TomTom / Geoapify。
 - 数据与持久化：JSONL 或可选 Supabase 机厅读模型；会话存储使用 Supabase；运行期仍有本地缓存。
 - 其他：`scripts/` 包含采集、ETL 和同步脚本；`evaluate/` 是离线契约与在线模型评测工作台；Docker Compose 用于部署。
 
-主要边界：`backend/app/api/` 处理 HTTP/SSE；`backend/app/agent/` 包含编排、上下文、运行时和工具；`backend/app/infra/` 封装外部模型与存储接入；`backend/app/services/` 放应用服务和数据映射；`apps/web/src/api/` 管理 API 访问，`hooks/` 管理会话与流，`stores/` 管理前端状态，`components/` 负责界面与地图展示。
+主要边界：`backend/app/api/` 处理 HTTP/SSE；`backend/app/agent/` 是业务无关的通用 Agent 内核（编排、上下文、运行时、工具框架与插件协议）；`backend/app/domain/<plugin>/` 承载业务插件（钩子、业务工具、工具专用适配器/辅助函数、prompts/skills/agents/mcp_servers 资源）；`backend/app/services/` 放供 HTTP 接口/查询页面及跨层共用的应用服务与数据映射；`backend/app/infra/` 仅封装跨业务基础设施（`db/`、`llm/`、`observability/`）；`apps/web/src/api/` 管理 API 访问，`hooks/` 管理会话、流与地图覆盖物，`stores/` 管理前端状态，`components/` 负责界面与地图展示。
+
+## 插件协议与归属约定
+
+新增或扩展 Agent 业务能力时，必须按插件协议开发（完整说明见 `docs/guidings/插件编写与装配指南.md` 与 `docs/dev-details/插件装配实现.md`）：
+
+- **归属边界**：若能力服务于 HTTP 接口/前端查询页面（如机厅列表、逆地理编码）或跨层共用，可放在 `backend/app/services/`；**若仅在 Agent 系统内部使用（工具门面、工具提供方适配器、过滤/解析辅助函数、turn hooks、agent 提示词与技能），必须放在 `backend/app/domain/<plugin>/`（工具侧收口在 `domain/<plugin>/tools/`）**，不得外翻到 `app/services/` 或 `app/infra/`。工具需要复用宿主服务时，由宿主通过 `__init__` 注入并在 `tools/` 内转发。
+- **依赖方向**：`core` / `domain/<plugin>` → `agent`；`app/agent/` 禁止导入业务插件或出现业务硬编码（受 `test_agent_boundary.py` 守卫）。插件代码禁止直接读取 `os.environ` 或 `Settings`。
+- **插件协议 Schema**（统一从 `app.agent.plugins` 导入）：
+  - `info: PluginInfo(name, version, description)`：`name` 匹配 `^[a-z][a-z0-9_-]{0,63}$`，`version` 匹配 `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`。
+  - `config_model: type[PluginConfig]`（默认 `EmptyConfig`）：`extra="forbid"`、`frozen=True`；路径字段用 `RelPath`（相对 `plugins.yaml` 目录解析），密钥字段用 `SecretStr`。
+  - `resources: PluginResources(skills, mcp_servers, prompts)`：声明资源根目录；`prompts` 仅在本插件内解析，不跨插件；MCP JSON 内使用 `${config.<path>}` 引用已校验配置。
+  - 纯构造钩子：`resolved_resources(cls, config)`、`hooks(self, config) -> BaseTurnDomain | None`、`tools(self, config) -> LocalToolProvider | None`、`agents(self, config) -> AgentRoster`；不得修改宿主注册表，非受信任插件工具不得声明保留能力（`spawn_agent` / `background` / `programmatic`）。
+- **`plugins.yaml` Schema**：顶层仅允许 `plugins: {<name>: {disabled?: bool, config?: {...}}}`；占位符仅支持 `${VAR}`、`${VAR:-default}`、`${VAR:-}`（空值删键走默认值）；**所有 `SecretStr` 密钥字段在 YAML 中只能写成 `${VAR}` 或 `${VAR:-}`**，禁止字面值与默认明文。宿主服务与插件共用配置时，在 `core/container.py` 合并一次后统一注入。
 
 ## 修改原则
 

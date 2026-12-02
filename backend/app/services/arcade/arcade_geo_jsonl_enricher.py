@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.protocol.messages import ArcadeGeoDto
-from app.services.arcade_geo_resolver import ArcadeGeoResolver
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
 
 
 ProgressCallback = Callable[["ArcadeGeoJsonlEnrichStats"], None]

@@ -11,9 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.core.config import Settings
-from app.services.amap_reverse_geocoder import AMapReverseGeocoder, AMapReverseGeocoderConfig
-from app.services.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.geo.amap_reverse_geocoder import AMapReverseGeocoder, AMapReverseGeocoderConfig
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 
 
 @dataclass(frozen=True)

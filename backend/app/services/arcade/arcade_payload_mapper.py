@@ -15,8 +15,8 @@ from app.protocol.messages import (
     ClientLocationContext,
     RouteSummaryDto,
 )
-from app.services.arcade_comment import sanitize_comment_html
-from app.services.arcade_geo_resolver import ArcadeGeoResolver
+from app.services.arcade.arcade_comment import sanitize_comment_html
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
 
 
 class ArcadePayloadMapper:

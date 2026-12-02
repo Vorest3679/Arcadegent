@@ -39,12 +39,12 @@ from app.domain.arcade.replies import ArcadeSessionDisplay
 from app.infra.db.local import LocalArcadeStore
 from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
-from app.services.amap_reverse_geocoder import AMapReverseGeocoder
-from app.services.arcade_geo_resolver import ArcadeGeoResolver
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
-from app.services.chat_rate_limit import ChatRateLimiter
-from app.services.chat_run_service import ChatRunService
-from app.services.chat_session_detail import ChatSessionDetailService
+from app.services.geo.amap_reverse_geocoder import AMapReverseGeocoder
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.chat.chat_rate_limit import ChatRateLimiter
+from app.services.chat.chat_run_service import ChatRunService
+from app.services.chat.chat_session_detail import ChatSessionDetailService
 from app.session.run_log import RunLog
 from app.session.runs import RunManager
 

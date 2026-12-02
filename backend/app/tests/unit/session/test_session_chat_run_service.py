@@ -10,7 +10,7 @@ import pytest
 
 from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipError
 from app.protocol.messages import ChatRequest
-from app.services.chat_run_service import ChatRunService
+from app.services.chat.chat_run_service import ChatRunService
 
 
 class _RecordingStore:

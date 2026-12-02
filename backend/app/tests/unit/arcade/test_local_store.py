@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.infra.db.local import LocalArcadeStore
-from app.infra.db.local.arcade_store import _wgs84_to_gcj02
+from app.services.geo.coordinate_transform import wgs84_to_gcj02 as _wgs84_to_gcj02
 
 
 def _write_rows(path: Path) -> None:

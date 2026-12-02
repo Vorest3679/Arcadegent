@@ -22,8 +22,8 @@ from app.agent.runtime.session_state import (
 )
 from app.infra.db.protocols import SessionStateRepository
 from app.protocol.session_dto import ChatSessionSummaryRecord
-from app.services.chat_session_summary import summary_record_from_state
-from app.services.chat_rate_limit import ChatRateLimiter
+from app.services.chat.chat_session_summary import summary_record_from_state
+from app.services.chat.chat_rate_limit import ChatRateLimiter
 
 
 def _stub_provider_adapter(client: TestClient, reply: str = "stubbed model reply") -> None:
@@ -211,6 +211,8 @@ def _build_client(
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"
+    os.environ["TOMTOM_API_KEY"] = ""
+    os.environ["GEOAPIFY_API_KEY"] = ""
     os.environ["MCP_SERVERS_DIR"] = str(mcp_servers_dir or empty_mcp_dir)
     os.environ["SUPABASE_URL"] = "https://example.supabase.co"
     os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-key"
@@ -260,6 +262,8 @@ def _build_client_with_rows(
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"
+    os.environ["TOMTOM_API_KEY"] = ""
+    os.environ["GEOAPIFY_API_KEY"] = ""
     os.environ["MCP_SERVERS_DIR"] = str(empty_mcp_dir)
     os.environ["SUPABASE_URL"] = "https://example.supabase.co"
     os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-key"

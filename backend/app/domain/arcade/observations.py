@@ -29,7 +29,7 @@ from app.agent.runtime.session_state import (
 from app.agent.tools.registry import ToolExecutionResult
 from app.domain.arcade.intent import IntentPolicy
 from app.domain.arcade.worker_results import mark_worker_memory_write
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 from app.session.events import AppEvent
 
 

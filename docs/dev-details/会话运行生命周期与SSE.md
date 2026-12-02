@@ -1,6 +1,6 @@
 # 会话运行生命周期与 SSE
 
-本文说明一次 Agent 对话（一个 run）如何被接受、执行、取消和结束，SSE 事件流如何回放与结束，以及前端如何订阅。对应源码：`backend/app/session/`、`backend/app/services/chat_run_service.py`、`backend/app/api/stream/sse.py`、`apps/web/src/lib/sse/runStream.ts`。
+本文说明一次 Agent 对话（一个 run）如何被接受、执行、取消和结束，SSE 事件流如何回放与结束，以及前端如何订阅。对应源码：`backend/app/session/`、`backend/app/services/chat/chat_run_service.py`、`backend/app/api/stream/sse.py`、`apps/web/src/lib/sse/runStream.ts`。
 
 ## 模块划分
 
@@ -11,7 +11,7 @@
 | `session/events.py` | 事件目录：内核事件 `RunEvent`（即 `agent/runtime/events.KernelEvent`）、应用事件 `AppEvent`、控制事件 `ControlEvent`，并放行 `domain.<namespace>.<name>` 领域事件 |
 | `session/run_log.py` | `RunLog`：每个会话只保留最近一轮的事件记录本，run 内编号、回放、等待、封口 |
 | `session/runs.py` | `RunManager`：同一会话同时只有一个活动 run；负责 task、取消、关停 drain 和收尾 |
-| `services/chat_run_service.py` | 应用层胶水：会话归属检查、把 `ReactRuntime.run_chat` 包成 run、取消/失败时写回会话存储 |
+| `services/chat/chat_run_service.py` | 应用层胶水：会话归属检查、把 `ReactRuntime.run_chat` 包成 run、取消/失败时写回会话存储 |
 
 `session/` 不依赖 protocol、services 或数据库实现，也不解释事件内容；对 agent 只依赖端口模块 `agent/runtime/events.py`（发布端口与内核事件名），不依赖内核实现。runtime 只通过 `RunPublisher.publish(event, data, output_id=)` 发事件，看不到登记簿和记录本。
 

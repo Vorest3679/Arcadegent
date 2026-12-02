@@ -21,8 +21,8 @@ from app.protocol.messages import (
     ChatSessionDispatchDto,
     ChatSessionSummaryDto,
 )
-from app.services.chat_rate_limit import ChatRateLimitExceeded
-from app.services.chat_session_detail import normalize_intent
+from app.services.chat.chat_rate_limit import ChatRateLimitExceeded
+from app.services.chat.chat_session_detail import normalize_intent
 from app.session.models import (
     RunConflictError,
     RunNotFoundError,

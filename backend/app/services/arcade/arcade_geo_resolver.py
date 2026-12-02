@@ -16,6 +16,7 @@ import httpx
 
 from app.infra.db.identity import shop_id_of
 from app.protocol.messages import ArcadeGeoDto, GeoPoint
+from app.services.geo.coordinate_transform import gcj02_to_wgs84
 
 
 @dataclass(frozen=True)
@@ -155,14 +156,43 @@ class ArcadeGeoResolver:
         embedded = raw.get("geo")
         if isinstance(embedded, dict):
             try:
-                return ArcadeGeoDto.model_validate(embedded)
+                geo = ArcadeGeoDto.model_validate(embedded)
             except Exception:
-                pass
+                geo = None
+            if geo is not None:
+                if geo.wgs84 is None and geo.gcj02 is not None and not self._is_mainland_row(raw):
+                    wgs_lng, wgs_lat = gcj02_to_wgs84(geo.gcj02.lng, geo.gcj02.lat)
+                    return ArcadeGeoDto(
+                        gcj02=geo.gcj02,
+                        wgs84=GeoPoint(
+                            lng=wgs_lng,
+                            lat=wgs_lat,
+                            coord_system="wgs84",
+                            source="catalog",
+                            precision="approx",
+                        ),
+                        source="catalog",
+                        precision="approx",
+                    )
+                return geo
 
         gcj_lng = self._coerce_float(raw.get("longitude_gcj02"))
         gcj_lat = self._coerce_float(raw.get("latitude_gcj02"))
         wgs_lng = self._coerce_float(raw.get("longitude_wgs84"))
         wgs_lat = self._coerce_float(raw.get("latitude_wgs84"))
+
+        # Published-dataset rows carry one longitude/latitude pair and a
+        # coord_system marker instead of the runtime's split columns.
+        generic_lng = self._coerce_float(raw.get("longitude"))
+        generic_lat = self._coerce_float(raw.get("latitude"))
+        if generic_lng is not None and generic_lat is not None:
+            generic_system = str(raw.get("coord_system") or "").strip().lower()
+            if generic_system == "gcj02":
+                if gcj_lng is None or gcj_lat is None:
+                    gcj_lng, gcj_lat = generic_lng, generic_lat
+            elif generic_system == "wgs84":
+                if wgs_lng is None or wgs_lat is None:
+                    wgs_lng, wgs_lat = generic_lng, generic_lat
 
         gcj = (
             GeoPoint(
@@ -186,9 +216,28 @@ class ArcadeGeoResolver:
             if wgs_lng is not None and wgs_lat is not None
             else None
         )
+        precision = "exact"
+        if wgs is None and gcj is not None and not self._is_mainland_row(raw):
+            # Hong Kong/Macao legacy rows only carry GCJ-02.  The global map
+            # engine needs their WGS-84 position, so derive it once here.
+            converted_lng, converted_lat = gcj02_to_wgs84(gcj.lng, gcj.lat)
+            wgs = GeoPoint(
+                lng=converted_lng,
+                lat=converted_lat,
+                coord_system="wgs84",
+                source="catalog",
+                precision="approx",
+            )
+            precision = "approx"
         if gcj is None and wgs is None:
             return None
-        return ArcadeGeoDto(gcj02=gcj, wgs84=wgs, source="catalog", precision="exact")
+        return ArcadeGeoDto(gcj02=gcj, wgs84=wgs, source="catalog", precision=precision)
+
+    @staticmethod
+    def _is_mainland_row(raw: Mapping[str, Any]) -> bool:
+        country = str(raw.get("country_code") or "CN").strip().upper()
+        province_prefix = str(raw.get("province_code") or "")[:2]
+        return country == "CN" and province_prefix not in {"71", "81", "82"}
 
     def _geo_from_cache(self, key: str | None) -> ArcadeGeoDto | None:
         if not key:
@@ -206,6 +255,8 @@ class ArcadeGeoResolver:
             return None
 
     def _geocode(self, raw: Mapping[str, Any]) -> ArcadeGeoDto | None:
+        if not self._is_mainland_row(raw):
+            return None
         if not self._config.api_key.strip():
             return None
 

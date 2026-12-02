@@ -20,7 +20,7 @@ from app.domain.arcade.domain import ArcadeTurnDomain
 from app.domain.arcade.profiles import MCP_SERVERS_DIR, PROMPTS_DIR, SKILLS_DIR, arcade_agent_roster
 from app.domain.arcade.tools import AMapConfig, arcade_tool_services, arcade_tool_specs
 from app.infra.db.protocols import ArcadeRepository
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 
 
 class AMapSettings(PluginConfig):
