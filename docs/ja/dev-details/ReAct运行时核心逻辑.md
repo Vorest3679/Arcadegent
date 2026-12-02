@@ -1,5 +1,7 @@
 # ReAct ランタイムの中核ロジック
 
+[简体中文](../../dev-details/ReAct运行时核心逻辑.md) · [English](../../en/dev-details/ReAct运行时核心逻辑.md) · 日本語
+
 この文書は、Arcadegent のバックエンドを初めて読む開発者向けに、「ユーザーがメッセージを送ってから Agent が返信を出すまで」を説明します。ReAct の基本的な考え方から始め、次の順に説明します。
 
 1. [ReAct とは](#1-react-とは)

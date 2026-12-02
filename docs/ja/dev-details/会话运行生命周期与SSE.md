@@ -1,6 +1,8 @@
 # セッション run のライフサイクルと SSE
 
-1 回の Agent 対話（run）がどのように受け付け・実行・キャンセル・終了されるか、SSE ストリームがどのように再送・終了するか、フロントエンドがどのように購読するかを説明します。対応ソース：`backend/app/session/`、`backend/app/services/chat_run_service.py`、`backend/app/api/stream/sse.py`、`apps/web/src/lib/sse/runStream.ts`。
+[简体中文](../../dev-details/会话运行生命周期与SSE.md) · [English](../../en/dev-details/会话运行生命周期与SSE.md) · 日本語
+
+1 回の Agent 対話（run）がどのように受け付け・実行・キャンセル・終了されるか、SSE ストリームがどのように再送・終了するか、フロントエンドがどのように購読するかを説明します。対応ソース：`backend/app/session/`、`backend/app/services/chat/chat_run_service.py`、`backend/app/api/stream/sse.py`、`apps/web/src/lib/sse/runStream.ts`。
 
 ## モジュール構成
 
@@ -10,7 +12,7 @@
 | `session/injector.py` | runtime に渡す入口：`RunPublisher`、`RunContext`、`RunExecutor`、`TerminalHook`、評価・テスト用の `CollectingPublisher` |
 | `session/run_log.py` | `RunLog`：セッションごとに最新 run のイベント記録を 1 冊保持し、run 内の採番・再送・待機・封印を行う |
 | `session/runs.py` | `RunManager`：1 セッションにつき有効な run は 1 つ。task、キャンセル、停止時の drain、終了処理を担当 |
-| `services/chat_run_service.py` | アプリケーション層の接着：所有者チェック、`ReactRuntime.run_chat` を run として包む、キャンセル・失敗時にセッションストアへ記録 |
+| `services/chat/chat_run_service.py` | アプリケーション層の接着：所有者チェック、`ReactRuntime.run_chat` を run として包む、キャンセル・失敗時にセッションストアへ記録 |
 
 `session/` は agent、protocol、services、データベース実装に依存せず、イベント内容も解釈しません。runtime は `RunPublisher.publish(event, data, output_id=)` だけでイベントを発行します。
 
