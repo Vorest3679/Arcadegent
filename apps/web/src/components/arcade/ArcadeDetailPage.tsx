@@ -20,9 +20,10 @@ import { shopIdOf } from "../../lib/shopId";
 import { isPlainLeftClick } from "../../lib/viewMode";
 import { useAppStore } from "../../stores/appStore";
 import { useArcadeBrowserStore } from "../../stores/arcadeBrowserStore";
-import type { ArcadeDetail, GeoPoint } from "../../types";
+import type { ArcadeDetail, ArcadeTitleSummary, GeoPoint } from "../../types";
 import { MapActionBar, type MapAction } from "../map/MapActionBar";
 import { UnifiedMapView, type UnifiedMapStatus } from "../map/UnifiedMapView";
+import { ArcadeTitleIcon, ArcadeTitleStrip } from "./ArcadeTitleIcon";
 import {
   formatOpeningHours,
   getArcadeFallbackRegionName,
@@ -340,6 +341,33 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
 
   const mapped = Boolean(selectedPoint);
 
+  const overviewTitles = useMemo<ArcadeTitleSummary[]>(() => {
+    if (selectedArcade?.titles?.length) {
+      return selectedArcade.titles;
+    }
+    if (!selectedDetail?.arcades?.length) {
+      return [];
+    }
+    const aggregated = new Map<string, ArcadeTitleSummary>();
+    for (const item of selectedDetail.arcades) {
+      const name = item.title_name?.trim();
+      if (!name) {
+        continue;
+      }
+      const existing = aggregated.get(name);
+      const qty = typeof item.quantity === "number" ? item.quantity : null;
+      if (!existing) {
+        aggregated.set(name, { title_name: name, quantity: qty });
+      } else if (qty !== null) {
+        aggregated.set(name, {
+          ...existing,
+          quantity: (existing.quantity ?? 0) + qty
+        });
+      }
+    }
+    return Array.from(aggregated.values());
+  }, [selectedArcade?.titles, selectedDetail?.arcades]);
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
@@ -392,15 +420,19 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
           <>
             <Card className="gap-4 p-5 sm:p-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 grid gap-1.5">
+                <div className="min-w-0 grid gap-2">
                   <h2 className="text-xl font-semibold tracking-tight sm:text-2xl" data-testid="browser-detail-title">
                     {selectedArcade.name}
                   </h2>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    {selectedRegionLabel ? <span>{selectedRegionLabel}</span> : null}
-                    {selectedRegionLabel ? <span aria-hidden="true">·</span> : null}
-                    <span>机种 {selectedArcade.arcade_count}</span>
-                  </div>
+                  {selectedRegionLabel ? (
+                    <p className="text-xs text-muted-foreground">{selectedRegionLabel}</p>
+                  ) : null}
+                  <ArcadeTitleStrip
+                    titles={overviewTitles}
+                    arcadeCount={selectedArcade.arcade_count}
+                    maxVisible={12}
+                    size="sm"
+                  />
                 </div>
                 <Badge
                   variant="outline"
@@ -505,19 +537,26 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                         {selectedDetail.arcades.map((item, idx) => (
                           <li
                             key={`${item.title_id ?? "title"}-${idx}`}
-                            className="grid gap-1 rounded-lg border bg-card px-3.5 py-3 text-sm"
+                            className="flex items-start gap-3 rounded-lg border bg-card px-3.5 py-3 text-sm"
                           >
-                            <b className="font-medium text-foreground">{item.title_name || "未知机种"}</b>
-                            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                              <span>数量：{item.quantity ?? "-"}</span>
-                              <span>版本：{item.version || "-"}</span>
-                              {item.coin != null && String(item.coin).trim() !== "" ? (
-                                <span>币数：{item.coin}</span>
+                            <ArcadeTitleIcon
+                              titleName={item.title_name}
+                              size="lg"
+                              fallbackStyle="tile"
+                            />
+                            <div className="min-w-0 flex-1 grid gap-1">
+                              <b className="font-medium text-foreground">{item.title_name || "未知机种"}</b>
+                              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                <span>数量：{item.quantity ?? "-"}</span>
+                                <span>版本：{item.version || "-"}</span>
+                                {item.coin != null && String(item.coin).trim() !== "" ? (
+                                  <span>币数：{item.coin}</span>
+                                ) : null}
+                              </div>
+                              {item.comment ? (
+                                <p className="text-xs text-muted-foreground">{item.comment}</p>
                               ) : null}
                             </div>
-                            {item.comment ? (
-                              <p className="text-xs text-muted-foreground">{item.comment}</p>
-                            ) : null}
                           </li>
                         ))}
                       </ul>

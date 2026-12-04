@@ -18,8 +18,14 @@ test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for 
 
   await page.goto("/arcades");
 
-  await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
-  await expect(page.getByTestId("arcade-list-item-101")).toHaveAttribute("href", "/arcade/101");
+  const firstRow = page.getByTestId("arcade-list-item-101");
+  await expect(firstRow).toBeVisible();
+  await expect(firstRow).toHaveAttribute("href", "/arcade/101");
+  const titleImg = firstRow.getByTestId("arcade-title-icon").locator("img");
+  await expect(titleImg).toHaveAttribute("alt", "maimai DX");
+  await expect(titleImg).toHaveAttribute("src", "/icons/titles/maimai-dx.webp");
+  await expect(titleImg).toHaveAttribute("loading", "lazy");
+  await expect(firstRow.getByTestId("arcade-title-fallback-chip")).toContainText("炸弹少女");
   await expect(page.getByTestId("arcade-map-canvas")).toHaveCount(0);
   await expect(page.getByTestId("browser-detail-title")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__ARCADEGENT_AMAP_LOADS__)).toBe(0);
@@ -124,6 +130,10 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   const commentDoesNotOverflow = await commentCard.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
   expect(commentDoesNotOverflow).toBe(true);
   await expect(page.getByRole("heading", { name: "机台信息（1）" })).toBeVisible();
+  await expect(page.getByTestId("arcade-title-list").getByTestId("arcade-title-icon").locator("img")).toHaveAttribute(
+    "alt",
+    "maimai DX"
+  );
   await expect(page.getByTestId("arcade-title-list").getByText("maimai DX", { exact: true })).toBeVisible();
   await expect(page.getByText("数量：2", { exact: true })).toBeVisible();
   await expect(page.getByText("版本：2026", { exact: true })).toBeVisible();

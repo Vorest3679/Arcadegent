@@ -12,6 +12,7 @@ from app.protocol.messages import (
     ArcadeOpeningHoursDto,
     ArcadeShopDetailDto,
     ArcadeShopSummaryDto,
+    ArcadeTitleSummaryDto,
     ClientLocationContext,
     RouteSummaryDto,
 )
@@ -81,6 +82,7 @@ class ArcadePayloadMapper:
             fav_count=self._coerce_optional_int(row.get("fav_count")),
             updated_at=self._pick_optional_str(row.get("updated_at")),
             arcade_count=int(row.get("arcade_count") or 0),
+            titles=self._title_summaries(row.get("arcades")),
             distance_m=self._coerce_optional_int(row.get("distance_m")),
             geo=resolved_geo,
         )
@@ -116,6 +118,28 @@ class ArcadePayloadMapper:
             return ClientLocationContext.model_validate(payload)
         except Exception:
             return None
+
+    def _title_summaries(self, value: object) -> list[ArcadeTitleSummaryDto]:
+        if not isinstance(value, list) or not value:
+            return []
+        aggregated: dict[str, ArcadeTitleSummaryDto] = {}
+        for raw_item in value:
+            if not isinstance(raw_item, Mapping):
+                continue
+            title_name = self._pick_optional_str(raw_item.get("title_name"))
+            if not title_name:
+                continue
+            quantity = self._coerce_optional_int(raw_item.get("quantity"))
+            existing = aggregated.get(title_name)
+            if existing is None:
+                aggregated[title_name] = ArcadeTitleSummaryDto(
+                    title_name=title_name,
+                    quantity=quantity,
+                )
+            elif quantity is not None:
+                prev_qty = existing.quantity or 0
+                aggregated[title_name] = existing.model_copy(update={"quantity": prev_qty + quantity})
+        return list(aggregated.values())
 
     @staticmethod
     def _opening_hours(value: object) -> list[ArcadeOpeningHoursDto] | None:

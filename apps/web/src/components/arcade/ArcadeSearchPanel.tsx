@@ -13,6 +13,7 @@ import { shopIdOf } from "../../lib/shopId";
 import { arcadeDetailPath, isPlainLeftClick } from "../../lib/viewMode";
 import { useArcadeBrowserStore } from "../../stores/arcadeBrowserStore";
 import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "../../types";
+import { ArcadeTitleStrip } from "./ArcadeTitleIcon";
 import { ARCADE_TITLE_OPTIONS } from "./titleOptions";
 
 function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
@@ -275,15 +276,13 @@ export function ArcadeSearchPanel({
                     data-testid={`arcade-list-item-${itemId ?? "legacy"}`}
                     className="group flex flex-col gap-2.5 rounded-xl border bg-card px-4 py-3.5 text-left transition hover:border-primary/45 hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                   >
-                    <div className="min-w-0 flex-1 grid gap-1">
+                    <div className="min-w-0 flex-1 grid gap-1.5">
                       <h3 className="truncate text-base font-semibold leading-snug text-foreground transition-colors group-hover:text-primary">
                         {item.name}
                       </h3>
                       <p className="line-clamp-1 text-sm text-muted-foreground">{item.address || "暂无地址"}</p>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                         <span>{regionText}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>机种 {item.arcade_count}</span>
                         {distanceText ? (
                           <>
                             <span aria-hidden="true">·</span>
@@ -291,6 +290,13 @@ export function ArcadeSearchPanel({
                           </>
                         ) : null}
                       </div>
+                      <ArcadeTitleStrip
+                        titles={item.titles}
+                        arcadeCount={item.arcade_count}
+                        maxVisible={10}
+                        size="md"
+                        className="pt-0.5"
+                      />
                     </div>
 
                     <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">

@@ -38,6 +38,11 @@ export type ArcadeOpeningHours = {
   close: string;
 };
 
+export type ArcadeTitleSummary = {
+  title_name: string;
+  quantity?: number | null;
+};
+
 export type ArcadeSummary = {
   id: number;
   source: string;
@@ -65,6 +70,7 @@ export type ArcadeSummary = {
   fav_count?: number | null;
   updated_at?: string | null;
   arcade_count: number;
+  titles?: ArcadeTitleSummary[];
   distance_m?: number | null;
   geo?: ArcadeGeo | null;
 };

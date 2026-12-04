@@ -14,6 +14,10 @@ const ARCADES = [
     county_name: "黄浦区",
     updated_at: "2026-04-13T00:00:00Z",
     arcade_count: 2,
+    titles: [
+      { title_name: "maimai DX", quantity: 2 },
+      { title_name: "炸弹少女", quantity: 1 }
+    ],
     geo: {
       gcj02: {
         lng: 121.475,

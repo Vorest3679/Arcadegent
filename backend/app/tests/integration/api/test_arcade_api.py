@@ -313,3 +313,29 @@ def test_arcades_api_supports_distance_sorting(tmp_path: Path) -> None:
     assert payload["total"] == 2
     assert [row["id"] for row in payload["items"]] == [10, 11]
     assert payload["items"][0]["distance_m"] == 0
+
+
+def test_arcade_list_returns_aggregated_title_summaries(tmp_path: Path) -> None:
+    client = _build_client_with_rows(
+        tmp_path,
+        [
+            {
+                "source": "bemanicn",
+                "id": 51,
+                "source_url": "https://map.bemanicn.com/s/51",
+                "name": "Icon Arcade",
+                "arcades": [
+                    {"title_name": "maimai DX", "quantity": 2, "version": "2026"},
+                    {"title_name": "maimai DX", "quantity": 1, "version": "2025"},
+                    {"title_name": "炸弹少女", "quantity": 1},
+                ],
+            }
+        ],
+    )
+
+    listing = client.get("/api/arcades")
+    assert listing.status_code == 200
+    assert listing.json()["items"][0]["titles"] == [
+        {"title_name": "maimai DX", "quantity": 3},
+        {"title_name": "炸弹少女", "quantity": 1},
+    ]

@@ -88,6 +88,13 @@ class ReverseGeocodeResponse(ClientLocationContext):
     resolved: bool = False
 
 
+class ArcadeTitleSummaryDto(BaseModel):
+    """Compact title item included in arcade list summaries."""
+
+    title_name: str
+    quantity: int | None = None
+
+
 class ArcadeTitleDto(BaseModel):
     """Title machine item under a single shop."""
 
@@ -137,6 +144,7 @@ class ArcadeShopSummaryDto(BaseModel):
     fav_count: int | None = None
     updated_at: str | None = None
     arcade_count: int = 0
+    titles: list[ArcadeTitleSummaryDto] = Field(default_factory=list)
     distance_m: int | None = None
     geo: ArcadeGeoDto | None = None
 
