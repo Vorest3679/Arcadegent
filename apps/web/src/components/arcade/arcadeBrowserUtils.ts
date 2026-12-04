@@ -1,4 +1,4 @@
-import type { ArcadeDetail, ArcadeSummary, GeoPoint } from "../../types";
+import type { ArcadeDetail, ArcadeSortBy, ArcadeSummary, ArcadeTitleSummary, GeoPoint, SortOrder } from "../../types";
 
 const KNOWN_REGION_CENTERS: Record<string, [number, number]> = {
   北京市: [116.4074, 39.9042],
@@ -147,4 +147,156 @@ export function formatOpeningHours(
   return groups.map(({ days, interval }) =>
     `${days.length === 1 ? days[0] : `${days[0]}至${days[days.length - 1]}`} ${interval}`
   );
+}
+
+export function formatDistance(distanceMeters?: number | null): string | null {
+  if (typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters) || distanceMeters < 0) {
+    return null;
+  }
+  if (distanceMeters >= 1000) {
+    return `${(distanceMeters / 1000).toFixed(1)} km`;
+  }
+  return `${Math.round(distanceMeters)} m`;
+}
+
+export function formatUpdatedDate(iso?: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function formatSourceLabel(source?: string | null): string | null {
+  const normalized = source?.trim().toLowerCase();
+  if (!normalized) {
+    return null;
+  }
+  if (normalized === "bemanicn") {
+    return "BEMANICN";
+  }
+  if (normalized === "nearcade") {
+    return "Nearcade";
+  }
+  return source?.trim() ?? null;
+}
+
+export function getSafeExternalUrl(raw?: string | null): string | null {
+  if (!raw?.trim()) {
+    return null;
+  }
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getTotalMachineCount(arcade?: ArcadeSummary | ArcadeDetail | null): number | null {
+  if (!arcade) {
+    return null;
+  }
+  const rows = isArcadeDetail(arcade) && arcade.arcades.length > 0
+    ? arcade.arcades
+    : arcade.titles ?? [];
+  let sum = 0;
+  let found = false;
+  for (const item of rows) {
+    if (typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0) {
+      sum += item.quantity;
+      found = true;
+    }
+  }
+  return found ? sum : null;
+}
+
+const TITLE_MATCH_NORMALIZE_RE = /[\s_\-./()（）·]+/g;
+
+export function normalizeTitleForMatch(value?: string | null): string {
+  return (value ?? "").trim().toLowerCase().replace(TITLE_MATCH_NORMALIZE_RE, "");
+}
+
+export function isMatchingTitle(candidate?: string | null, activeTitle?: string | null): boolean {
+  const left = normalizeTitleForMatch(candidate);
+  const right = normalizeTitleForMatch(activeTitle);
+  if (!left || !right) {
+    return false;
+  }
+  return left === right || left.includes(right) || right.includes(left);
+}
+
+export function orderTitlesWithHighlightFirst(
+  titles: ArcadeTitleSummary[] | undefined,
+  activeTitle?: string | null
+): ArcadeTitleSummary[] {
+  const list = titles ?? [];
+  if (!activeTitle?.trim() || list.length <= 1) {
+    return list;
+  }
+  const matched: ArcadeTitleSummary[] = [];
+  const rest: ArcadeTitleSummary[] = [];
+  for (const item of list) {
+    if (isMatchingTitle(item.title_name, activeTitle)) {
+      matched.push(item);
+    } else {
+      rest.push(item);
+    }
+  }
+  return matched.length ? [...matched, ...rest] : list;
+}
+
+export const SORT_FIELD_LABELS: Record<ArcadeSortBy, string> = {
+  default: "综合默认",
+  distance: "距离优先",
+  arcade_count: "机种数量",
+  title_quantity: "指定机种台数",
+  updated_at: "最近更新",
+  id: "机厅编号"
+};
+
+export function formatSortSummary(sortBy: ArcadeSortBy, sortOrder: SortOrder, titleName?: string): string {
+  if (sortBy === "default") {
+    return "综合默认";
+  }
+  const dirLabel = sortOrder === "asc" ? "升序" : "降序";
+  if (sortBy === "distance") {
+    return sortOrder === "asc" ? "离我最近" : "距离由远到近";
+  }
+  if (sortBy === "title_quantity" && titleName) {
+    return `${titleName}台数 · ${dirLabel}`;
+  }
+  return `${SORT_FIELD_LABELS[sortBy]} · ${dirLabel}`;
+}
+
+export function buildPaginationRange(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 1) {
+    return [1];
+  }
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const pages: Array<number | "ellipsis"> = [1];
+  const windowStart = Math.max(2, currentPage - 1);
+  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+  if (windowStart > 2) {
+    pages.push("ellipsis");
+  }
+  for (let page = windowStart; page <= windowEnd; page += 1) {
+    pages.push(page);
+  }
+  if (windowEnd < totalPages - 1) {
+    pages.push("ellipsis");
+  }
+  pages.push(totalPages);
+  return pages;
 }

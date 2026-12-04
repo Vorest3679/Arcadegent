@@ -1,4 +1,10 @@
 import { create } from "zustand";
+import {
+  clearRecentArcadeSearches,
+  loadRecentArcadeSearches,
+  removeRecentArcadeSearch,
+  saveRecentArcadeSearch
+} from "../lib/arcadeSearchHistory";
 import { loadCachedClientLocation } from "../lib/clientLocation";
 import type {
   ArcadeDetail,
@@ -17,6 +23,19 @@ export const EMPTY_PAGED_ARCADES: PagedArcades = {
   total_pages: 0
 };
 
+export type ArcadeFilterDraft = {
+  shopName?: string;
+  titleName?: string;
+  provinceCode?: string;
+  cityCode?: string;
+  countyCode?: string;
+  cities?: RegionItem[];
+  counties?: RegionItem[];
+  hasArcadesOnly?: boolean;
+  sortBy?: ArcadeSortBy;
+  sortOrder?: SortOrder;
+};
+
 type ArcadeBrowserStore = {
   provinces: RegionItem[];
   cities: RegionItem[];
@@ -29,6 +48,7 @@ type ArcadeBrowserStore = {
   hasArcadesOnly: boolean;
   sortBy: ArcadeSortBy;
   sortOrder: SortOrder;
+  recentSearches: string[];
   loading: boolean;
   hasLoaded: boolean;
   error: string;
@@ -47,6 +67,10 @@ type ArcadeBrowserStore = {
   setHasArcadesOnly: (hasArcadesOnly: boolean) => void;
   setSortBy: (sortBy: ArcadeSortBy) => void;
   setSortOrder: (sortOrder: SortOrder) => void;
+  applyFilterPatch: (patch: ArcadeFilterDraft) => void;
+  recordRecentSearch: (query: string) => void;
+  deleteRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
   resetFilters: () => void;
   setLoading: (loading: boolean) => void;
   setHasLoaded: (hasLoaded: boolean) => void;
@@ -69,6 +93,7 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   hasArcadesOnly: true,
   sortBy: "default",
   sortOrder: "desc",
+  recentSearches: loadRecentArcadeSearches(),
   loading: false,
   hasLoaded: false,
   error: "",
@@ -80,26 +105,86 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   setCities: (cities) => set({ cities }),
   setCounties: (counties) => set({ counties }),
   setShopName: (shopName) => set({ shopName }),
-  setTitleName: (titleName) => set({ titleName }),
-  setProvinceCode: (provinceCode) => set({
-    provinceCode,
-    cityCode: "",
-    countyCode: "",
-    cities: [],
-    counties: []
+  setTitleName: (titleName) => set((state) => ({
+    titleName,
+    sortBy: !titleName && state.sortBy === "title_quantity" ? "default" : state.sortBy
+  })),
+  setProvinceCode: (provinceCode) => set((state) => {
+    if (provinceCode === state.provinceCode) {
+      return state;
+    }
+    return {
+      provinceCode,
+      cityCode: "",
+      countyCode: "",
+      cities: [],
+      counties: []
+    };
   }),
-  setCityCode: (cityCode) => set({
-    cityCode,
-    countyCode: "",
-    counties: []
+  setCityCode: (cityCode) => set((state) => {
+    if (cityCode === state.cityCode) {
+      return state;
+    }
+    return {
+      cityCode,
+      countyCode: "",
+      counties: []
+    };
   }),
   setCountyCode: (countyCode) => set({ countyCode }),
   setHasArcadesOnly: (hasArcadesOnly) => set({ hasArcadesOnly }),
   setSortBy: (sortBy) => set((state) => ({
     sortBy,
-    sortOrder: sortBy === "distance" ? "asc" : state.sortOrder
+    sortOrder:
+      sortBy === "distance"
+        ? "asc"
+        : state.sortBy === "distance"
+          ? "desc"
+          : state.sortOrder
   })),
   setSortOrder: (sortOrder) => set({ sortOrder }),
+  applyFilterPatch: (patch) => set((state) => {
+    const nextProvinceCode = patch.provinceCode !== undefined ? patch.provinceCode : state.provinceCode;
+    const provinceChanged = nextProvinceCode !== state.provinceCode;
+    const nextCityCode = patch.cityCode !== undefined
+      ? patch.cityCode
+      : provinceChanged
+        ? ""
+        : state.cityCode;
+    const cityChanged = nextCityCode !== state.cityCode;
+    const nextCountyCode = patch.countyCode !== undefined
+      ? patch.countyCode
+      : provinceChanged || cityChanged
+        ? ""
+        : state.countyCode;
+    const nextTitleName = patch.titleName !== undefined ? patch.titleName : state.titleName;
+    const clearedTitle = Boolean(state.titleName && !nextTitleName);
+    const rawSortBy = patch.sortBy !== undefined ? patch.sortBy : state.sortBy;
+    const nextSortBy = clearedTitle && rawSortBy === "title_quantity" ? "default" : rawSortBy;
+    const nextSortOrder = patch.sortOrder !== undefined
+      ? patch.sortOrder
+      : nextSortBy === "distance" && state.sortBy !== "distance"
+        ? "asc"
+        : nextSortBy !== "distance" && state.sortBy === "distance"
+          ? "desc"
+          : state.sortOrder;
+
+    return {
+      shopName: patch.shopName !== undefined ? patch.shopName : state.shopName,
+      titleName: nextTitleName,
+      provinceCode: nextProvinceCode,
+      cityCode: nextCityCode,
+      countyCode: nextCountyCode,
+      cities: patch.cities !== undefined ? patch.cities : provinceChanged ? [] : state.cities,
+      counties: patch.counties !== undefined ? patch.counties : provinceChanged || cityChanged ? [] : state.counties,
+      hasArcadesOnly: patch.hasArcadesOnly !== undefined ? patch.hasArcadesOnly : state.hasArcadesOnly,
+      sortBy: nextSortBy,
+      sortOrder: nextSortOrder
+    };
+  }),
+  recordRecentSearch: (query) => set({ recentSearches: saveRecentArcadeSearch(query) }),
+  deleteRecentSearch: (query) => set({ recentSearches: removeRecentArcadeSearch(query) }),
+  clearRecentSearches: () => set({ recentSearches: clearRecentArcadeSearches() }),
   resetFilters: () => set({
     shopName: "",
     titleName: "",

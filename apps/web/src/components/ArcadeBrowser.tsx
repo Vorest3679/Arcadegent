@@ -1,9 +1,9 @@
-import { FormEvent, useCallback, useEffect, useMemo } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import { listArcades, listCities, listCounties, listProvinces } from "../api/arcadeApi";
 import { warmupClientLocationCache } from "../lib/clientLocation";
 import { shopIdOf } from "../lib/shopId";
 import { useAppStore } from "../stores/appStore";
-import { useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
+import { type ArcadeFilterDraft, useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
 import type { ArcadeSummary } from "../types";
 import { ArcadeSearchPanel } from "./arcade/ArcadeSearchPanel";
 
@@ -13,6 +13,8 @@ export function ArcadeBrowser() {
   const provinceCode = useArcadeBrowserStore((state) => state.provinceCode);
   const cityCode = useArcadeBrowserStore((state) => state.cityCode);
   const paged = useArcadeBrowserStore((state) => state.paged);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (useArcadeBrowserStore.getState().provinces.length > 0) {
@@ -51,7 +53,7 @@ export function ArcadeBrowser() {
     let cancelled = false;
     async function loadCities() {
       const rows = await listCities(provinceCode);
-      if (!cancelled) {
+      if (!cancelled && useArcadeBrowserStore.getState().provinceCode === provinceCode) {
         useArcadeBrowserStore.getState().setCities(rows);
       }
     }
@@ -76,7 +78,7 @@ export function ArcadeBrowser() {
     let cancelled = false;
     async function loadCounties() {
       const rows = await listCounties(cityCode);
-      if (!cancelled) {
+      if (!cancelled && useArcadeBrowserStore.getState().cityCode === cityCode) {
         useArcadeBrowserStore.getState().setCounties(rows);
       }
     }
@@ -103,37 +105,59 @@ export function ArcadeBrowser() {
     };
   }, []);
 
-  const runSearch = useCallback(async (page = 1): Promise<void> => {
+  const runSearch = useCallback(async (page = 1, options?: { scrollToTop?: boolean }): Promise<void> => {
+    const requestId = ++searchRequestIdRef.current;
     const state = useArcadeBrowserStore.getState();
     state.setLoading(true);
     state.setError("");
 
     try {
-      const legacyKeyword = [state.shopName, state.titleName].filter(Boolean).join(" ");
+      let clientLocation = state.clientLocation;
+      if (state.sortBy === "distance" && !clientLocation) {
+        const refreshed = await warmupClientLocationCache();
+        if (refreshed) {
+          useArcadeBrowserStore.getState().setClientLocation(refreshed);
+          clientLocation = refreshed;
+        }
+      }
+
+      const latestInput = useArcadeBrowserStore.getState();
+      const legacyKeyword = [latestInput.shopName.trim(), latestInput.titleName].filter(Boolean).join(" ");
       const payload = await listArcades({
         keyword: legacyKeyword,
-        shop_name: state.shopName,
-        title_name: state.titleName || undefined,
-        province_code: state.provinceCode || undefined,
-        city_code: state.cityCode || undefined,
-        county_code: state.countyCode || undefined,
-        has_arcades: state.hasArcadesOnly ? true : undefined,
-        sort_by: state.sortBy,
-        sort_order: state.sortOrder,
-        sort_title_name: state.sortBy === "title_quantity" ? state.titleName || undefined : undefined,
-        origin_lng: state.sortBy === "distance" ? state.clientLocation?.lng : undefined,
-        origin_lat: state.sortBy === "distance" ? state.clientLocation?.lat : undefined,
-        origin_coord_system: state.sortBy === "distance" ? "wgs84" : undefined,
+        shop_name: latestInput.shopName.trim(),
+        title_name: latestInput.titleName || undefined,
+        province_code: latestInput.provinceCode || undefined,
+        city_code: latestInput.cityCode || undefined,
+        county_code: latestInput.countyCode || undefined,
+        has_arcades: latestInput.hasArcadesOnly ? true : undefined,
+        sort_by: latestInput.sortBy,
+        sort_order: latestInput.sortOrder,
+        sort_title_name: latestInput.sortBy === "title_quantity" ? latestInput.titleName || undefined : undefined,
+        origin_lng: latestInput.sortBy === "distance" ? clientLocation?.lng : undefined,
+        origin_lat: latestInput.sortBy === "distance" ? clientLocation?.lat : undefined,
+        origin_coord_system: latestInput.sortBy === "distance" ? "wgs84" : undefined,
         page,
         page_size: PAGE_SIZE
       });
+      if (requestId !== searchRequestIdRef.current) {
+        return;
+      }
       const latestStore = useArcadeBrowserStore.getState();
       latestStore.setPaged(payload);
       latestStore.setHasLoaded(true);
+      if (options?.scrollToTop) {
+        scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (err) {
+      if (requestId !== searchRequestIdRef.current) {
+        return;
+      }
       useArcadeBrowserStore.getState().setError(err instanceof Error ? err.message : "检索机厅失败");
     } finally {
-      useArcadeBrowserStore.getState().setLoading(false);
+      if (requestId === searchRequestIdRef.current) {
+        useArcadeBrowserStore.getState().setLoading(false);
+      }
     }
   }, []);
 
@@ -145,6 +169,28 @@ export function ArcadeBrowser() {
 
   const onSubmit = useCallback(async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    const trimmed = useArcadeBrowserStore.getState().shopName.trim();
+    if (trimmed) {
+      useArcadeBrowserStore.getState().recordRecentSearch(trimmed);
+    }
+    await runSearch(1);
+  }, [runSearch]);
+
+  const onQuickSearch = useCallback(async (query: string): Promise<void> => {
+    const store = useArcadeBrowserStore.getState();
+    store.setShopName(query);
+    if (query.trim()) {
+      store.recordRecentSearch(query);
+    }
+    await runSearch(1);
+  }, [runSearch]);
+
+  const onApplyFilters = useCallback(async (patch: ArcadeFilterDraft): Promise<void> => {
+    const store = useArcadeBrowserStore.getState();
+    store.applyFilterPatch(patch);
+    if (patch.shopName?.trim()) {
+      store.recordRecentSearch(patch.shopName);
+    }
     await runSearch(1);
   }, [runSearch]);
 
@@ -172,14 +218,16 @@ export function ArcadeBrowser() {
   }, [paged]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
+    <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5 p-4 pb-10 sm:p-6">
         <ArcadeSearchPanel
           pageHint={pageHint}
           onSubmit={onSubmit}
+          onQuickSearch={onQuickSearch}
+          onApplyFilters={onApplyFilters}
           onReset={onReset}
           onOpenShop={onOpenShop}
-          onSearchPage={(page) => void runSearch(page)}
+          onSearchPage={(page) => void runSearch(page, { scrollToTop: true })}
         />
       </div>
     </div>

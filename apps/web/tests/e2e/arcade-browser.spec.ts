@@ -228,3 +228,148 @@ test("sidebar switches between chat, arcades list, and arcade detail views", asy
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "Agent 对话" })).toBeVisible();
 });
+
+test("ArcadeBrowser supports recent searches, title suggestions, title rail, and removable active filters", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  await page.goto("/arcades");
+  await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
+
+  // Submit a keyword search and verify it is saved into recent searches.
+  const searchInput = page.getByLabel("机厅名称");
+  await searchInput.fill("星际传奇");
+  await page.getByRole("button", { name: "检索", exact: true }).click();
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("关键词：星际传奇");
+
+  // Clearing input and focusing shows recent searches with delete and clear controls.
+  await page.getByRole("button", { name: "清空搜索词" }).click();
+  await searchInput.focus();
+  const recentSection = page.getByTestId("arcade-recent-searches");
+  await expect(recentSection).toBeVisible();
+  await expect(recentSection).toContainText("星际传奇");
+
+  // Typing a Chinese alias surfaces title suggestions with WebP icons.
+  await searchInput.fill("舞萌");
+  const popover = page.getByTestId("arcade-search-popover");
+  await expect(popover).toContainText("按机种筛选");
+  const titleSuggestionRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("title_name") === "maimai DX";
+  });
+  await popover.getByRole("button", { name: "maimai DX" }).click();
+  await titleSuggestionRequest;
+
+  // Filtered title is highlighted first on matching result cards and shown as an active filter chip.
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("机种：maimai DX");
+  await expect(
+    page.getByTestId("arcade-list-item-101").locator('[data-testid="arcade-title-icon"][data-highlighted="true"]')
+  ).toBeVisible();
+
+  // Removing the title chip immediately clears the title filter.
+  const clearTitleRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && !url.searchParams.get("title_name");
+  });
+  await page.getByRole("button", { name: "移除筛选：机种：maimai DX" }).click();
+  await clearTitleRequest;
+  await expect(page.getByTestId("arcade-active-filters")).toHaveCount(0);
+
+  // Quick-picking from the visual title rail filters immediately.
+  const railRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("title_name") === "CHUNITHM";
+  });
+  await page.getByTestId("arcade-title-rail").getByRole("button", { name: "CHUNITHM" }).click();
+  await railRequest;
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("机种：CHUNITHM");
+
+  // Recent search delete works cleanly.
+  await searchInput.focus();
+  await page.getByRole("button", { name: "删除搜索记录：星际传奇" }).click();
+  await expect(page.getByTestId("arcade-recent-searches")).toHaveCount(0);
+});
+
+test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Apply and detail sticky bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  await page.goto("/arcades");
+  await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
+  await expect(page.getByTestId("arcade-mobile-toolbar")).toBeVisible();
+
+  // Open mobile bottom filter sheet.
+  await page.getByTestId("arcade-mobile-filter-trigger").click();
+  const sheet = page.getByTestId("arcade-mobile-filter-sheet");
+  await expect(sheet).toBeVisible();
+
+  // Track arcade list requests while editing draft filters: none should fire before Apply.
+  let listRequestsDuringDraft = 0;
+  const onRequest = (request: { url: () => string }) => {
+    if (new URL(request.url()).pathname === "/api/arcades") {
+      listRequestsDuringDraft += 1;
+    }
+  };
+  page.on("request", onRequest);
+
+  await sheet.getByLabel("省份").selectOption("310000000000");
+  await expect(sheet.getByLabel("城市")).toBeEnabled();
+  await sheet.getByLabel("城市").selectOption("310100000000");
+  await expect(sheet.getByLabel("区县")).toBeEnabled();
+  await sheet.getByLabel("区县").selectOption("310101000000");
+  await sheet.getByTestId("arcade-title-filter").selectOption({ label: "maimai DX" });
+  expect(listRequestsDuringDraft).toBe(0);
+  page.off("request", onRequest);
+
+  const applyRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades"
+      && url.searchParams.get("province_code") === "310000000000"
+      && url.searchParams.get("city_code") === "310100000000"
+      && url.searchParams.get("county_code") === "310101000000"
+      && url.searchParams.get("title_name") === "maimai DX";
+  });
+  // Verify Apply button stays fully visible inside the mobile bottom sheet viewport.
+  await expect
+    .poll(async () => {
+      return sheet.getByTestId("arcade-mobile-filter-apply").evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.bottom <= window.innerHeight && rect.top >= 0;
+      });
+    })
+    .toBe(true);
+  await sheet.getByTestId("arcade-mobile-filter-apply").click();
+  await applyRequest;
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("地区：上海市 / 黄浦区");
+
+  // Verify no horizontal overflow on mobile search page and search submit button fits in viewport.
+  const searchButtonFits = await page.getByRole("button", { name: "检索", exact: true }).evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth;
+  });
+  expect(searchButtonFits).toBe(true);
+  const searchNoOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  expect(searchNoOverflow).toBe(true);
+
+  // Visit detail page and verify mobile sticky bottom bar and zero horizontal overflow.
+  await page.getByTestId("arcade-list-item-101").click();
+  await expect(page).toHaveURL(/\/arcade\/101$/);
+  await expect(page.getByTestId("arcade-detail-mobile-bar")).toBeVisible();
+  const detailNoOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  expect(detailNoOverflow).toBe(true);
+});
+
+test("ArcadeDetailPage Ask AI Route prefills chat input and navigates to chat view", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  await page.goto("/arcade/101");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+
+  await page.getByTestId("arcade-detail-ask-agent").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "Agent 对话" })).toBeVisible();
+  await expect(page.locator("textarea")).toHaveValue(/Arcade One/);
+});

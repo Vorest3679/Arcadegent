@@ -1,3 +1,18 @@
+export const POPULAR_ARCADE_TITLES = [
+  "maimai DX",
+  "CHUNITHM",
+  "SOUND VOLTEX",
+  "beatmania IIDX",
+  "音击",
+  "太鼓之达人",
+  "舞立方EVO",
+  "WACCA",
+  "jubeat",
+  "PUMP IT UP",
+  "GROOVE COASTER",
+  "湾岸MIDNIGHT"
+] as const;
+
 export const ARCADE_TITLE_OPTIONS = [
   "maimai DX",
   "maimai",

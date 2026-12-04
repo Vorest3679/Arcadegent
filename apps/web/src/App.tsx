@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AppSidebar } from "./components/AppSidebar";
 import { AppTopbar } from "./components/AppTopbar";
 import { ArcadeBrowser } from "./components/ArcadeBrowser";
-import { ArcadeDetailPage } from "./components/arcade/ArcadeDetailPage";
+import { ArcadeDetailPage } from "./components/arcadedetail/ArcadeDetailPage";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { useChatSessionController } from "./hooks/useChatSessionController";
 import { readInitialRoute } from "./lib/viewMode";
