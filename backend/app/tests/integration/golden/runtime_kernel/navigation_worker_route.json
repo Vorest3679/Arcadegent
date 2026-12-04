@@ -42,6 +42,12 @@
       "source": "bemanicn",
       "start_time": null,
       "status": null,
+      "titles": [
+        {
+          "quantity": 2,
+          "title_name": "CHUNITHM"
+        }
+      ],
       "transport": null,
       "type": null,
       "updated_at": "<volatile>"
@@ -139,6 +145,12 @@
         "source": "bemanicn",
         "start_time": null,
         "status": null,
+        "titles": [
+          {
+            "quantity": 2,
+            "title_name": "CHUNITHM"
+          }
+        ],
         "transport": null,
         "type": null,
         "updated_at": "<volatile>"
@@ -230,6 +242,12 @@
             "source": "bemanicn",
             "start_time": null,
             "status": null,
+            "titles": [
+              {
+                "quantity": 2,
+                "title_name": "CHUNITHM"
+              }
+            ],
             "transport": null,
             "type": null,
             "updated_at": "<volatile>"
@@ -323,6 +341,12 @@
               "source": "bemanicn",
               "start_time": null,
               "status": null,
+              "titles": [
+                {
+                  "quantity": 2,
+                  "title_name": "CHUNITHM"
+                }
+              ],
               "transport": null,
               "type": null,
               "updated_at": "<volatile>"
@@ -671,6 +695,12 @@
             "source": "bemanicn",
             "start_time": null,
             "status": null,
+            "titles": [
+              {
+                "quantity": 2,
+                "title_name": "CHUNITHM"
+              }
+            ],
             "transport": null,
             "type": null,
             "updated_at": "<volatile>"
