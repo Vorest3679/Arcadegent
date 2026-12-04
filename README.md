@@ -591,12 +591,13 @@ python scripts/add_title_icons.py \
 
 ## 常用开发命令
 
-后端测试：
+后端测试（从仓库根目录运行）：
 
 ```bash
-cd backend
 python -m pytest -q
 ```
+
+MCP 用例依赖 FastMCP；未安装时这些用例会自动跳过，不会中断其余测试。CI 设置 `ARCADEGENT_REQUIRE_MCP=1`，缺少该依赖时会直接失败。
 
 前端开发：
 

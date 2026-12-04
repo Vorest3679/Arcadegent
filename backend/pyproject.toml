@@ -27,3 +27,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["app/tests"]
+markers = [
+  "private_data: test requires a local/private dataset that is not available in public CI",
+  "requires_mcp: test requires the FastMCP SDK; skipped when it is not installed",
+]

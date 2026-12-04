@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agent.llm.provider_adapter import ModelResponse
@@ -202,6 +203,7 @@ def test_arcade_detail_exposes_sanitized_comment_html(tmp_path: Path) -> None:
         'target="_blank" rel="noopener noreferrer">玩家交流群</a>'
     )
 
+@pytest.mark.requires_mcp
 def test_health_reports_mcp_tools_loaded_from_config_directory(tmp_path: Path) -> None:
     mcp_dir = tmp_path / "mcp_servers"
     mcp_dir.mkdir()

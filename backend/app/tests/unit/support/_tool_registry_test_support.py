@@ -6,8 +6,6 @@ import asyncio
 import json
 from pathlib import Path
 
-from fastmcp import FastMCP
-
 from app.agent.tools.builtin import BuiltinToolProvider
 from app.agent.tools.local import LocalToolProvider
 from app.agent.tools.mcp_gateway import MCPServerConfig, MCPToolGateway
@@ -75,6 +73,8 @@ def _build_registry(
     )
 
 def _build_mcp_gateway() -> MCPToolGateway:
+    from fastmcp import FastMCP
+
     mcp = FastMCP("Test AMap MCP")
 
     @mcp.tool(name="maps_direction_walking", description="步行路径规划，输入 origin 和 destination，输出 paths。")

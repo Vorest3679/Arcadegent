@@ -52,6 +52,7 @@ cd ..
 ## 开发、排障与验证
 
 - 后端测试从仓库根目录运行：`python -m pytest`；聚焦时可运行 `python -m pytest backend/app/tests/path/to/test_file.py`。`pytest.ini` 还包含 `evaluate/checks` 和 `scripts/etl/tests`。
+- MCP 测试依赖 FastMCP SDK：不要在测试模块顶层导入 `fastmcp`；在用到它的测试内延迟导入，并加 `@pytest.mark.requires_mcp`（模块内全是 MCP 用例时可用模块级 `pytestmark`）。`backend/app/tests/conftest.py` 在 SDK 缺失时跳过这些用例，避免 collection error 中断其余测试；公开 CI 安装 `backend[dev]` 并设置 `ARCADEGENT_REQUIRE_MCP=1`，因此缺少 SDK 会直接失败，不会静默跳过。
 - 前端依赖由 pnpm 管理，版本固定在 `apps/web/package.json`。前端命令在 `apps/web/` 执行：`pnpm run build`、`pnpm run test:e2e`。E2E 使用 `apps/web/playwright.config.ts`，启动本地 Vite 服务并保留失败 trace。
 - 前端行为、布局、路由、请求/响应、SSE 或地图交互有改动时，使用 Playwright 或可用的浏览器操控能力做端到端验证，从用户操作一路检查到界面结果和相关网络/后端行为。不能只凭构建通过判断正确。若真实第三方地图/模型凭据不可用，明确记录替代验证范围，不伪称完成了真实服务验证。
 - 按改动范围运行必要的测试：后端改动跑相关 pytest；前端改动至少跑构建和相关 Playwright 用例；接口或跨层改动同时验证两端及相关集成测试。报告实际执行的命令和结果。

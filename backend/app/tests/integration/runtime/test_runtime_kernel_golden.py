@@ -217,6 +217,7 @@ def test_golden_search_worker_then_summary(tmp_path: Path) -> None:
     _assert_model_requests("search_worker_then_summary", captured)
 
 
+@pytest.mark.requires_mcp
 def test_golden_navigation_worker_route(tmp_path: Path) -> None:
     mcp_dir = tmp_path / "navigation_mcp"
     mcp_dir.mkdir()

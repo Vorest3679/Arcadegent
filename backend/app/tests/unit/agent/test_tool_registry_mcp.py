@@ -2,11 +2,15 @@
 
 from pathlib import Path
 
+import pytest
+
 from backend.app.tests.unit.support._tool_registry_test_support import (
     _build_mcp_gateway,
     _build_registry,
     _run,
 )
+
+pytestmark = pytest.mark.requires_mcp
 
 
 def test_tool_registry_includes_discovered_mcp_tools_when_allowed(tmp_path: Path) -> None:

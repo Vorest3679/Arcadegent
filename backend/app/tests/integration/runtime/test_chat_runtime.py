@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agent.llm.provider_adapter import ModelResponse
@@ -133,6 +134,7 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
     assert response.json()["reply"] == "新一轮尚未加载技能。"
 
 
+@pytest.mark.requires_mcp
 def test_navigation_worker_hydrates_route_strings_and_returns_route(tmp_path: Path) -> None:
     from app.agent.llm.provider_adapter import ModelToolCall
 

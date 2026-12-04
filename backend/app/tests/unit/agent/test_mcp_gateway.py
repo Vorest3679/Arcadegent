@@ -7,12 +7,12 @@ import json
 from pathlib import Path
 import sys
 
-from fastmcp import FastMCP
-from fastmcp.client.transports import StreamableHttpTransport
+import pytest
 from fastapi.testclient import TestClient
 import httpx
 
 from app.agent.tools.mcp import (
+    MCPClientManager,
     MCPServerConfig,
     MCPToolGateway,
     build_mcp_server_configs,
@@ -20,6 +20,8 @@ from app.agent.tools.mcp import (
 
 
 def _build_http_transport(app: object, *, path: str = "/mcp") -> StreamableHttpTransport:
+    from fastmcp.client.transports import StreamableHttpTransport
+
     def _factory(
         *,
         headers: dict[str, str] | None = None,
@@ -156,15 +158,43 @@ def test_build_mcp_server_configs_expands_plugin_config_placeholders() -> None:
 
 
 def test_build_mcp_server_configs_rejects_unresolved_placeholders() -> None:
-    import pytest
-
     with pytest.raises(ValueError, match="unresolved_mcp_placeholder"):
         build_mcp_server_configs(
             raw_config={"mcpServers": {"amap": {"url": "https://example.invalid?key=${config.amap.api_key}"}}},
         )
 
 
+class _UnavailableClientManager(MCPClientManager):
+    async def list_tools(self, config: MCPServerConfig) -> list[object]:
+        raise ImportError("No module named 'fastmcp'")
+
+
+def test_mcp_gateway_reports_discovery_failure_without_crashing() -> None:
+    gateway = MCPToolGateway(
+        servers=[
+            MCPServerConfig(
+                name="amap",
+                enabled=True,
+                source={"mcpServers": {"amap": {"url": "https://example.invalid/mcp"}}},
+                url="https://example.invalid/mcp",
+                timeout_seconds=3,
+            )
+        ],
+        client_manager=_UnavailableClientManager(),
+    )
+
+    asyncio.run(gateway.refresh())
+
+    health = gateway.health()
+    assert health["enabled"] is True
+    assert health["discovered_tool_count"] == 0
+    assert health["servers"]["amap"]["discovered"] is False
+    assert "fastmcp" in (health["servers"]["amap"]["last_error"] or "")
+
+
+@pytest.mark.requires_mcp
 def test_mcp_gateway_discovers_and_executes_tools_from_json_directory(tmp_path: Path) -> None:
+    pytest.importorskip("fastmcp")
     fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     config_dir = tmp_path / "mcp_servers"
     config_dir.mkdir()
@@ -201,7 +231,9 @@ def test_mcp_gateway_discovers_and_executes_tools_from_json_directory(tmp_path: 
     assert gateway.health()["servers"]["amap"]["discovered"] is True
 
 
+@pytest.mark.requires_mcp
 def test_mcp_gateway_discovers_and_executes_http_tools() -> None:
+    FastMCP = pytest.importorskip("fastmcp").FastMCP
     mcp = FastMCP("HTTP MCP")
 
     @mcp.tool(

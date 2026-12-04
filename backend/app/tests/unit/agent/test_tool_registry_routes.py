@@ -15,6 +15,7 @@ from backend.app.tests.unit.support._tool_registry_test_support import (
 )
 
 
+@pytest.mark.requires_mcp
 def test_route_plan_tool_prefers_amap_mcp_when_available(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
 
@@ -35,6 +36,7 @@ def test_route_plan_tool_prefers_amap_mcp_when_available(tmp_path: Path) -> None
     assert result.output["route"]["distance_m"] == 1234
     assert result.output["route"]["duration_s"] == 678
 
+@pytest.mark.requires_mcp
 def test_amap_mcp_does_not_use_walking_tool_for_driving() -> None:
     gateway = _build_mcp_gateway()
     route = _run(gateway.plan_amap_route(
@@ -44,6 +46,7 @@ def test_amap_mcp_does_not_use_walking_tool_for_driving() -> None:
     ))
     assert route is None
 
+@pytest.mark.requires_mcp
 def test_route_plan_arguments_bind_named_shop_candidates(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
     memory = {
@@ -81,7 +84,7 @@ def test_route_plan_arguments_bind_named_shop_candidates(tmp_path: Path) -> None
     assert result.output["route"]["destination"]["lng"] == 121.473024
 
 def test_route_plan_converts_browser_wgs84_origin_to_gcj02(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
+    registry = _build_registry(tmp_path)
     browser_wgs84 = {"lng": 121.473024, "lat": 31.228048, "accuracy_m": 25}
 
     prepared, hydrated = _run(registry.prepare_arguments(
@@ -101,7 +104,7 @@ def test_route_plan_converts_browser_wgs84_origin_to_gcj02(tmp_path: Path) -> No
     assert prepared["destination"] == {"lng": 121.473495, "lat": 31.228154}
 
 def test_route_plan_arguments_reuse_endpoints_for_mode_switch(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
+    registry = _build_registry(tmp_path)
     prepared, hydrated = _run(registry.prepare_arguments(
         tool_name="route_plan_tool",
         raw_arguments={"provider": "amap", "mode": "driving"},
@@ -119,6 +122,7 @@ def test_route_plan_arguments_reuse_endpoints_for_mode_switch(tmp_path: Path) ->
     assert prepared["origin"]["lng"] == 121.455483
     assert prepared["destination"]["lng"] == 121.473024
 
+@pytest.mark.requires_mcp
 def test_route_json_string_coordinates_are_prepared_before_validation(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
     prepared, hydrated = _run(registry.prepare_arguments(

@@ -116,7 +116,7 @@ test("a second output_id seals the first as an intermediate reply", async ({ pag
     eventFrame(100, 6, "assistant.completed", { reply }, { output_id: "out_b" }),
     runStateFrame(100, 7, "completed")
   ]]);
-  await installChatApiMocks(page, { reply, detailDelayMs: 1500 });
+  await installChatApiMocks(page, { reply, detailDelayMs: 5000 });
 
   await sendChat(page);
   // Everything stays visible in arrival order: nothing folds when the round ends.
