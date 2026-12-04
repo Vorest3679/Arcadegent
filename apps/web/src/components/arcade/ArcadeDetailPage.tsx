@@ -465,10 +465,6 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                 ) : null}
               </div>
 
-              {positionHint ? <p className="text-xs text-muted-foreground">{positionHint}</p> : null}
-
-              <MapActionBar actions={actions} />
-
               {selectedDetail ? (
                 <div
                   className="flex min-w-0 gap-2.5 rounded-lg bg-muted px-3.5 py-3 text-sm"
@@ -526,6 +522,9 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                     </p>
                   ) : null}
                 </div>
+
+                {positionHint ? <p className="text-xs text-muted-foreground">{positionHint}</p> : null}
+                <MapActionBar actions={actions} />
               </Card>
 
               <Card className="gap-4 p-4 sm:p-5">
