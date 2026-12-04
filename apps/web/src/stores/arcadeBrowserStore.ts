@@ -1,27 +1,13 @@
 import { create } from "zustand";
 import { loadCachedClientLocation } from "../lib/clientLocation";
-import type { AmapRuntime } from "../lib/map/runtime";
 import type {
   ArcadeDetail,
   ArcadeSortBy,
   ArcadeSummary,
-  GeoPoint,
   PagedArcades,
   RegionItem,
   SortOrder
 } from "../types";
-
-export type ArcadeMapStatus = {
-  state: "idle" | "loading" | "ready" | "disabled" | "error";
-  message: string;
-};
-
-export type SelectedRegionPoint = {
-  shopId: number;
-  query: string;
-  label: string;
-  point: GeoPoint;
-};
 
 export const EMPTY_PAGED_ARCADES: PagedArcades = {
   items: [],
@@ -44,17 +30,12 @@ type ArcadeBrowserStore = {
   sortBy: ArcadeSortBy;
   sortOrder: SortOrder;
   loading: boolean;
+  hasLoaded: boolean;
   error: string;
-  detail: ArcadeDetail | null;
-  detailLoading: boolean;
-  detailError: string;
-  selectedShopId: number | null;
   paged: PagedArcades;
-  mapRuntime: AmapRuntime | null;
-  mapStatus: ArcadeMapStatus;
-  clientOriginGcj: GeoPoint | null;
+  previewArcade: ArcadeSummary | null;
+  detail: ArcadeDetail | null;
   clientLocation: ReturnType<typeof loadCachedClientLocation>;
-  selectedRegionPoint: SelectedRegionPoint | null;
   setProvinces: (provinces: RegionItem[]) => void;
   setCities: (cities: RegionItem[]) => void;
   setCounties: (counties: RegionItem[]) => void;
@@ -66,18 +47,14 @@ type ArcadeBrowserStore = {
   setHasArcadesOnly: (hasArcadesOnly: boolean) => void;
   setSortBy: (sortBy: ArcadeSortBy) => void;
   setSortOrder: (sortOrder: SortOrder) => void;
+  resetFilters: () => void;
   setLoading: (loading: boolean) => void;
+  setHasLoaded: (hasLoaded: boolean) => void;
   setError: (error: string) => void;
-  setDetail: (detail: ArcadeDetail | null) => void;
-  setDetailLoading: (detailLoading: boolean) => void;
-  setDetailError: (detailError: string) => void;
-  setSelectedShopId: (selectedShopId: number | null) => void;
   setPaged: (paged: PagedArcades) => void;
-  setMapRuntime: (mapRuntime: AmapRuntime | null) => void;
-  setMapStatus: (state: ArcadeMapStatus["state"], message?: string) => void;
-  setClientOriginGcj: (clientOriginGcj: GeoPoint | null) => void;
+  setPreviewArcade: (previewArcade: ArcadeSummary | null) => void;
+  setDetail: (detail: ArcadeDetail | null) => void;
   setClientLocation: (clientLocation: ReturnType<typeof loadCachedClientLocation>) => void;
-  setSelectedRegionPoint: (selectedRegionPoint: SelectedRegionPoint | null) => void;
 };
 
 export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
@@ -93,17 +70,12 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   sortBy: "default",
   sortOrder: "desc",
   loading: false,
+  hasLoaded: false,
   error: "",
-  detail: null,
-  detailLoading: false,
-  detailError: "",
-  selectedShopId: null,
   paged: EMPTY_PAGED_ARCADES,
-  mapRuntime: null,
-  mapStatus: { state: "idle", message: "" },
-  clientOriginGcj: null,
+  previewArcade: null,
+  detail: null,
   clientLocation: loadCachedClientLocation(),
-  selectedRegionPoint: null,
   setProvinces: (provinces) => set({ provinces }),
   setCities: (cities) => set({ cities }),
   setCounties: (counties) => set({ counties }),
@@ -128,16 +100,23 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
     sortOrder: sortBy === "distance" ? "asc" : state.sortOrder
   })),
   setSortOrder: (sortOrder) => set({ sortOrder }),
+  resetFilters: () => set({
+    shopName: "",
+    titleName: "",
+    provinceCode: "",
+    cityCode: "",
+    countyCode: "",
+    cities: [],
+    counties: [],
+    hasArcadesOnly: true,
+    sortBy: "default",
+    sortOrder: "desc"
+  }),
   setLoading: (loading) => set({ loading }),
+  setHasLoaded: (hasLoaded) => set({ hasLoaded }),
   setError: (error) => set({ error }),
-  setDetail: (detail) => set({ detail }),
-  setDetailLoading: (detailLoading) => set({ detailLoading }),
-  setDetailError: (detailError) => set({ detailError }),
-  setSelectedShopId: (selectedShopId) => set({ selectedShopId }),
   setPaged: (paged) => set({ paged }),
-  setMapRuntime: (mapRuntime) => set({ mapRuntime }),
-  setMapStatus: (state, message = "") => set({ mapStatus: { state, message } }),
-  setClientOriginGcj: (clientOriginGcj) => set({ clientOriginGcj }),
-  setClientLocation: (clientLocation) => set({ clientLocation }),
-  setSelectedRegionPoint: (selectedRegionPoint) => set({ selectedRegionPoint })
+  setPreviewArcade: (previewArcade) => set({ previewArcade }),
+  setDetail: (detail) => set({ detail }),
+  setClientLocation: (clientLocation) => set({ clientLocation })
 }));

@@ -5,6 +5,11 @@ export type RegionItem = {
 
 export type ViewMode = "chat" | "arcades";
 
+export type AppRoute =
+  | { view: "chat" }
+  | { view: "arcades" }
+  | { view: "arcade_detail"; shopId: number | null; rawShopId: string };
+
 export type ArcadeSortBy = "default" | "updated_at" | "id" | "arcade_count" | "title_quantity" | "distance";
 export type SortOrder = "asc" | "desc";
 export type CoordSystem = "gcj02" | "wgs84";

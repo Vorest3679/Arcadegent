@@ -130,7 +130,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 | `native-select.tsx` | `arcade/ArcadeSearchPanel`：省市区、游戏、排序等选择 | 原生 select、option、optgroup，配合 Lucide 下拉图标 | [Native Select](https://ui.shadcn.com/docs/components/radix/native-select) |
 | `checkbox.tsx` | `arcade/ArcadeSearchPanel`：机厅筛选条件 | Radix Checkbox | [Checkbox](https://ui.shadcn.com/docs/components/radix/checkbox) |
 | `label.tsx` | `arcade/ArcadeSearchPanel`：通过 `htmlFor` 关联表单字段 | Radix Label | [Label](https://ui.shadcn.com/docs/components/radix/label) |
-| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPanel`：检索与详情容器 | 原生 div 的结构和样式封装 | [Card](https://ui.shadcn.com/docs/components/radix/card) |
+| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPage`：检索与详情容器 | 原生 div 的结构和样式封装 | [Card](https://ui.shadcn.com/docs/components/radix/card) |
 | `badge.tsx` | `arcade/ArcadeSearchPanel`、`chat/FeedItems`、`map/AgentMapCard`：结果、阶段与地图状态标签 | 原生 span；本地变体表；支持 Radix Slot | [Badge](https://ui.shadcn.com/docs/components/radix/badge) |
 | `alert.tsx` | `chat/FeedItems` 的 `ErrorMessage`：信息流中的错误提示 | 带 alert 语义的容器；本地变体表 | [Alert](https://ui.shadcn.com/docs/components/radix/alert) |
 | `sheet.tsx` | `AppSidebar`：窄屏左侧导航；`chat/MapPanel`：宽屏右侧地图、窄屏底部地图面板 | Radix Dialog，封装遮罩、Portal、标题、描述和关闭按钮 | [Sheet](https://ui.shadcn.com/docs/components/radix/sheet) |

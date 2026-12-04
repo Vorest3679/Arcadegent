@@ -34,6 +34,7 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
   // Let the run finish so the detail response can replace the live card.
   await releaseStreamFrame(page, "done");
   await expect(page.getByRole("heading", { name: "从当前位置前往 Arcade One" })).toBeVisible();
+  await expect(page.getByTestId("agent-route-detail-101")).toHaveAttribute("href", "/arcade/101");
   await page.keyboard.press("Escape");
   await waitForHandOver(page);
   await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();

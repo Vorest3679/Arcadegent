@@ -1,8 +1,13 @@
+import { useCallback } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { MapItem } from "@/lib/chatFeed";
 import { mapSummary } from "@/lib/mapArtifacts";
+import { shopIdOf } from "@/lib/shopId";
+import { useAppStore } from "@/stores/appStore";
+import { useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
 import { useChatFeedStore } from "@/stores/chatFeedStore";
+import type { ArcadeSummary } from "@/types";
 import { AgentMapCard } from "../map/AgentMapCard";
 
 // Large view of one map item of the feed: a side panel on wide screens, a
@@ -14,6 +19,19 @@ export function MapPanel({ itemKey, onClose }: { itemKey: string | null; onClose
     itemKey ? state.items.find((entry): entry is MapItem => entry.kind === "map" && entry.key === itemKey) : undefined
   );
   const open = Boolean(item);
+  const handleOpenShopDetail = useCallback(
+    (shop: ArcadeSummary) => {
+      const shopId = shopIdOf(shop);
+      if (shopId === null) {
+        return;
+      }
+      onClose();
+      useArcadeBrowserStore.getState().setPreviewArcade(shop);
+      useAppStore.getState().openArcadeDetail(shopId);
+    },
+    [onClose]
+  );
+
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
@@ -29,7 +47,9 @@ export function MapPanel({ itemKey, onClose }: { itemKey: string | null; onClose
           <SheetTitle>地图</SheetTitle>
           <SheetDescription>{item ? mapSummary(item.artifacts) : ""}</SheetDescription>
         </SheetHeader>
-        <div className="px-4 pb-4">{item ? <AgentMapCard artifacts={item.artifacts} /> : null}</div>
+        <div className="px-4 pb-4">
+          {item ? <AgentMapCard artifacts={item.artifacts} onOpenShopDetail={handleOpenShopDetail} /> : null}
+        </div>
       </SheetContent>
     </Sheet>
   );

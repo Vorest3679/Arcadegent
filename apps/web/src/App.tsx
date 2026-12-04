@@ -2,18 +2,19 @@ import { useEffect } from "react";
 import { AppSidebar } from "./components/AppSidebar";
 import { AppTopbar } from "./components/AppTopbar";
 import { ArcadeBrowser } from "./components/ArcadeBrowser";
+import { ArcadeDetailPage } from "./components/arcade/ArcadeDetailPage";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { useChatSessionController } from "./hooks/useChatSessionController";
-import { readInitialViewMode } from "./lib/viewMode";
+import { readInitialRoute } from "./lib/viewMode";
 import { useAppStore } from "./stores/appStore";
 
 export function App() {
-  const viewMode = useAppStore((state) => state.viewMode);
+  const route = useAppStore((state) => state.route);
   const chat = useChatSessionController();
 
   useEffect(() => {
     function handlePopState() {
-      useAppStore.getState().setViewMode(readInitialViewMode(), { syncUrl: false });
+      useAppStore.getState().navigate(readInitialRoute(), { syncUrl: false });
     }
 
     window.addEventListener("popstate", handlePopState);
@@ -34,8 +35,10 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         <AppTopbar />
 
-        {viewMode === "chat" ? (
+        {route.view === "chat" ? (
           <ChatPanel city={chat.currentCity} onSubmit={chat.submitChat} onQuickAsk={chat.quickAsk} />
+        ) : route.view === "arcade_detail" ? (
+          <ArcadeDetailPage shopId={route.shopId} rawShopId={route.rawShopId} />
         ) : (
           <ArcadeBrowser />
         )}

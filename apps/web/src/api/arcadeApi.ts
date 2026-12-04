@@ -29,8 +29,19 @@ export async function listArcades(params: {
   return fetchJson<PagedArcades>(buildUrl("/api/arcades", params));
 }
 
+const inFlightArcadeDetails = new Map<number, Promise<ArcadeDetail>>();
+
 export async function getArcadeDetail(shopId: number): Promise<ArcadeDetail> {
-  return fetchJson<ArcadeDetail>(buildUrl(`/api/arcades/${encodeURIComponent(String(shopId))}`));
+  const existing = inFlightArcadeDetails.get(shopId);
+  if (existing) {
+    return existing;
+  }
+  const request = fetchJson<ArcadeDetail>(buildUrl(`/api/arcades/${encodeURIComponent(String(shopId))}`))
+    .finally(() => {
+      inFlightArcadeDetails.delete(shopId);
+    });
+  inFlightArcadeDetails.set(shopId, request);
+  return request;
 }
 
 export async function listProvinces(): Promise<RegionItem[]> {

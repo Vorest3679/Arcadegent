@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
@@ -17,6 +18,7 @@ import {
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../../lib/amap/uri";
 import { hasMapContent } from "../../lib/mapArtifacts";
 import { shopIdOf } from "../../lib/shopId";
+import { arcadeDetailPath, isPlainLeftClick } from "../../lib/viewMode";
 import type {
   AgentMapScene,
   ArcadeSummary,
@@ -37,6 +39,7 @@ type AgentMapCardProps = {
   artifacts: ChatMapArtifacts;
   // "preview": only the map with its route or markers, as a static thumbnail.
   variant?: "full" | "preview";
+  onOpenShopDetail?: (shop: ArcadeSummary) => void;
 };
 
 function readPayloadString(payload: Record<string, unknown> | null | undefined, key: string): string | null {
@@ -134,7 +137,11 @@ function routeDestinationPoint(
   return getArcadePointForEngine(destination, engine) ?? normalizePointForEngine(route?.destination, engine);
 }
 
-export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "full" }: AgentMapCardProps) {
+export const AgentMapCard = memo(function AgentMapCard({
+  artifacts,
+  variant = "full",
+  onOpenShopDetail
+}: AgentMapCardProps) {
   const engine = useMemo(() => mapEngineForArtifacts(artifacts), [artifacts]);
   const [mapStatus, setMapStatus] = useState<MapStatus>({ state: "idle", message: "" });
   const [selectedShopId, setSelectedShopId] = useState<number | null>(() => defaultSelectedId(artifacts, engine));
@@ -403,7 +410,26 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
 
       {isRouteScene ? (
         <div className="grid gap-2 rounded-lg border bg-card p-3">
-          <strong className="font-medium">{isRoutePending ? "正在准备导航" : destination?.name ?? "目标机厅"}</strong>
+          <div className="flex items-start justify-between gap-2">
+            <strong className="min-w-0 font-medium">{isRoutePending ? "正在准备导航" : destination?.name ?? "目标机厅"}</strong>
+            {!isRoutePending && destination && shopIdOf(destination) !== null ? (
+              <a
+                href={arcadeDetailPath(shopIdOf(destination)!)}
+                onClick={(event) => {
+                  if (!onOpenShopDetail || !isPlainLeftClick(event)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  onOpenShopDetail(destination);
+                }}
+                data-testid={`agent-route-detail-${shopIdOf(destination)}`}
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+              >
+                查看详情
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
           <p className="text-sm text-muted-foreground">
             {isRoutePending ? "路线结果生成后会自动更新此卡片。" : destination?.address ?? "终点地址待补充"}
           </p>
@@ -424,20 +450,41 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
             const active = shopId !== null && shopId === selectedShopId;
             return (
               <li key={shopId ?? shop.name}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedShopId(shopId)}
-                  data-testid={`agent-candidate-${shopId}`}
+                <div
                   className={cn(
-                    "grid w-full gap-0.5 rounded-lg border bg-card px-3 py-2 text-left transition hover:border-primary/40",
+                    "flex items-center gap-2 rounded-lg border bg-card transition hover:border-primary/40",
                     active && "border-primary/60 ring-2 ring-primary/15"
                   )}
                 >
-                  <b className="font-medium">{shop.name}</b>
-                  <span className="text-sm text-muted-foreground">{shop.address || "暂无地址"}</span>
-                  <small className="text-xs text-muted-foreground">{mapped ? "地图已定位" : "暂无地图定位"}</small>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedShopId(shopId)}
+                    data-testid={`agent-candidate-${shopId}`}
+                    className="grid min-w-0 flex-1 gap-0.5 px-3 py-2 text-left"
+                  >
+                    <b className="truncate font-medium">{shop.name}</b>
+                    <span className="truncate text-sm text-muted-foreground">{shop.address || "暂无地址"}</span>
+                    <small className="text-xs text-muted-foreground">{mapped ? "地图已定位" : "暂无地图定位"}</small>
+                  </button>
+                  {shopId !== null ? (
+                    <a
+                      href={arcadeDetailPath(shopId)}
+                      onClick={(event) => {
+                        if (!onOpenShopDetail || !isPlainLeftClick(event)) {
+                          return;
+                        }
+                        event.preventDefault();
+                        onOpenShopDetail(shop);
+                      }}
+                      data-testid={`agent-candidate-detail-${shopId}`}
+                      className="mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+                    >
+                      查看详情
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
               </li>
             );
           })}

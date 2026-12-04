@@ -130,7 +130,7 @@ key はターンと、そのターン内での項目の位置から決まり、�
 | `native-select.tsx` | `arcade/ArcadeSearchPanel`：省市区、ゲーム、並び順などの選択 | ネイティブ select、option、optgroup と Lucide のドロップダウンアイコン | [Native Select](https://ui.shadcn.com/docs/components/radix/native-select) |
 | `checkbox.tsx` | `arcade/ArcadeSearchPanel`：店舗の絞り込み条件 | Radix Checkbox | [Checkbox](https://ui.shadcn.com/docs/components/radix/checkbox) |
 | `label.tsx` | `arcade/ArcadeSearchPanel`：`htmlFor` でフォームフィールドを関連付け | Radix Label | [Label](https://ui.shadcn.com/docs/components/radix/label) |
-| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPanel`：検索と詳細のコンテナ | ネイティブ div の構造とスタイルのラッパー | [Card](https://ui.shadcn.com/docs/components/radix/card) |
+| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPage`：検索と詳細のコンテナ | ネイティブ div の構造とスタイルのラッパー | [Card](https://ui.shadcn.com/docs/components/radix/card) |
 | `badge.tsx` | `arcade/ArcadeSearchPanel`、`chat/FeedItems`、`map/AgentMapCard`：結果、フェーズ、地図状態のラベル | ネイティブ span、ローカル variant 表、Radix Slot 対応 | [Badge](https://ui.shadcn.com/docs/components/radix/badge) |
 | `alert.tsx` | `chat/FeedItems` の `ErrorMessage`：情報フロー内のエラー表示 | alert セマンティクスを持つコンテナ、ローカル variant 表 | [Alert](https://ui.shadcn.com/docs/components/radix/alert) |
 | `sheet.tsx` | `AppSidebar`：狭い画面の左ナビゲーション。`chat/MapPanel`：広い画面の右地図、狭い画面の下部地図パネル | Radix Dialog。オーバーレイ、Portal、タイトル、説明、閉じるボタンをラップ | [Sheet](https://ui.shadcn.com/docs/components/radix/sheet) |
