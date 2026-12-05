@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 from typing import Any
 
+from app.services.geo.coordinate_transform import gcj02_to_wgs84, wgs84_to_gcj02
+from app.services.geo.geo_region import is_in_hong_kong_macao, is_in_mainland_china
 from scripts.etl.supabase_artifacts import coerce_text, load_json, merged_source_id
 
-EARTH_A = 6378245.0
-EARTH_EE = 0.006693421622965943
+_GCJ02 = "gcj02"
+_WGS84 = "wgs84"
 
 
 def _coerce_float(value: Any) -> float | None:
@@ -28,49 +29,148 @@ def _valid_lng_lat(lng: float | None, lat: float | None) -> bool:
     return lng is not None and lat is not None and -180 <= lng <= 180 and -90 <= lat <= 90
 
 
-def _is_in_mainland_china(lng: float, lat: float) -> bool:
-    return 72.004 <= lng <= 137.8347 and 0.8293 <= lat <= 55.8271
-
-
-def _transform_lat(lng: float, lat: float) -> float:
-    result = -100.0 + 2.0 * lng + 3.0 * lat + 0.2 * lat * lat + 0.1 * lng * lat + 0.2 * abs(lng) ** 0.5
-    result += ((20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0) / 3.0
-    result += ((20.0 * math.sin(lat * math.pi) + 40.0 * math.sin((lat / 3.0) * math.pi)) * 2.0) / 3.0
-    result += ((160.0 * math.sin((lat / 12.0) * math.pi) + 320.0 * math.sin((lat * math.pi) / 30.0)) * 2.0) / 3.0
-    return result
-
-
-def _transform_lng(lng: float, lat: float) -> float:
-    result = 300.0 + lng + 2.0 * lat + 0.1 * lng * lng + 0.1 * lng * lat + 0.1 * abs(lng) ** 0.5
-    result += ((20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0) / 3.0
-    result += ((20.0 * math.sin(lng * math.pi) + 40.0 * math.sin((lng / 3.0) * math.pi)) * 2.0) / 3.0
-    result += ((150.0 * math.sin((lng / 12.0) * math.pi) + 300.0 * math.sin((lng / 30.0) * math.pi)) * 2.0) / 3.0
-    return result
-
-
 def approximate_wgs84_to_gcj02(lng: float, lat: float) -> tuple[float, float]:
-    if not _is_in_mainland_china(lng, lat):
-        return lng, lat
-    d_lat = _transform_lat(lng - 105.0, lat - 35.0)
-    d_lng = _transform_lng(lng - 105.0, lat - 35.0)
-    rad_lat = (lat / 180.0) * math.pi
-    magic = math.sin(rad_lat)
-    magic = 1 - EARTH_EE * magic * magic
-    sqrt_magic = math.sqrt(magic)
-    d_lat = (d_lat * 180.0) / (((EARTH_A * (1 - EARTH_EE)) / (magic * sqrt_magic)) * math.pi)
-    d_lng = (d_lng * 180.0) / ((EARTH_A / sqrt_magic) * math.cos(rad_lat) * math.pi)
-    return lng + d_lng, lat + d_lat
+    """Backward-compatible wrapper: only mainland points receive the GCJ offset."""
+    return wgs84_to_gcj02(lng, lat)
 
 
 def approximate_gcj02_to_wgs84(lng: float, lat: float) -> tuple[float, float]:
-    if not _is_in_mainland_china(lng, lat):
-        return lng, lat
-    guess_lng, guess_lat = lng, lat
-    for _ in range(3):
-        converted_lng, converted_lat = approximate_wgs84_to_gcj02(guess_lng, guess_lat)
-        guess_lng -= converted_lng - lng
-        guess_lat -= converted_lat - lat
-    return guess_lng, guess_lat
+    """Backward-compatible wrapper: mainland and Hong Kong/Macao are converted."""
+    return gcj02_to_wgs84(lng, lat)
+
+
+def _country(row: dict[str, Any]) -> str:
+    return str(row.get("country_code") or "").strip().upper()
+
+
+def _province_prefix(row: dict[str, Any]) -> str:
+    return str(row.get("province_code") or "").strip()[:2]
+
+
+# Reuse the backend's precise region predicates instead of a coarse lat/lng
+# rectangle. AMap's HTTP conversion API only converts into GCJ-02 (no
+# GCJ->WGS84) and does not cover Taiwan/overseas, so it cannot replace the
+# global datum decision here.
+def _is_mainland_coord(row: dict[str, Any], lng: float, lat: float) -> bool:
+    country = _country(row)
+    province_prefix = _province_prefix(row)
+    if country == "CN":
+        if province_prefix in {"71", "81", "82"}:
+            return False
+        if province_prefix:
+            return True
+        return is_in_mainland_china(lng, lat)
+    if country:
+        return False
+    return is_in_mainland_china(lng, lat)
+
+
+def _defaults_to_wgs84(row: dict[str, Any], lng: float, lat: float) -> bool:
+    """Infer the stored datum when ``coord_system`` is absent.
+
+    Mirrors the merge rule: mainland China and the SARs store GCJ-02; Taiwan
+    and every other country store WGS-84.
+    """
+    country = _country(row)
+    province_prefix = _province_prefix(row)
+    if country == "CN":
+        if province_prefix == "71":
+            return True
+        if province_prefix in {"81", "82"}:
+            return False
+        if province_prefix:
+            return False
+        return not (is_in_mainland_china(lng, lat) or is_in_hong_kong_macao(lng, lat))
+    if country in {"HK", "MO"}:
+        return False
+    if country:
+        return True
+    return not (is_in_mainland_china(lng, lat) or is_in_hong_kong_macao(lng, lat))
+
+
+def extract_shop_coordinates(row: dict[str, Any]) -> dict[str, float | None]:
+    """Normalize coordinates without inventing a second datum.
+
+    Runtime merged JSONL carries ``longitude_gcj02``/``longitude_wgs84``
+    directly; public dataset rows (``datasets/arcades/arcades.jsonl``) carry
+    single-pair ``longitude``/``latitude`` plus ``coord_system``.
+
+    Mainland China and the SARs keep their stored GCJ-02 value; we do not
+    derive a WGS-84 column for them (the runtime derives Hong Kong/Macao WGS-84
+    when rendering). Taiwan and overseas rows keep WGS-84 and mirror it into
+    GCJ-02 because the two systems are equivalent outside mainland China.
+    """
+    gcj_lng = _coerce_float(row.get("longitude_gcj02"))
+    gcj_lat = _coerce_float(row.get("latitude_gcj02"))
+    wgs_lng = _coerce_float(row.get("longitude_wgs84"))
+    wgs_lat = _coerce_float(row.get("latitude_wgs84"))
+
+    has_gcj = _valid_lng_lat(gcj_lng, gcj_lat)
+    has_wgs = _valid_lng_lat(wgs_lng, wgs_lat)
+
+    if has_gcj and has_wgs:
+        return {
+            "longitude_gcj02": gcj_lng,
+            "latitude_gcj02": gcj_lat,
+            "longitude_wgs84": wgs_lng,
+            "latitude_wgs84": wgs_lat,
+        }
+
+    if has_gcj:
+        # Preserve the GCJ-02 source; do not derive WGS-84 from it here.
+        return {
+            "longitude_gcj02": gcj_lng,
+            "latitude_gcj02": gcj_lat,
+            "longitude_wgs84": None,
+            "latitude_wgs84": None,
+        }
+
+    if has_wgs:
+        assert wgs_lng is not None and wgs_lat is not None
+        if _is_mainland_coord(row, wgs_lng, wgs_lat):
+            gcj_lng, gcj_lat = wgs84_to_gcj02(wgs_lng, wgs_lat)
+        else:
+            # Outside mainland China the two datums are equivalent; mirror
+            # instead of applying the China-only offset.
+            gcj_lng, gcj_lat = wgs_lng, wgs_lat
+        return {
+            "longitude_gcj02": gcj_lng,
+            "latitude_gcj02": gcj_lat,
+            "longitude_wgs84": wgs_lng,
+            "latitude_wgs84": wgs_lat,
+        }
+
+    raw_lng = _coerce_float(row.get("longitude"))
+    raw_lat = _coerce_float(row.get("latitude"))
+    if not _valid_lng_lat(raw_lng, raw_lat):
+        return {
+            "longitude_gcj02": None,
+            "latitude_gcj02": None,
+            "longitude_wgs84": None,
+            "latitude_wgs84": None,
+        }
+
+    assert raw_lng is not None and raw_lat is not None
+    system = str(row.get("coord_system") or "").strip().lower()
+    if system not in {_GCJ02, _WGS84}:
+        system = _WGS84 if _defaults_to_wgs84(row, raw_lng, raw_lat) else _GCJ02
+
+    if system == _WGS84:
+        wgs_lng, wgs_lat = raw_lng, raw_lat
+        if _is_mainland_coord(row, raw_lng, raw_lat):
+            gcj_lng, gcj_lat = wgs84_to_gcj02(raw_lng, raw_lat)
+        else:
+            gcj_lng, gcj_lat = raw_lng, raw_lat
+    else:
+        gcj_lng, gcj_lat = raw_lng, raw_lat
+        wgs_lng, wgs_lat = None, None
+
+    return {
+        "longitude_gcj02": gcj_lng,
+        "latitude_gcj02": gcj_lat,
+        "longitude_wgs84": wgs_lng,
+        "latitude_wgs84": wgs_lat,
+    }
 
 
 def build_geo_update_from_shop(row: dict[str, Any]) -> dict[str, Any] | None:
@@ -78,10 +178,11 @@ def build_geo_update_from_shop(row: dict[str, Any]) -> dict[str, Any] | None:
     source_id = merged_source_id(row)
     if not isinstance(source, str) or not isinstance(source_id, int):
         return None
-    gcj_lng = _coerce_float(row.get("longitude_gcj02"))
-    gcj_lat = _coerce_float(row.get("latitude_gcj02"))
-    wgs_lng = _coerce_float(row.get("longitude_wgs84"))
-    wgs_lat = _coerce_float(row.get("latitude_wgs84"))
+    coords = extract_shop_coordinates(row)
+    gcj_lng = coords["longitude_gcj02"]
+    gcj_lat = coords["latitude_gcj02"]
+    wgs_lng = coords["longitude_wgs84"]
+    wgs_lat = coords["latitude_wgs84"]
     payload: dict[str, Any] = {
         "source": source,
         "source_id": source_id,

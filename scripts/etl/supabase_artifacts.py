@@ -124,10 +124,13 @@ def merged_source_id(row: dict[str, Any]) -> int | None:
 
 
 def build_shop_payload(row: dict[str, Any], *, batch_id: str | None = None) -> dict[str, Any]:
+    from scripts.etl.supabase_geo import extract_shop_coordinates
+
     catalog_id = merged_catalog_id(row)
     source_id = merged_source_id(row)
     if catalog_id is None or source_id is None:
         raise ValueError(f"shop row is missing a usable id: {row.get('name')!r}")
+    coords = extract_shop_coordinates(row)
     payload = {
         "catalog_id": catalog_id,
         "source": row.get("source"),
@@ -145,10 +148,10 @@ def build_shop_payload(row: dict[str, Any], *, batch_id: str | None = None) -> d
         "city_name": row.get("city_name"),
         "county_code": row.get("county_code"),
         "county_name": row.get("county_name"),
-        "longitude_gcj02": row.get("longitude_gcj02"),
-        "latitude_gcj02": row.get("latitude_gcj02"),
-        "longitude_wgs84": row.get("longitude_wgs84"),
-        "latitude_wgs84": row.get("latitude_wgs84"),
+        "longitude_gcj02": coords["longitude_gcj02"],
+        "latitude_gcj02": coords["latitude_gcj02"],
+        "longitude_wgs84": coords["longitude_wgs84"],
+        "latitude_wgs84": coords["latitude_wgs84"],
         "status": row.get("status"),
         "type": row.get("type"),
         "pay_type": row.get("pay_type"),
