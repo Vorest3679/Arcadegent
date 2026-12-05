@@ -62,6 +62,7 @@ class SupabaseArcadeRepository:
         has_arcades: bool | None,
         page: int,
         page_size: int,
+        country_code: str | None = None,
         shop_name: str | None = None,
         title_name: str | None = None,
         province_name: str | None = None,
@@ -92,6 +93,8 @@ class SupabaseArcadeRepository:
             "p_origin_lat": origin_lat,
             "p_origin_coord_system": origin_coord_system,
         }
+        if country_code is not None and country_code.strip():
+            rpc_payload["p_country_code"] = country_code.strip().upper()
         if shop_name is not None and shop_name.strip():
             rpc_payload["p_shop_name"] = shop_name
         if title_name is not None and title_name.strip():
@@ -103,22 +106,41 @@ class SupabaseArcadeRepository:
                 rpc_payload,
             )
         except RuntimeError:
-            if "p_shop_name" not in rpc_payload and "p_title_name" not in rpc_payload:
+            has_optional_params = any(
+                key in rpc_payload for key in ("p_country_code", "p_shop_name", "p_title_name")
+            )
+            if not has_optional_params:
                 raise
-            legacy_payload = dict(rpc_payload)
-            legacy_payload.pop("p_shop_name", None)
-            legacy_payload.pop("p_title_name", None)
-            legacy_payload["p_keyword"] = " ".join(
-                dict.fromkeys(
-                    term.strip()
-                    for term in (keyword, shop_name, title_name)
-                    if isinstance(term, str) and term.strip()
+            # Step down gracefully when an older deployed RPC signature lacks newer params.
+            fallback_payload = dict(rpc_payload)
+            if "p_country_code" in fallback_payload:
+                fallback_payload.pop("p_country_code", None)
+                try:
+                    payload = self._rpc("arcadegent_search_shops", fallback_payload)
+                except RuntimeError:
+                    if "p_shop_name" not in fallback_payload and "p_title_name" not in fallback_payload:
+                        raise
+                    fallback_payload.pop("p_shop_name", None)
+                    fallback_payload.pop("p_title_name", None)
+                    fallback_payload["p_keyword"] = " ".join(
+                        dict.fromkeys(
+                            term.strip()
+                            for term in (keyword, shop_name, title_name)
+                            if isinstance(term, str) and term.strip()
+                        )
+                    )
+                    payload = self._rpc("arcadegent_search_shops", fallback_payload)
+            else:
+                fallback_payload.pop("p_shop_name", None)
+                fallback_payload.pop("p_title_name", None)
+                fallback_payload["p_keyword"] = " ".join(
+                    dict.fromkeys(
+                        term.strip()
+                        for term in (keyword, shop_name, title_name)
+                        if isinstance(term, str) and term.strip()
+                    )
                 )
-            )
-            payload = self._rpc(
-                "arcadegent_search_shops",
-                legacy_payload,
-            )
+                payload = self._rpc("arcadegent_search_shops", fallback_payload)
         if not isinstance(payload, dict):
             raise RuntimeError(
                 f"supabase_rpc_invalid_response:arcadegent_search_shops:{type(payload).__name__}"
@@ -145,16 +167,56 @@ class SupabaseArcadeRepository:
             raise RuntimeError("supabase_rpc_invalid_response:arcadegent_get_shop")
         return _with_shop_id(payload)
 
-    def list_provinces(self) -> list[dict[str, str]]:
-        return self._list_regions(level="province", parent_code=None)
+    def list_countries(self) -> list[dict[str, Any]]:
+        try:
+            payload = self._rpc(
+                "arcadegent_list_regions",
+                {"p_level": "country", "p_parent_code": None},
+            )
+        except RuntimeError:
+            # Older deployed RPC only supports province/city/county for China.
+            return [{"code": "CN", "name": "中国", "name_en": "China", "count": 0}]
+        if not isinstance(payload, list):
+            raise RuntimeError("supabase_rpc_invalid_response:arcadegent_list_regions")
+        countries: list[dict[str, Any]] = []
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            code = item.get("code")
+            name = item.get("name")
+            if isinstance(code, str) and isinstance(name, str):
+                entry: dict[str, Any] = {
+                    "code": code,
+                    "name": name,
+                    "name_en": item.get("name_en") if isinstance(item.get("name_en"), str) else None,
+                    "count": int(item.get("count") or 0),
+                }
+                countries.append(entry)
+        return countries
 
-    def list_cities(self, province_code: str) -> list[dict[str, str]]:
-        return self._list_regions(level="city", parent_code=province_code)
+    def list_provinces(self, country_code: str | None = None) -> list[dict[str, Any]]:
+        parent = country_code.strip().upper() if country_code and country_code.strip() else None
+        return self._list_regions(level="province", parent_code=parent)
 
-    def list_counties(self, city_code: str) -> list[dict[str, str]]:
+    def list_cities(
+        self,
+        province_code: str | None = None,
+        *,
+        country_code: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if province_code:
+            return self._list_regions(level="city", parent_code=province_code)
+        if country_code and country_code.strip():
+            try:
+                return self._list_regions(level="country_cities", parent_code=country_code.strip().upper())
+            except RuntimeError:
+                return []
+        return []
+
+    def list_counties(self, city_code: str) -> list[dict[str, Any]]:
         return self._list_regions(level="county", parent_code=city_code)
 
-    def _list_regions(self, *, level: str, parent_code: str | None) -> list[dict[str, str]]:
+    def _list_regions(self, *, level: str, parent_code: str | None) -> list[dict[str, Any]]:
         payload = self._rpc(
             "arcadegent_list_regions",
             {
@@ -164,14 +226,17 @@ class SupabaseArcadeRepository:
         )
         if not isinstance(payload, list):
             raise RuntimeError("supabase_rpc_invalid_response:arcadegent_list_regions")
-        regions: list[dict[str, str]] = []
+        regions: list[dict[str, Any]] = []
         for item in payload:
             if not isinstance(item, dict):
                 continue
             code = item.get("code")
             name = item.get("name")
             if isinstance(code, str) and isinstance(name, str):
-                regions.append({"code": code, "name": name})
+                entry: dict[str, Any] = {"code": code, "name": name}
+                if isinstance(item.get("count"), int) and not isinstance(item.get("count"), bool):
+                    entry["count"] = item["count"]
+                regions.append(entry)
         return regions
 
     def _rpc(self, function_name: str, payload: dict[str, Any]) -> Any:

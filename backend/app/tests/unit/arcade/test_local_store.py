@@ -405,3 +405,87 @@ def test_distance_sort_converts_catalog_gcj02_to_browser_wgs84(tmp_path: Path) -
     )
     assert [shop["id"] for shop in shops] == [1, 2]
     assert shops[0]["distance_m"] < 10
+
+
+def test_cross_language_title_normalization_and_country_cities(tmp_path: Path) -> None:
+    data_path = tmp_path / "shops_global.jsonl"
+    rows = [
+        {
+            "source": "nearcade",
+            "id": 10000010,
+            "name": "Akihabara Arcade",
+            "country_code": "JP",
+            "province_code": "JP-13",
+            "province_name": "东京都",
+            "city_code": "JP:64500",
+            "city_name": "东京",
+            "region_path": [
+                {"id": "JP", "level": "country", "name_zh": "日本", "name_en": "Japan"},
+            ],
+            "arcades": [
+                {"title_name": "太鼓の達人", "quantity": 2},
+                {"title_name": "オンゲキ", "quantity": 4},
+                {"title_name": "GITADORA", "quantity": 2},
+                {"title_name": "初音ミク Project DIVA Arcade", "quantity": 1},
+            ],
+        },
+        {
+            "source": "nearcade",
+            "id": 10000011,
+            "name": "Tokyo Station Arcade",
+            "country_code": "JP",
+            "province_code": "JP-13",
+            "province_name": "东京都",
+            "city_code": "JP:64500",
+            "city_name": "东京",
+            "region_path": [
+                {"id": "JP", "level": "country", "name_zh": "日本", "name_en": "Japan"},
+            ],
+            "arcades": [{"title_name": "maimai でらっくす", "quantity": 4}],
+        },
+        {
+            "source": "nearcade",
+            "id": 10000012,
+            "name": "US Nicklecade",
+            "country_code": "US",
+            "province_code": "US-UT",
+            "province_name": "犹他州",
+            "city_code": "US:125767",
+            "city_name": "盐湖城",
+            "region_path": [
+                {"id": "US", "level": "country", "name_zh": "美国", "name_en": "United States"},
+            ],
+            "arcades": [
+                {"title_name": "Taiko no Tatsujin", "quantity": 1},
+                {"title_name": "Dance", "quantity": 2},
+            ],
+        },
+    ]
+    data_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    store = LocalArcadeStore.from_jsonl(data_path)
+
+    # Taiko matches CN/JP/EN variants.
+    taiko_shops, taiko_total = store.list_shops(
+        keyword=None, title_name="太鼓之达人", province_code=None, city_code=None, county_code=None,
+        has_arcades=True, page=1, page_size=10,
+    )
+    assert taiko_total == 2
+    assert {s["id"] for s in taiko_shops} == {10000010, 10000012}
+
+    # Ongeki, GITADORA, Project DIVA, and DDR aliases match overseas entries.
+    for query_title, expected_id in [
+        ("音击", 10000010),
+        ("GD DrumMania", 10000010),
+        ("Project DIVA Arcade", 10000010),
+        ("DanceDanceRevolution", 10000012),
+        ("maimai DX", 10000011),
+    ]:
+        matched, total = store.list_shops(
+            keyword=None, title_name=query_title, province_code=None, city_code=None, county_code=None,
+            has_arcades=True, page=1, page_size=10,
+        )
+        assert total == 1 and matched[0]["id"] == expected_id, query_title
+
+    # Countries and country-level cities are ordered by shop count descending.
+    assert [(c["code"], c["count"]) for c in store.list_countries()] == [("JP", 2), ("US", 1)]
+    assert store.list_cities(country_code="JP") == [{"code": "JP:64500", "name": "东京", "count": 2}]
