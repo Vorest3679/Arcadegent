@@ -324,6 +324,30 @@ def test_db_query_uses_unified_shop_id(tmp_path: Path, merged) -> None:
     assert missing.output["shop"] is None
 
 
+def test_db_query_country_code_filters_overseas(tmp_path: Path, merged) -> None:
+    rows, _ = merged
+    tool = DBQueryTool(_store_from(tmp_path, rows))
+    context = ToolContext(lambda name: tool if name == "db_query_tool" else None)
+
+    result = db_query.execute(context, {"country_code": "jp", "page": 1, "page_size": 10})
+
+    assert result.output["total"] == 1
+    assert [row["id"] for row in result.output["shops"]] == [10000002]
+    assert result.output["query"]["country_code"] == "JP"
+
+
+def test_db_query_schema_exposes_country_code() -> None:
+    schema_path = (
+        Path(__file__).resolve().parents[3]
+        / "domain/arcade/tools/schemas/db_query_tool.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    country = schema["input_schema"]["properties"]["country_code"]
+
+    assert country["default"] is None
+    assert country["anyOf"] == [{"type": "string"}, {"type": "null"}]
+
+
 def test_result_selection_uses_unified_ids() -> None:
     bem = {"id": 2, "source": "bemanicn", "name": "A"}
     nc = {"id": 10000002, "source": "nearcade", "name": "B"}

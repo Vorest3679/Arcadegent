@@ -43,6 +43,7 @@ class QueryContextDto(BaseModel):
     keyword: str | None = None
     shop_name: str | None = None
     title_name: str | None = None
+    country_code: str | None = None
     province_code: str | None = None
     province_name: str | None = None
     city_code: str | None = None

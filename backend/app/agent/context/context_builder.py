@@ -659,6 +659,9 @@ class ContextBuilder:
             title_name=self._string_or_none(
                 query_meta.get("title_name") if isinstance(query_meta, dict) else None
             ),
+            country_code=self._string_or_none(
+                query_meta.get("country_code") if isinstance(query_meta, dict) else None
+            ),
             province_code=self._string_or_none(
                 self._first_non_empty(
                     (query_meta.get("province_code") if isinstance(query_meta, dict) else None),
