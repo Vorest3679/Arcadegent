@@ -3,7 +3,7 @@ import { Clock, CornerDownLeft, Loader2, Search, Sparkles, Trash2, X } from "luc
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArcadeTitleIcon } from "./ArcadeTitleIcon";
-import { ARCADE_TITLE_OPTIONS, POPULAR_ARCADE_TITLES } from "./titleOptions";
+import { ARCADE_TITLE_OPTIONS } from "./titleOptions";
 
 const TITLE_SEARCH_ALIASES: Record<string, string[]> = {
   "maimai DX": ["舞萌", "舞萌dx", "mai", "maimai", "洗衣机"],
@@ -106,12 +106,7 @@ export function ArcadeSearchBar({
     }
   }
 
-  const showDropdown = open && (
-    matchingRecent.length > 0
-    || titleSuggestions.length > 0
-    || !trimmed
-    || trimmed.length > 0
-  );
+  const showDropdown = open && (Boolean(trimmed) || recentSearches.length > 0);
 
   return (
     <div ref={containerRef} className="relative z-20">
@@ -254,77 +249,45 @@ export function ArcadeSearchBar({
               ) : null}
             </div>
           ) : (
-            <div className="grid gap-3.5">
-              {recentSearches.length > 0 ? (
-                <div className="grid gap-1.5" data-testid="arcade-recent-searches">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-medium text-muted-foreground">最近搜索</span>
+            <div className="grid gap-1.5" data-testid="arcade-recent-searches">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-medium text-muted-foreground">最近搜索</span>
+                <button
+                  type="button"
+                  onClick={onClearRecent}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <Trash2 className="size-3" aria-hidden="true" />
+                  清空
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentSearches.map((item) => (
+                  <div
+                    key={item}
+                    className="inline-flex max-w-full items-center overflow-hidden rounded-full border bg-muted/60 text-xs transition-colors hover:border-primary/40 hover:bg-accent/60"
+                  >
                     <button
-                      type="button"
-                      onClick={onClearRecent}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                      <Trash2 className="size-3" aria-hidden="true" />
-                      清空
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {recentSearches.map((item) => (
-                      <div
-                        key={item}
-                        className="inline-flex max-w-full items-center overflow-hidden rounded-full border bg-muted/60 text-xs transition-colors hover:border-primary/40 hover:bg-accent/60"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpen(false);
-                            onSelectRecent(item);
-                          }}
-                          className="inline-flex min-w-0 items-center gap-1.5 py-1 pr-1.5 pl-2.5 text-foreground"
-                        >
-                          <Clock className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          <span className="max-w-44 truncate">{item}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteRecent(item)}
-                          aria-label={`删除搜索记录：${item}`}
-                          className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className={cn("grid gap-2", recentSearches.length > 0 && "border-t pt-3")}>
-                <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>热门机种直达</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {POPULAR_ARCADE_TITLES.slice(0, 8).map((title) => (
-                    <button
-                      key={title}
                       type="button"
                       onClick={() => {
                         setOpen(false);
-                        onSelectTitleSuggestion(title);
+                        onSelectRecent(item);
                       }}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors hover:border-primary/45 hover:bg-accent/60",
-                        activeTitleName === title
-                          ? "border-primary bg-accent text-primary"
-                          : "bg-card text-foreground"
-                      )}
+                      className="inline-flex min-w-0 items-center gap-1.5 py-1 pr-1.5 pl-2.5 text-foreground"
                     >
-                      <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
-                      <span>{title}</span>
+                      <Clock className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="max-w-44 truncate">{item}</span>
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRecent(item)}
+                      aria-label={`删除搜索记录：${item}`}
+                      className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           )}

@@ -248,6 +248,7 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   const recentSection = page.getByTestId("arcade-recent-searches");
   await expect(recentSection).toBeVisible();
   await expect(recentSection).toContainText("星际传奇");
+  await expect(page.getByTestId("arcade-search-popover")).not.toContainText("热门机种直达");
 
   // Typing a Chinese alias surfaces title suggestions with WebP icons.
   await searchInput.fill("舞萌");
@@ -288,6 +289,7 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   await searchInput.focus();
   await page.getByRole("button", { name: "删除搜索记录：星际传奇" }).click();
   await expect(page.getByTestId("arcade-recent-searches")).toHaveCount(0);
+  await expect(page.getByTestId("arcade-search-popover")).toHaveCount(0);
 });
 
 test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Apply and detail sticky bar", async ({ page }) => {
