@@ -68,14 +68,21 @@ def _build_search_blob(shop: dict[str, Any]) -> str:
         str(shop.get("address") or ""),
         str(shop.get("transport") or ""),
         str(shop.get("comment") or ""),
-        str(shop.get("province_name") or ""),
-        str(shop.get("city_name") or ""),
-        str(shop.get("county_name") or ""),
-        str(shop.get("province_code") or ""),
-        str(shop.get("city_code") or ""),
-        str(shop.get("county_code") or ""),
-        *_region_path_names(shop),
     ]
+    country_code = str(shop.get("country_code") or "")
+    if country_code:
+        chunks.append(country_code)
+    chunks.extend(
+        [
+            str(shop.get("province_name") or ""),
+            str(shop.get("city_name") or ""),
+            str(shop.get("county_name") or ""),
+            str(shop.get("province_code") or ""),
+            str(shop.get("city_code") or ""),
+            str(shop.get("county_code") or ""),
+            *_region_path_names(shop),
+        ]
+    )
     for item in shop.get("arcades", []):
         chunks.append(str(item.get("title_name") or ""))
         chunks.append(str(item.get("version") or ""))
@@ -114,15 +121,63 @@ _SORT_ORDER_VALUES = {"asc", "desc"}
 _COORD_SYSTEM_VALUES = {"wgs84", "gcj02"}
 
 
+def _normalize_country_code(value: str | None) -> str:
+    if not value:
+        return "CN"
+    cleaned = str(value).strip().upper()
+    return cleaned or "CN"
+
+
 def _normalize_title_name(value: str | None) -> str:
     if not value:
         return ""
     text = str(value).strip().lower()
-    text = re.sub(r"[\s_\-./]+", "", text)
+    text = re.sub(r"[\s_\-./()（）·'’\"]+", "", text)
+    if not text:
+        return ""
     if "舞萌" in text or text.startswith("maimai"):
         return "maimai"
-    if text.startswith("soundvoltex") or text == "sdvx":
+    if text.startswith("soundvoltex") or text in {"sdvx", "音律炫动"}:
         return "sdvx"
+    if text.startswith("chunithm") or "中二节奏" in text:
+        return "chunithm"
+    if text in {"音击", "音击手台", "ongeki", "オンゲキ"} or text.startswith("ongeki"):
+        return "ongeki"
+    if text.startswith("太鼓") or text in {"taiko", "taikonotatsujin", "wadaikomaster"}:
+        return "taiko"
+    if text.startswith("gitadora") or text in {
+        "gddrummania",
+        "gdguitarfreaks",
+        "drummania",
+        "guitarfreaks",
+    }:
+        return "gitadora"
+    if (
+        text in {"dancedancerevolution", "ddr", "dance", "dancing", "dancingstage"}
+        or text.startswith("dancedancerevolution")
+        or text.startswith("dancingstage")
+    ):
+        return "ddr"
+    if text in {"pumpitup", "piu", "泵动巅峰"}:
+        return "pumpitup"
+    if text in {"beatmaniaiidx", "iidx"} or text.startswith("beatmaniaiidx"):
+        return "beatmaniaiidx"
+    if text in {"jubeat", "jubeat音乐魔方", "ubeat", "乐动魔方"}:
+        return "jubeat"
+    if text in {"popnmusic", "popn"}:
+        return "popnmusic"
+    if "projectdiva" in text:
+        return "projectdiva"
+    if text in {"groovecoaster", "音炫轨道"}:
+        return "groovecoaster"
+    if text in {"wacca", "华卡音舞"}:
+        return "wacca"
+    if text in {"nostalgia", "ノスタルジア"}:
+        return "nostalgia"
+    if text in {"reflecbeat", "rb"}:
+        return "reflecbeat"
+    if text.startswith("舞立方") or text in {"dance3evo", "dance³evo"}:
+        return "dance3evo"
     return text
 
 
@@ -397,8 +452,10 @@ class LocalArcadeStore:
             if shop_id in self._by_id:
                 raise ValueError(f"duplicate arcade id: {shop_id}")
             self._by_id[shop_id] = item
-        self._provinces = self._build_province_index(shops)
-        self._cities = self._build_city_index(shops)
+        self._countries = self._build_country_index(shops)
+        self._provinces_by_country = self._build_province_index(shops)
+        self._cities_by_province = self._build_city_index(shops)
+        self._cities_by_country = self._build_country_city_index(shops)
         self._counties = self._build_county_index(shops)
 
     @classmethod
@@ -526,56 +583,149 @@ class LocalArcadeStore:
         return result
 
     @staticmethod
-    def _in_admin_cascade(row: dict[str, Any]) -> bool:
-        """Only Chinese shops (rows without a country are legacy Chinese rows) feed the
-        province/city/county cascade; overseas region ids are not adcodes."""
-        country = row.get("country_code")
-        return country in (None, "", "CN")
+    def _country_names_from_row(row: dict[str, Any], code: str) -> tuple[str, str | None]:
+        for node in row.get("region_path") or []:
+            if not isinstance(node, dict):
+                continue
+            if node.get("level") == "country" or str(node.get("id") or "").upper() == code:
+                zh = str(node.get("name_zh") or "").strip()
+                en = str(node.get("name_en") or "").strip() or None
+                if zh:
+                    return zh, en
+                if en:
+                    return en, en
+        if code == "CN":
+            return "中国", "China"
+        return code, None
 
     @staticmethod
-    def _build_province_index(shops: list[dict[str, Any]]) -> list[dict[str, str]]:
-        mapping: dict[str, str] = {}
+    def _build_country_index(shops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        counts: dict[str, int] = {}
+        names_zh: dict[str, str] = {}
+        names_en: dict[str, str | None] = {}
         for row in shops:
-            if not LocalArcadeStore._in_admin_cascade(row):
-                continue
+            code = _normalize_country_code(row.get("country_code"))
+            counts[code] = counts.get(code, 0) + 1
+            if code not in names_zh or names_zh[code] == code:
+                zh, en = LocalArcadeStore._country_names_from_row(row, code)
+                names_zh[code] = zh
+                if en:
+                    names_en[code] = en
+                else:
+                    names_en.setdefault(code, None)
+        return [
+            {
+                "code": code,
+                "name": names_zh[code],
+                "name_en": names_en.get(code),
+                "count": counts[code],
+            }
+            for code in sorted(counts.keys(), key=lambda c: (-counts[c], c))
+        ]
+
+    @staticmethod
+    def _build_province_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_country: dict[str, dict[str, str]] = {}
+        counts_by_country: dict[str, dict[str, int]] = {}
+        for row in shops:
+            country = _normalize_country_code(row.get("country_code"))
             code = row.get("province_code")
             name = row.get("province_name")
-            if code and name:
-                mapping[str(code)] = str(name)
-        return [{"code": k, "name": mapping[k]} for k in sorted(mapping.keys())]
+            if not code or not name:
+                continue
+            p_code = str(code)
+            names_by_country.setdefault(country, {})[p_code] = str(name)
+            c_counts = counts_by_country.setdefault(country, {})
+            c_counts[p_code] = c_counts.get(p_code, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for country, entries in names_by_country.items():
+            c_counts = counts_by_country[country]
+            if country == "CN":
+                ordered_codes = sorted(entries.keys())
+            else:
+                ordered_codes = sorted(entries.keys(), key=lambda k: (-c_counts[k], entries[k], k))
+            result[country] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in ordered_codes
+            ]
+        return result
 
     @staticmethod
-    def _build_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
-        by_province: dict[str, dict[str, str]] = {}
+    def _build_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_province: dict[str, dict[str, str]] = {}
+        counts_by_province: dict[str, dict[str, int]] = {}
+        country_by_province: dict[str, str] = {}
         for row in shops:
-            if not LocalArcadeStore._in_admin_cascade(row):
-                continue
             p_code = row.get("province_code")
             c_code = row.get("city_code")
             c_name = row.get("city_name")
             if not p_code or not c_code or not c_name:
                 continue
-            by_province.setdefault(str(p_code), {})[str(c_code)] = str(c_name)
-        result: dict[str, list[dict[str, str]]] = {}
-        for province_code, entries in by_province.items():
-            result[province_code] = [{"code": k, "name": entries[k]} for k in sorted(entries.keys())]
+            p_key = str(p_code)
+            c_key = str(c_code)
+            country_by_province.setdefault(p_key, _normalize_country_code(row.get("country_code")))
+            names_by_province.setdefault(p_key, {})[c_key] = str(c_name)
+            p_counts = counts_by_province.setdefault(p_key, {})
+            p_counts[c_key] = p_counts.get(c_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for province_code, entries in names_by_province.items():
+            p_counts = counts_by_province[province_code]
+            if country_by_province.get(province_code) == "CN":
+                ordered_codes = sorted(entries.keys())
+            else:
+                ordered_codes = sorted(entries.keys(), key=lambda k: (-p_counts[k], entries[k], k))
+            result[province_code] = [
+                {"code": k, "name": entries[k], "count": p_counts[k]}
+                for k in ordered_codes
+            ]
         return result
 
     @staticmethod
-    def _build_county_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
-        by_city: dict[str, dict[str, str]] = {}
+    def _build_country_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_country: dict[str, dict[str, str]] = {}
+        counts_by_country: dict[str, dict[str, int]] = {}
         for row in shops:
-            if not LocalArcadeStore._in_admin_cascade(row):
+            country = _normalize_country_code(row.get("country_code"))
+            c_code = row.get("city_code")
+            c_name = row.get("city_name")
+            if not c_code or not c_name:
                 continue
+            c_key = str(c_code)
+            names_by_country.setdefault(country, {})[c_key] = str(c_name)
+            c_counts = counts_by_country.setdefault(country, {})
+            c_counts[c_key] = c_counts.get(c_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for country, entries in names_by_country.items():
+            c_counts = counts_by_country[country]
+            ordered_codes = sorted(entries.keys(), key=lambda k: (-c_counts[k], entries[k], k))
+            result[country] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in ordered_codes
+            ]
+        return result
+
+    @staticmethod
+    def _build_county_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_city: dict[str, dict[str, str]] = {}
+        counts_by_city: dict[str, dict[str, int]] = {}
+        for row in shops:
             c_code = row.get("city_code")
             ct_code = row.get("county_code")
             ct_name = row.get("county_name")
             if not c_code or not ct_code or not ct_name:
                 continue
-            by_city.setdefault(str(c_code), {})[str(ct_code)] = str(ct_name)
-        result: dict[str, list[dict[str, str]]] = {}
-        for city_code, entries in by_city.items():
-            result[city_code] = [{"code": k, "name": entries[k]} for k in sorted(entries.keys())]
+            c_key = str(c_code)
+            ct_key = str(ct_code)
+            names_by_city.setdefault(c_key, {})[ct_key] = str(ct_name)
+            c_counts = counts_by_city.setdefault(c_key, {})
+            c_counts[ct_key] = c_counts.get(ct_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for city_code, entries in names_by_city.items():
+            c_counts = counts_by_city[city_code]
+            result[city_code] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in sorted(entries.keys())
+            ]
         return result
 
     def health(self) -> dict[str, Any]:
@@ -597,6 +747,7 @@ class LocalArcadeStore:
         has_arcades: bool | None,
         page: int,
         page_size: int,
+        country_code: str | None = None,
         shop_name: str | None = None,
         title_name: str | None = None,
         province_name: str | None = None,
@@ -613,11 +764,14 @@ class LocalArcadeStore:
         items: list[dict[str, Any]] = []
         terms = _keyword_terms(keyword)
         shop_name_terms = _keyword_terms(shop_name)
+        country_code_norm = str(country_code).strip().upper() if country_code and str(country_code).strip() else ""
         title_name_norm = _normalize_title_name(title_name)
         province_name_norm = _normalize_region_name(province_name)
         city_name_norm = _normalize_region_name(city_name)
         county_name_norm = _normalize_region_name(county_name)
         for row in self._shops:
+            if country_code_norm and _normalize_country_code(row.get("country_code")) != country_code_norm:
+                continue
             if province_code and str(row.get("province_code") or "") != province_code:
                 continue
             if city_code and str(row.get("city_code") or "") != city_code:
@@ -668,14 +822,28 @@ class LocalArcadeStore:
         """Fetch one shop by its merged-catalog id."""
         return self._by_id.get(shop_id)
 
-    def list_provinces(self) -> list[dict[str, str]]:
-        """Return all provinces sorted by code."""
-        return self._provinces
+    def list_countries(self) -> list[dict[str, Any]]:
+        """Return available country/region entries ordered by shop count."""
+        return self._countries
 
-    def list_cities(self, province_code: str) -> list[dict[str, str]]:
-        """Return city list under one province code."""
-        return self._cities.get(province_code, [])
+    def list_provinces(self, country_code: str | None = None) -> list[dict[str, Any]]:
+        """Return first-level region entries for a country (defaults to CN)."""
+        target = _normalize_country_code(country_code)
+        return self._provinces_by_country.get(target, [])
 
-    def list_counties(self, city_code: str) -> list[dict[str, str]]:
-        """Return county list under one city code."""
+    def list_cities(
+        self,
+        province_code: str | None = None,
+        *,
+        country_code: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return city entries under one province code or across one country."""
+        if province_code:
+            return self._cities_by_province.get(province_code, [])
+        if country_code:
+            return self._cities_by_country.get(_normalize_country_code(country_code), [])
+        return []
+
+    def list_counties(self, city_code: str) -> list[dict[str, Any]]:
+        """Return county entries under one city code."""
         return self._counties.get(city_code, [])

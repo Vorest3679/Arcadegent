@@ -207,6 +207,11 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
         args.get("county_code"),
         args.get("county_name"),
     )
+    country_code = args.get("country_code")
+    if isinstance(country_code, str):
+        country_code = country_code.strip().upper() or None
+    else:
+        country_code = None
 
     sort_by = str(args.get("sort_by") or "default")
     sort_order = str(args.get("sort_order") or "desc")
@@ -225,6 +230,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
         keyword=args.get("keyword"),
         shop_name=args.get("shop_name"),
         title_name=args.get("title_name"),
+        country_code=country_code,
         province_code=province_code,
         city_code=city_code,
         county_code=county_code,
@@ -242,10 +248,11 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
         origin_coord_system=origin_coord_system,
     )
     logger.info(
-        "db_query_tool.filters has_keyword=%s has_shop_name=%s has_title_name=%s has_region=%s has_sort=%s has_origin=%s page=%s page_size=%s total=%s",
+        "db_query_tool.filters has_keyword=%s has_shop_name=%s has_title_name=%s country_code=%s has_region=%s has_sort=%s has_origin=%s page=%s page_size=%s total=%s",
         bool(args.get("keyword")),
         bool(args.get("shop_name")),
         bool(args.get("title_name")),
+        country_code,
         bool(province_code or city_code or county_code or province_name or city_name or county_name),
         bool(sort_by or sort_order or sort_title_name),
         origin_lng is not None and origin_lat is not None,
@@ -276,6 +283,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
                 "keyword": args.get("keyword"),
                 "shop_name": args.get("shop_name"),
                 "title_name": args.get("title_name"),
+                "country_code": country_code,
                 "province_code": province_code,
                 "city_code": city_code,
                 "county_code": county_code,

@@ -173,11 +173,21 @@ class PagedArcadeResponse(BaseModel):
     total_pages: int
 
 
+class CountryItemDto(BaseModel):
+    """Standardized country/region item with localized names and shop count."""
+
+    code: str
+    name: str
+    name_en: str | None = None
+    count: int = 0
+
+
 class RegionItemDto(BaseModel):
     """Standardized region item for province/city/county endpoints."""
 
     code: str
     name: str
+    count: int | None = None
 
 
 class RouteSummaryDto(BaseModel):

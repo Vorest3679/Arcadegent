@@ -324,6 +324,30 @@ def test_db_query_uses_unified_shop_id(tmp_path: Path, merged) -> None:
     assert missing.output["shop"] is None
 
 
+def test_db_query_country_code_filters_overseas(tmp_path: Path, merged) -> None:
+    rows, _ = merged
+    tool = DBQueryTool(_store_from(tmp_path, rows))
+    context = ToolContext(lambda name: tool if name == "db_query_tool" else None)
+
+    result = db_query.execute(context, {"country_code": "jp", "page": 1, "page_size": 10})
+
+    assert result.output["total"] == 1
+    assert [row["id"] for row in result.output["shops"]] == [10000002]
+    assert result.output["query"]["country_code"] == "JP"
+
+
+def test_db_query_schema_exposes_country_code() -> None:
+    schema_path = (
+        Path(__file__).resolve().parents[3]
+        / "domain/arcade/tools/schemas/db_query_tool.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    country = schema["input_schema"]["properties"]["country_code"]
+
+    assert country["default"] is None
+    assert country["anyOf"] == [{"type": "string"}, {"type": "null"}]
+
+
 def test_result_selection_uses_unified_ids() -> None:
     bem = {"id": 2, "source": "bemanicn", "name": "A"}
     nc = {"id": 10000002, "source": "nearcade", "name": "B"}
@@ -373,16 +397,53 @@ def test_fractional_hours_are_served(tmp_path: Path) -> None:
     assert listing.json()["items"][0]["end_time"] == 23.5
 
 
-def test_region_cascade_only_lists_chinese_regions(tmp_path: Path, merged) -> None:
+def test_region_cascade_supports_global_countries_and_default_cn(tmp_path: Path, merged) -> None:
     rows, _ = merged
     store = _store_from(tmp_path, rows)
 
-    provinces = {item["code"] for item in store.list_provinces()}
-    assert provinces == {"310000000000", "440000000000", "420000000000", "710000000000"}
-    assert store.list_cities("JP-13") == []
-    # Overseas shops stay searchable by keyword.
-    _, total = store.list_shops(
-        keyword="东京", province_code=None, city_code=None, county_code=None,
+    countries = store.list_countries()
+    assert [(item["code"], item["name"], item["count"]) for item in countries] == [
+        ("CN", "中国", 6),
+        ("JP", "日本", 1),
+    ]
+
+    # Omitting country_code preserves default CN province list.
+    cn_provinces = {item["code"] for item in store.list_provinces()}
+    assert cn_provinces == {"310000000000", "440000000000", "420000000000", "710000000000"}
+
+    # Explicit country_code returns overseas first-level regions and cities.
+    jp_provinces = store.list_provinces(country_code="JP")
+    assert jp_provinces == [{"code": "JP-13", "name": "东京都", "count": 1}]
+    assert store.list_cities("JP-13") == [{"code": "JP:64500", "name": "东京", "count": 1}]
+    assert store.list_cities(country_code="JP") == [{"code": "JP:64500", "name": "东京", "count": 1}]
+    assert store.list_counties("JP:64500") == []
+
+    # Filtering by country_code scopes results cleanly.
+    jp_shops, jp_total = store.list_shops(
+        keyword=None, country_code="JP", province_code=None, city_code=None, county_code=None,
         has_arcades=None, page=1, page_size=5,
     )
-    assert total == 1
+    assert jp_total == 1 and jp_shops[0]["id"] == 10000002
+
+    # HTTP region & arcade endpoints expose countries, overseas provinces/cities, and country filtering.
+    client = _build_client_with_rows(tmp_path, rows)
+    countries_resp = client.get("/api/regions/countries")
+    assert countries_resp.status_code == 200
+    assert countries_resp.json()[0]["code"] == "CN"
+    assert countries_resp.json()[1] == {"code": "JP", "name": "日本", "name_en": "Japan", "count": 1}
+
+    jp_prov_resp = client.get("/api/regions/provinces", params={"country_code": "JP"})
+    assert jp_prov_resp.status_code == 200
+    assert jp_prov_resp.json() == [{"code": "JP-13", "name": "东京都", "count": 1}]
+
+    jp_cities_resp = client.get("/api/regions/cities", params={"country_code": "JP"})
+    assert jp_cities_resp.status_code == 200
+    assert jp_cities_resp.json() == [{"code": "JP:64500", "name": "东京", "count": 1}]
+
+    missing_city_param = client.get("/api/regions/cities")
+    assert missing_city_param.status_code == 422
+
+    jp_arcades_resp = client.get("/api/arcades", params={"country_code": "JP"})
+    assert jp_arcades_resp.status_code == 200
+    assert jp_arcades_resp.json()["total"] == 1
+    assert jp_arcades_resp.json()["items"][0]["id"] == 10000002

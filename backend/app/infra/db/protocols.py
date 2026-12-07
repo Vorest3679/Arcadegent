@@ -26,6 +26,7 @@ class ArcadeRepository(Protocol):
         has_arcades: bool | None,
         page: int,
         page_size: int,
+        country_code: str | None = None,
         shop_name: str | None = None,
         title_name: str | None = None,
         province_name: str | None = None,
@@ -45,15 +46,24 @@ class ArcadeRepository(Protocol):
         """Fetch one shop by its merged-catalog id."""
         ...
 
-    def list_provinces(self) -> list[dict[str, str]]:
-        """Return province choices."""
+    def list_countries(self) -> list[dict[str, Any]]:
+        """Return available country/region choices with counts."""
         ...
 
-    def list_cities(self, province_code: str) -> list[dict[str, str]]:
-        """Return city choices under a province code."""
+    def list_provinces(self, country_code: str | None = None) -> list[dict[str, Any]]:
+        """Return first-level region choices (defaults to China when omitted)."""
         ...
 
-    def list_counties(self, city_code: str) -> list[dict[str, str]]:
+    def list_cities(
+        self,
+        province_code: str | None = None,
+        *,
+        country_code: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return city choices under a province code or across a country."""
+        ...
+
+    def list_counties(self, city_code: str) -> list[dict[str, Any]]:
         """Return county choices under a city code."""
         ...
 

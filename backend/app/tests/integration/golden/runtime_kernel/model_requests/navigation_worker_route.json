@@ -459,6 +459,19 @@
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
                 },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
+                },
                 "county_code": {
                   "anyOf": [
                     {
@@ -1556,6 +1569,19 @@
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
                 },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
+                },
                 "county_code": {
                   "anyOf": [
                     {
@@ -2490,6 +2516,19 @@
                   "default": null,
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
+                },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
                 },
                 "county_code": {
                   "anyOf": [
@@ -3435,6 +3474,19 @@
                   "default": null,
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
+                },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
                 },
                 "county_code": {
                   "anyOf": [
@@ -4391,6 +4443,19 @@
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
                 },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
+                },
                 "county_code": {
                   "anyOf": [
                     {
@@ -5295,6 +5360,19 @@
                   "default": null,
                   "description": "City name when code is unavailable, e.g. `广州`.",
                   "title": "City Name"
+                },
+                "country_code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "title": "Country Code"
                 },
                 "county_code": {
                   "anyOf": [
