@@ -1,6 +1,7 @@
 import type {
   ArcadeDetail,
   ArcadeSortBy,
+  CountryItem,
   PagedArcades,
   RegionItem,
   ReverseGeocodeRequest,
@@ -13,6 +14,7 @@ export async function listArcades(params: {
   keyword?: string;
   shop_name?: string;
   title_name?: string;
+  country_code?: string;
   province_code?: string;
   city_code?: string;
   county_code?: string;
@@ -44,12 +46,36 @@ export async function getArcadeDetail(shopId: number): Promise<ArcadeDetail> {
   return request;
 }
 
-export async function listProvinces(): Promise<RegionItem[]> {
+export async function listCountries(): Promise<CountryItem[]> {
+  try {
+    return await fetchJson<CountryItem[]>(buildUrl("/api/regions/countries"));
+  } catch {
+    return [{ code: "CN", name: "中国", name_en: "China", count: 0 }];
+  }
+}
+
+export async function listProvinces(countryCode?: string): Promise<RegionItem[]> {
+  const normalized = countryCode?.trim().toUpperCase();
+  if (normalized && normalized !== "CN") {
+    return fetchJson<RegionItem[]>(buildUrl("/api/regions/provinces", { country_code: normalized }));
+  }
   return fetchJson<RegionItem[]>(buildUrl("/api/regions/provinces"));
 }
 
 export async function listCities(provinceCode: string): Promise<RegionItem[]> {
   return fetchJson<RegionItem[]>(buildUrl("/api/regions/cities", { province_code: provinceCode }));
+}
+
+export async function listCountryCities(countryCode: string): Promise<RegionItem[]> {
+  const normalized = countryCode.trim().toUpperCase();
+  if (!normalized) {
+    return [];
+  }
+  try {
+    return await fetchJson<RegionItem[]>(buildUrl("/api/regions/cities", { country_code: normalized }));
+  } catch {
+    return [];
+  }
 }
 
 export async function listCounties(cityCode: string): Promise<RegionItem[]> {

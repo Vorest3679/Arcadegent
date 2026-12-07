@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_COUNTRY_CODE, orderCountriesChinaFirst } from "../lib/arcadeRegions";
 import {
   clearRecentArcadeSearches,
   loadRecentArcadeSearches,
@@ -10,6 +11,7 @@ import type {
   ArcadeDetail,
   ArcadeSortBy,
   ArcadeSummary,
+  CountryItem,
   PagedArcades,
   RegionItem,
   SortOrder
@@ -26,22 +28,36 @@ export const EMPTY_PAGED_ARCADES: PagedArcades = {
 export type ArcadeFilterDraft = {
   shopName?: string;
   titleName?: string;
+  countryCode?: string;
   provinceCode?: string;
   cityCode?: string;
   countyCode?: string;
+  provinces?: RegionItem[];
+  provincesCountryKey?: string;
   cities?: RegionItem[];
+  citiesProvinceKey?: string;
+  countryCities?: RegionItem[];
+  countryCitiesKey?: string;
   counties?: RegionItem[];
+  countiesCityKey?: string;
   hasArcadesOnly?: boolean;
   sortBy?: ArcadeSortBy;
   sortOrder?: SortOrder;
 };
 
 type ArcadeBrowserStore = {
+  countries: CountryItem[];
   provinces: RegionItem[];
+  provincesCountryKey: string;
   cities: RegionItem[];
+  citiesProvinceKey: string;
+  countryCities: RegionItem[];
+  countryCitiesKey: string;
   counties: RegionItem[];
+  countiesCityKey: string;
   shopName: string;
   titleName: string;
+  countryCode: string;
   provinceCode: string;
   cityCode: string;
   countyCode: string;
@@ -56,11 +72,14 @@ type ArcadeBrowserStore = {
   previewArcade: ArcadeSummary | null;
   detail: ArcadeDetail | null;
   clientLocation: ReturnType<typeof loadCachedClientLocation>;
-  setProvinces: (provinces: RegionItem[]) => void;
-  setCities: (cities: RegionItem[]) => void;
-  setCounties: (counties: RegionItem[]) => void;
+  setCountries: (countries: CountryItem[]) => void;
+  setProvinces: (provinces: RegionItem[], countryKey: string) => void;
+  setCities: (cities: RegionItem[], provinceKey: string) => void;
+  setCountryCities: (cities: RegionItem[], countryKey: string) => void;
+  setCounties: (counties: RegionItem[], cityKey: string) => void;
   setShopName: (shopName: string) => void;
   setTitleName: (titleName: string) => void;
+  setCountryCode: (countryCode: string) => void;
   setProvinceCode: (provinceCode: string) => void;
   setCityCode: (cityCode: string) => void;
   setCountyCode: (countyCode: string) => void;
@@ -82,11 +101,18 @@ type ArcadeBrowserStore = {
 };
 
 export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
+  countries: [],
   provinces: [],
+  provincesCountryKey: "",
   cities: [],
+  citiesProvinceKey: "",
+  countryCities: [],
+  countryCitiesKey: "",
   counties: [],
+  countiesCityKey: "",
   shopName: "",
   titleName: "",
+  countryCode: DEFAULT_COUNTRY_CODE,
   provinceCode: "",
   cityCode: "",
   countyCode: "",
@@ -101,14 +127,38 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   previewArcade: null,
   detail: null,
   clientLocation: loadCachedClientLocation(),
-  setProvinces: (provinces) => set({ provinces }),
-  setCities: (cities) => set({ cities }),
-  setCounties: (counties) => set({ counties }),
+  setCountries: (countries) => set({ countries: orderCountriesChinaFirst(countries) }),
+  setProvinces: (provinces, provincesCountryKey) => set({ provinces, provincesCountryKey }),
+  setCities: (cities, citiesProvinceKey) => set({ cities, citiesProvinceKey }),
+  setCountryCities: (countryCities, countryCitiesKey) => set({ countryCities, countryCitiesKey }),
+  setCounties: (counties, countiesCityKey) => set({ counties, countiesCityKey }),
   setShopName: (shopName) => set({ shopName }),
   setTitleName: (titleName) => set((state) => ({
     titleName,
     sortBy: !titleName && state.sortBy === "title_quantity" ? "default" : state.sortBy
   })),
+  setCountryCode: (countryCode) => set((state) => {
+    const normalized = countryCode.trim().toUpperCase();
+    if (normalized === state.countryCode) {
+      return state;
+    }
+    const targetProvKey = normalized || "CN";
+    const keepProvinces = state.provincesCountryKey === targetProvKey;
+    return {
+      countryCode: normalized,
+      provinceCode: "",
+      cityCode: "",
+      countyCode: "",
+      provinces: keepProvinces ? state.provinces : [],
+      provincesCountryKey: keepProvinces ? state.provincesCountryKey : "",
+      cities: [],
+      citiesProvinceKey: "",
+      countryCities: normalized && state.countryCitiesKey === normalized ? state.countryCities : [],
+      countryCitiesKey: normalized && state.countryCitiesKey === normalized ? state.countryCitiesKey : "",
+      counties: [],
+      countiesCityKey: ""
+    };
+  }),
   setProvinceCode: (provinceCode) => set((state) => {
     if (provinceCode === state.provinceCode) {
       return state;
@@ -118,7 +168,9 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
       cityCode: "",
       countyCode: "",
       cities: [],
-      counties: []
+      citiesProvinceKey: "",
+      counties: [],
+      countiesCityKey: ""
     };
   }),
   setCityCode: (cityCode) => set((state) => {
@@ -128,7 +180,8 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
     return {
       cityCode,
       countyCode: "",
-      counties: []
+      counties: [],
+      countiesCityKey: ""
     };
   }),
   setCountyCode: (countyCode) => set({ countyCode }),
@@ -144,19 +197,31 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   })),
   setSortOrder: (sortOrder) => set({ sortOrder }),
   applyFilterPatch: (patch) => set((state) => {
-    const nextProvinceCode = patch.provinceCode !== undefined ? patch.provinceCode : state.provinceCode;
+    const nextCountryCode = patch.countryCode !== undefined
+      ? patch.countryCode.trim().toUpperCase()
+      : state.countryCode;
+    const countryChanged = nextCountryCode !== state.countryCode;
+    const nextProvinceCode = patch.provinceCode !== undefined
+      ? patch.provinceCode
+      : countryChanged
+        ? ""
+        : state.provinceCode;
     const provinceChanged = nextProvinceCode !== state.provinceCode;
     const nextCityCode = patch.cityCode !== undefined
       ? patch.cityCode
-      : provinceChanged
+      : countryChanged || provinceChanged
         ? ""
         : state.cityCode;
     const cityChanged = nextCityCode !== state.cityCode;
     const nextCountyCode = patch.countyCode !== undefined
       ? patch.countyCode
-      : provinceChanged || cityChanged
+      : countryChanged || provinceChanged || cityChanged
         ? ""
         : state.countyCode;
+
+    const targetProvKey = nextCountryCode || "CN";
+    const keepProvinces = state.provincesCountryKey === targetProvKey;
+
     const nextTitleName = patch.titleName !== undefined ? patch.titleName : state.titleName;
     const clearedTitle = Boolean(state.titleName && !nextTitleName);
     const rawSortBy = patch.sortBy !== undefined ? patch.sortBy : state.sortBy;
@@ -172,11 +237,42 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
     return {
       shopName: patch.shopName !== undefined ? patch.shopName : state.shopName,
       titleName: nextTitleName,
+      countryCode: nextCountryCode,
       provinceCode: nextProvinceCode,
       cityCode: nextCityCode,
       countyCode: nextCountyCode,
-      cities: patch.cities !== undefined ? patch.cities : provinceChanged ? [] : state.cities,
-      counties: patch.counties !== undefined ? patch.counties : provinceChanged || cityChanged ? [] : state.counties,
+      provinces: patch.provinces !== undefined ? patch.provinces : keepProvinces ? state.provinces : [],
+      provincesCountryKey: patch.provincesCountryKey !== undefined
+        ? patch.provincesCountryKey
+        : keepProvinces
+          ? state.provincesCountryKey
+          : "",
+      cities: patch.cities !== undefined ? patch.cities : countryChanged || provinceChanged ? [] : state.cities,
+      citiesProvinceKey: patch.citiesProvinceKey !== undefined
+        ? patch.citiesProvinceKey
+        : countryChanged || provinceChanged
+          ? ""
+          : state.citiesProvinceKey,
+      countryCities: patch.countryCities !== undefined
+        ? patch.countryCities
+        : countryChanged
+          ? []
+          : state.countryCities,
+      countryCitiesKey: patch.countryCitiesKey !== undefined
+        ? patch.countryCitiesKey
+        : countryChanged
+          ? ""
+          : state.countryCitiesKey,
+      counties: patch.counties !== undefined
+        ? patch.counties
+        : countryChanged || provinceChanged || cityChanged
+          ? []
+          : state.counties,
+      countiesCityKey: patch.countiesCityKey !== undefined
+        ? patch.countiesCityKey
+        : countryChanged || provinceChanged || cityChanged
+          ? ""
+          : state.countiesCityKey,
       hasArcadesOnly: patch.hasArcadesOnly !== undefined ? patch.hasArcadesOnly : state.hasArcadesOnly,
       sortBy: nextSortBy,
       sortOrder: nextSortOrder
@@ -185,17 +281,27 @@ export const useArcadeBrowserStore = create<ArcadeBrowserStore>((set) => ({
   recordRecentSearch: (query) => set({ recentSearches: saveRecentArcadeSearch(query) }),
   deleteRecentSearch: (query) => set({ recentSearches: removeRecentArcadeSearch(query) }),
   clearRecentSearches: () => set({ recentSearches: clearRecentArcadeSearches() }),
-  resetFilters: () => set({
-    shopName: "",
-    titleName: "",
-    provinceCode: "",
-    cityCode: "",
-    countyCode: "",
-    cities: [],
-    counties: [],
-    hasArcadesOnly: true,
-    sortBy: "default",
-    sortOrder: "desc"
+  resetFilters: () => set((state) => {
+    const keepCnProvinces = state.provincesCountryKey === DEFAULT_COUNTRY_CODE;
+    return {
+      shopName: "",
+      titleName: "",
+      countryCode: DEFAULT_COUNTRY_CODE,
+      provinceCode: "",
+      cityCode: "",
+      countyCode: "",
+      provinces: keepCnProvinces ? state.provinces : [],
+      provincesCountryKey: keepCnProvinces ? DEFAULT_COUNTRY_CODE : "",
+      cities: [],
+      citiesProvinceKey: "",
+      countryCities: [],
+      countryCitiesKey: "",
+      counties: [],
+      countiesCityKey: "",
+      hasArcadesOnly: true,
+      sortBy: "default",
+      sortOrder: "desc"
+    };
   }),
   setLoading: (loading) => set({ loading }),
   setHasLoaded: (hasLoaded) => set({ hasLoaded }),

@@ -1,6 +1,14 @@
+export type CountryItem = {
+  code: string;
+  name: string;
+  name_en?: string | null;
+  count: number;
+};
+
 export type RegionItem = {
   code: string;
   name: string;
+  count?: number | null;
 };
 
 export type ViewMode = "chat" | "arcades";
