@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Gamepad2, Globe2, MapPin, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { listCities, listCounties, listCountryCities, listProvinces } from "@/api/arcadeApi";
 import { Button } from "@/components/ui/button";
@@ -79,14 +79,30 @@ export function ArcadeMobileFilterSheet({
   const titleSelectId = useId();
   const hasArcadesId = useId();
 
+  const countryRequestIdRef = useRef(0);
+  const provinceRequestIdRef = useRef(0);
+  const cityRequestIdRef = useRef(0);
+
   const [draftCountry, setDraftCountry] = useState(countryCode);
   const [draftProvince, setDraftProvince] = useState(provinceCode);
   const [draftCity, setDraftCity] = useState(cityCode);
   const [draftCounty, setDraftCounty] = useState(countyCode);
   const [draftProvinces, setDraftProvinces] = useState<RegionItem[]>(initialProvinces);
+  const [draftProvincesCountryKey, setDraftProvincesCountryKey] = useState(
+    initialProvinces.length > 0 ? countryCode || "CN" : ""
+  );
   const [draftCities, setDraftCities] = useState<RegionItem[]>(initialCities);
+  const [draftCitiesProvinceKey, setDraftCitiesProvinceKey] = useState(
+    initialCities.length > 0 ? provinceCode : ""
+  );
   const [draftCountryCities, setDraftCountryCities] = useState<RegionItem[]>(initialCountryCities);
+  const [draftCountryCitiesKey, setDraftCountryCitiesKey] = useState(
+    isOverseasCountry(countryCode) && initialCountryCities.length > 0 ? countryCode : ""
+  );
   const [draftCounties, setDraftCounties] = useState<RegionItem[]>(initialCounties);
+  const [draftCountiesCityKey, setDraftCountiesCityKey] = useState(
+    initialCounties.length > 0 ? cityCode : ""
+  );
   const [draftTitle, setDraftTitle] = useState(titleName);
   const [draftHasArcadesOnly, setDraftHasArcadesOnly] = useState(hasArcadesOnly);
   const [draftSortBy, setDraftSortBy] = useState<ArcadeSortBy>(sortBy);
@@ -94,16 +110,28 @@ export function ArcadeMobileFilterSheet({
 
   useEffect(() => {
     if (!open) {
+      countryRequestIdRef.current += 1;
+      provinceRequestIdRef.current += 1;
+      cityRequestIdRef.current += 1;
       return;
     }
+    countryRequestIdRef.current += 1;
+    provinceRequestIdRef.current += 1;
+    cityRequestIdRef.current += 1;
     setDraftCountry(countryCode);
     setDraftProvince(provinceCode);
     setDraftCity(cityCode);
     setDraftCounty(countyCode);
     setDraftProvinces(initialProvinces);
+    setDraftProvincesCountryKey(initialProvinces.length > 0 ? countryCode || "CN" : "");
     setDraftCities(initialCities);
+    setDraftCitiesProvinceKey(initialCities.length > 0 ? provinceCode : "");
     setDraftCountryCities(initialCountryCities);
+    setDraftCountryCitiesKey(
+      isOverseasCountry(countryCode) && initialCountryCities.length > 0 ? countryCode : ""
+    );
     setDraftCounties(initialCounties);
+    setDraftCountiesCityKey(initialCounties.length > 0 ? cityCode : "");
     setDraftTitle(titleName);
     setDraftHasArcadesOnly(hasArcadesOnly);
     setDraftSortBy(sortBy);
@@ -125,56 +153,94 @@ export function ArcadeMobileFilterSheet({
   ]);
 
   async function handleDraftCountryChange(nextCountry: string) {
+    const requestId = ++countryRequestIdRef.current;
+    provinceRequestIdRef.current += 1;
+    cityRequestIdRef.current += 1;
     const normalized = nextCountry.trim().toUpperCase();
+    const targetProvinceKey = normalized || "CN";
+    const overseasTarget = isOverseasCountry(normalized);
+
     setDraftCountry(normalized);
     setDraftProvince("");
     setDraftCity("");
     setDraftCounty("");
+    setDraftProvinces([]);
+    setDraftProvincesCountryKey("");
     setDraftCities([]);
-    setDraftCounties([]);
+    setDraftCitiesProvinceKey("");
     setDraftCountryCities([]);
-    try {
-      const [provs, cCities] = await Promise.all([
-        listProvinces(normalized || undefined),
-        isOverseasCountry(normalized) ? listCountryCities(normalized) : Promise.resolve([])
-      ]);
-      setDraftProvinces(provs);
-      setDraftCountryCities(cCities);
-    } catch {
-      setDraftProvinces([]);
-      setDraftCountryCities([]);
+    setDraftCountryCitiesKey("");
+    setDraftCounties([]);
+    setDraftCountiesCityKey("");
+
+    const [provsResult, cCitiesResult] = await Promise.allSettled([
+      listProvinces(normalized || undefined),
+      overseasTarget ? listCountryCities(normalized) : Promise.resolve([])
+    ]);
+    if (requestId !== countryRequestIdRef.current) {
+      return;
+    }
+    if (provsResult.status === "fulfilled") {
+      setDraftProvinces(provsResult.value);
+      setDraftProvincesCountryKey(targetProvinceKey);
+    }
+    if (overseasTarget && cCitiesResult.status === "fulfilled") {
+      setDraftCountryCities(cCitiesResult.value);
+      setDraftCountryCitiesKey(normalized);
     }
   }
 
   async function handleDraftProvinceChange(nextProvince: string) {
+    const requestId = ++provinceRequestIdRef.current;
+    cityRequestIdRef.current += 1;
     setDraftProvince(nextProvince);
     setDraftCity("");
     setDraftCounty("");
+    setDraftCities([]);
+    setDraftCitiesProvinceKey("");
     setDraftCounties([]);
+    setDraftCountiesCityKey("");
     if (!nextProvince) {
-      setDraftCities([]);
       return;
     }
     try {
       const rows = await listCities(nextProvince);
+      if (requestId !== provinceRequestIdRef.current) {
+        return;
+      }
       setDraftCities(rows);
+      setDraftCitiesProvinceKey(nextProvince);
     } catch {
+      if (requestId !== provinceRequestIdRef.current) {
+        return;
+      }
       setDraftCities([]);
+      setDraftCitiesProvinceKey("");
     }
   }
 
   async function handleDraftCityChange(nextCity: string) {
+    const requestId = ++cityRequestIdRef.current;
     setDraftCity(nextCity);
     setDraftCounty("");
+    setDraftCounties([]);
+    setDraftCountiesCityKey("");
     if (!nextCity || isOverseasCountry(draftCountry)) {
-      setDraftCounties([]);
       return;
     }
     try {
       const rows = await listCounties(nextCity);
+      if (requestId !== cityRequestIdRef.current) {
+        return;
+      }
       setDraftCounties(rows);
+      setDraftCountiesCityKey(nextCity);
     } catch {
+      if (requestId !== cityRequestIdRef.current) {
+        return;
+      }
       setDraftCounties([]);
+      setDraftCountiesCityKey("");
     }
   }
 
@@ -188,19 +254,28 @@ export function ArcadeMobileFilterSheet({
   }
 
   function handleApply() {
+    const targetProvinceKey = draftCountry || "CN";
+    const targetCountryCitiesKey = isOverseasCountry(draftCountry) ? draftCountry : "";
+    const provincesMatch = draftProvincesCountryKey === targetProvinceKey;
+    const countryCitiesMatch =
+      Boolean(targetCountryCitiesKey) && draftCountryCitiesKey === targetCountryCitiesKey;
+    const citiesMatch = Boolean(draftProvince) && draftCitiesProvinceKey === draftProvince;
+    const countiesMatch =
+      Boolean(draftCity) && !isOverseasCountry(draftCountry) && draftCountiesCityKey === draftCity;
+
     onApply({
       countryCode: draftCountry,
       provinceCode: draftProvince,
       cityCode: draftCity,
       countyCode: draftCounty,
-      provinces: draftProvinces,
-      provincesCountryKey: draftCountry || "CN",
-      cities: draftCities,
-      citiesProvinceKey: draftProvince,
-      countryCities: draftCountryCities,
-      countryCitiesKey: isOverseasCountry(draftCountry) ? draftCountry : "",
-      counties: draftCounties,
-      countiesCityKey: draftCity,
+      provinces: provincesMatch ? draftProvinces : [],
+      provincesCountryKey: provincesMatch ? targetProvinceKey : "",
+      cities: citiesMatch ? draftCities : [],
+      citiesProvinceKey: citiesMatch ? draftProvince : "",
+      countryCities: countryCitiesMatch ? draftCountryCities : [],
+      countryCitiesKey: countryCitiesMatch ? targetCountryCitiesKey : "",
+      counties: countiesMatch ? draftCounties : [],
+      countiesCityKey: countiesMatch ? draftCity : "",
       titleName: draftTitle,
       hasArcadesOnly: draftHasArcadesOnly,
       sortBy: !draftTitle && draftSortBy === "title_quantity" ? "default" : draftSortBy,
@@ -216,7 +291,10 @@ export function ArcadeMobileFilterSheet({
 
   const overseas = isOverseasCountry(draftCountry);
   const adminLabels = getAdminLevelLabels(draftCountry);
-  const hideOverseasCascade = shouldHideOverseasProvinceCascade(draftCountry, draftProvinces, draftCountryCities);
+  const draftRegionLoaded = draftProvincesCountryKey === (draftCountry || "CN");
+  const hideOverseasCascade =
+    draftCountry === "SG"
+    || (draftRegionLoaded && shouldHideOverseasProvinceCascade(draftCountry, draftProvinces, draftCountryCities));
   const topOverseasCities = overseas && draftCountryCities.length > 1 ? draftCountryCities.slice(0, 8) : [];
 
   const countryOptions = useMemo<SelectOptionItem[]>(

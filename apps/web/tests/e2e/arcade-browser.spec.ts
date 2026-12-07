@@ -402,7 +402,8 @@ test("ArcadeBrowser global destination picker defaults to China, adapts overseas
   await expect(page.getByTestId("arcade-list-item-10000101")).toContainText("日本 · 东京都 · 东京");
   await expect(page.getByTestId("arcade-list-item-10000101")).not.toContainText("🇯🇵");
 
-  // Open Airbnb-style Destination Picker: China is pinned first and all recorded countries show together.
+  // Open Airbnb-style Destination Picker: typing a stale keyword first should be cleared on destination pick.
+  await page.getByLabel("机厅名称").fill("上海");
   await page.getByTestId("arcade-destination-trigger").click();
   const picker = page.getByTestId("arcade-destination-popover");
   await expect(picker).toBeVisible();
@@ -411,10 +412,13 @@ test("ArcadeBrowser global destination picker defaults to China, adapts overseas
 
   const jpRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
-    return url.pathname === "/api/arcades" && url.searchParams.get("country_code") === "JP";
+    return url.pathname === "/api/arcades"
+      && url.searchParams.get("country_code") === "JP"
+      && !url.searchParams.get("shop_name");
   });
   await picker.getByTestId("destination-country-JP").click();
   await jpRequest;
+  await expect(page.getByLabel("机厅名称")).toHaveValue("");
 
   // Sidebar adapts labels to 都道府县, hides 区县, and surfaces hot overseas cities.
   await expect(page.getByLabel("都道府县")).toBeVisible();
@@ -491,4 +495,60 @@ test("ArcadeBrowser mobile destination sheet supports one-tap pilgrimage shortcu
 
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   expect(noOverflow).toBe(true);
+});
+
+test("ArcadeBrowser mobile filter sheet does not leak stale CN provinces when applying right after country switch", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAmapMock(page);
+  await installApiMocks(page, { withNearcadeOnlyShop: true });
+
+  // Delay JP province responses to simulate clicking Apply before draft province fetch finishes.
+  let releaseFirstJpProvinces!: () => void;
+  let jpProvinceCalls = 0;
+  await page.route("**/api/regions/provinces**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const cc = requestUrl.searchParams.get("country_code")?.toUpperCase();
+    if (cc === "JP") {
+      jpProvinceCalls += 1;
+      if (jpProvinceCalls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirstJpProvinces = resolve;
+        });
+      }
+      await route.fulfill({
+        json: [
+          { code: "JP-13", name: "东京都", count: 67 },
+          { code: "JP-27", name: "大阪府", count: 14 }
+        ]
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.goto("/arcades");
+  await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
+
+  await page.getByTestId("arcade-mobile-filter-trigger").click();
+  const sheet = page.getByTestId("arcade-mobile-filter-sheet");
+  await expect(sheet).toBeVisible();
+
+  // Switch country to JP and click Apply immediately before the delayed JP provinces fetch completes.
+  await pickCustomSelect(page, sheet.getByTestId("arcade-country-filter"), /日本/);
+  const jpSearchReq = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("country_code") === "JP";
+  });
+  await sheet.getByTestId("arcade-mobile-filter-apply").click();
+  await jpSearchReq;
+  await expect(sheet).toHaveCount(0);
+
+  // Release the earlier sheet request after apply; ArcadeBrowser should still fetch JP provinces cleanly.
+  releaseFirstJpProvinces();
+
+  await page.getByTestId("arcade-mobile-filter-trigger").click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel("都道府县").click();
+  await expect(page.getByRole("option", { name: /东京都/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /上海市/ })).toHaveCount(0);
 });

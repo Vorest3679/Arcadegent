@@ -60,8 +60,9 @@ export function ArcadeBrowser() {
           useArcadeBrowserStore.getState().setProvinces(rows, targetKey);
         }
       } catch {
-        if (!cancelled) {
-          useArcadeBrowserStore.getState().setProvinces([], targetKey);
+        const latestKey = useArcadeBrowserStore.getState().countryCode || "CN";
+        if (!cancelled && latestKey === targetKey) {
+          useArcadeBrowserStore.getState().setProvinces([], "");
         }
       }
     }
@@ -87,9 +88,15 @@ export function ArcadeBrowser() {
     let cancelled = false;
 
     async function loadCountryCitiesList() {
-      const rows = await listCountryCities(countryCode);
-      if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
-        useArcadeBrowserStore.getState().setCountryCities(rows, countryCode);
+      try {
+        const rows = await listCountryCities(countryCode);
+        if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
+          useArcadeBrowserStore.getState().setCountryCities(rows, countryCode);
+        }
+      } catch {
+        if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
+          useArcadeBrowserStore.getState().setCountryCities([], "");
+        }
       }
     }
 

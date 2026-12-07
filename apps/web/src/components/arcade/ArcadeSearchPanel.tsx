@@ -250,6 +250,7 @@ export function ArcadeSearchPanel({
           }}
           onSelectDestination={(selection) => {
             void onApplyFilters({
+              shopName: "",
               countryCode: selection.countryCode,
               provinceCode: selection.provinceCode ?? "",
               cityCode: selection.cityCode ?? "",

@@ -71,11 +71,7 @@ export async function listCountryCities(countryCode: string): Promise<RegionItem
   if (!normalized) {
     return [];
   }
-  try {
-    return await fetchJson<RegionItem[]>(buildUrl("/api/regions/cities", { country_code: normalized }));
-  } catch {
-    return [];
-  }
+  return fetchJson<RegionItem[]>(buildUrl("/api/regions/cities", { country_code: normalized }));
 }
 
 export async function listCounties(cityCode: string): Promise<RegionItem[]> {

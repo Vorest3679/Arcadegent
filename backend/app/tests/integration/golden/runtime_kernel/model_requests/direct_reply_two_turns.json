@@ -170,7 +170,7 @@
                     }
                   ],
                   "default": null,
-                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with 12-digit province_code `810000000000` / `820000000000` / `710000000000`.",
                   "title": "Country Code"
                 },
                 "county_code": {
@@ -935,7 +935,7 @@
                     }
                   ],
                   "default": null,
-                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with province_code 71/81/82.",
+                  "description": "ISO 3166-1 alpha-2 country/region code, e.g. `JP` or `US`. Use this for country-level searches; omit it to search all countries. Hong Kong/Macao/Taiwan catalog rows use `CN` with 12-digit province_code `810000000000` / `820000000000` / `710000000000`.",
                   "title": "Country Code"
                 },
                 "county_code": {

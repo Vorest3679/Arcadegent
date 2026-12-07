@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app.agent.tools.base import ToolArgumentPreparationError
@@ -18,6 +19,7 @@ from app.domain.arcade.tools.db_query_tool import DBQueryTool
 from app.domain.arcade.tools.executors import db_query, result_selection
 from app.domain.arcade.replies import snapshot_shops
 from app.infra.db.local.arcade_store import LocalArcadeStore
+from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig
 from backend.app.tests.integration.support._api_test_support import _build_client_with_rows
 from scripts.etl import merge_arcade_sources as merge
 
@@ -447,3 +449,86 @@ def test_region_cascade_supports_global_countries_and_default_cn(tmp_path: Path,
     assert jp_arcades_resp.status_code == 200
     assert jp_arcades_resp.json()["total"] == 1
     assert jp_arcades_resp.json()["items"][0]["id"] == 10000002
+
+
+def test_supabase_repository_preserves_country_filter_semantics() -> None:
+    calls: list[tuple[str, dict]] = []
+
+    def legacy_handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append((request.url.path, payload))
+        if request.url.path.endswith("/arcadegent_list_regions") and payload["p_level"] == "country":
+            return httpx.Response(400, text="invalid_region_level:country")
+        if request.url.path.endswith("/arcadegent_search_shops"):
+            if "p_country_code" in payload or "p_shop_name" in payload or "p_title_name" in payload:
+                return httpx.Response(
+                    404,
+                    text='{"code":"PGRST202","message":"Could not find the function public.arcadegent_search_shops"}',
+                )
+            return httpx.Response(200, json={"rows": [], "total": 0})
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    repo = SupabaseArcadeRepository(
+        SupabaseRepositoryConfig(url="https://example.supabase.co", key="anon-key", timeout_seconds=3),
+        client=httpx.Client(transport=httpx.MockTransport(legacy_handler)),
+    )
+
+    assert repo.list_countries() == [{"code": "CN", "name": "中国", "name_en": "China", "count": 0}]
+
+    # Without country_code, missing p_shop_name/p_title_name safely folds into p_keyword.
+    rows, total = repo.list_shops(
+        keyword=None,
+        shop_name="Arcade",
+        title_name="maimai",
+        province_code=None,
+        city_code=None,
+        county_code=None,
+        has_arcades=None,
+        page=1,
+        page_size=10,
+    )
+    assert rows == [] and total == 0
+    assert calls[-1][1]["p_keyword"] == "Arcade maimai"
+
+    # With country_code, legacy RPC must fail explicitly rather than silently returning global rows.
+    count_before = len(calls)
+    with pytest.raises(RuntimeError, match="supabase_rpc_country_filter_unsupported"):
+        repo.list_shops(
+            keyword=None,
+            country_code="JP",
+            province_code=None,
+            city_code=None,
+            county_code=None,
+            has_arcades=None,
+            page=1,
+            page_size=10,
+        )
+    assert len(calls) == count_before + 1
+
+    # Server 500 errors must never trigger any fallback retry.
+    error_calls = 0
+
+    def server_error_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal error_calls
+        error_calls += 1
+        return httpx.Response(500, text="boom")
+
+    failing_repo = SupabaseArcadeRepository(
+        SupabaseRepositoryConfig(url="https://example.supabase.co", key="anon-key", timeout_seconds=3),
+        client=httpx.Client(transport=httpx.MockTransport(server_error_handler)),
+    )
+    with pytest.raises(RuntimeError, match="supabase_rpc_failed:arcadegent_search_shops:500"):
+        failing_repo.list_shops(
+            keyword=None,
+            country_code="CN",
+            province_code=None,
+            city_code=None,
+            county_code=None,
+            has_arcades=None,
+            page=1,
+            page_size=10,
+        )
+    assert error_calls == 1
+    with pytest.raises(RuntimeError, match="supabase_rpc_failed:arcadegent_list_regions:500"):
+        failing_repo.list_countries()
+    assert error_calls == 2

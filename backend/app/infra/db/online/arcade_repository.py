@@ -27,6 +27,39 @@ def _with_shop_id(row: dict[str, Any]) -> dict[str, Any]:
     return {**cleaned, "id": shop_id} if shop_id is not None else cleaned
 
 
+class _SupabaseRpcError(RuntimeError):
+    """Structured PostgREST RPC failure preserving HTTP status and body preview."""
+
+    def __init__(self, function_name: str, status_code: int, message: str) -> None:
+        self.function_name = function_name
+        self.status_code = status_code
+        self.message = message
+        super().__init__(f"supabase_rpc_failed:{function_name}:{status_code}:{message}")
+
+
+def _is_missing_rpc_signature_error(error: Exception) -> bool:
+    """Return True only when PostgREST reports an unknown RPC signature/function."""
+    if not isinstance(error, _SupabaseRpcError):
+        return False
+    if error.status_code not in {400, 404}:
+        return False
+    lowered = error.message.lower()
+    return (
+        "pgrst202" in lowered
+        or "could not find the function" in lowered
+        or ("function " in lowered and "does not exist" in lowered)
+    )
+
+
+def _is_unsupported_region_level_error(error: Exception) -> bool:
+    """Return True only when a legacy region RPC rejects a newly added level."""
+    if _is_missing_rpc_signature_error(error):
+        return True
+    if not isinstance(error, _SupabaseRpcError):
+        return False
+    return error.status_code == 400 and "invalid_region_level:" in error.message.lower()
+
+
 class SupabaseArcadeRepository:
     """Read arcade data through versioned Supabase RPC functions."""
 
@@ -105,42 +138,31 @@ class SupabaseArcadeRepository:
                 "arcadegent_search_shops",
                 rpc_payload,
             )
-        except RuntimeError:
-            has_optional_params = any(
-                key in rpc_payload for key in ("p_country_code", "p_shop_name", "p_title_name")
-            )
-            if not has_optional_params:
+        except _SupabaseRpcError as exc:
+            if not _is_missing_rpc_signature_error(exc):
                 raise
-            # Step down gracefully when an older deployed RPC signature lacks newer params.
+            if "p_country_code" in rpc_payload:
+                # Never silently drop p_country_code: doing so would return global rows
+                # while the caller explicitly requested a single country.
+                raise RuntimeError(
+                    "supabase_rpc_country_filter_unsupported:arcadegent_search_shops:"
+                    "apply migration 20261204_000001_global_regions_and_titles.sql"
+                ) from exc
+            if "p_shop_name" not in rpc_payload and "p_title_name" not in rpc_payload:
+                raise
+            # Older deployed RPC without p_shop_name / p_title_name (no country filter):
+            # merge name/title terms into p_keyword so filtering semantics are preserved.
             fallback_payload = dict(rpc_payload)
-            if "p_country_code" in fallback_payload:
-                fallback_payload.pop("p_country_code", None)
-                try:
-                    payload = self._rpc("arcadegent_search_shops", fallback_payload)
-                except RuntimeError:
-                    if "p_shop_name" not in fallback_payload and "p_title_name" not in fallback_payload:
-                        raise
-                    fallback_payload.pop("p_shop_name", None)
-                    fallback_payload.pop("p_title_name", None)
-                    fallback_payload["p_keyword"] = " ".join(
-                        dict.fromkeys(
-                            term.strip()
-                            for term in (keyword, shop_name, title_name)
-                            if isinstance(term, str) and term.strip()
-                        )
-                    )
-                    payload = self._rpc("arcadegent_search_shops", fallback_payload)
-            else:
-                fallback_payload.pop("p_shop_name", None)
-                fallback_payload.pop("p_title_name", None)
-                fallback_payload["p_keyword"] = " ".join(
-                    dict.fromkeys(
-                        term.strip()
-                        for term in (keyword, shop_name, title_name)
-                        if isinstance(term, str) and term.strip()
-                    )
+            fallback_payload.pop("p_shop_name", None)
+            fallback_payload.pop("p_title_name", None)
+            fallback_payload["p_keyword"] = " ".join(
+                dict.fromkeys(
+                    term.strip()
+                    for term in (keyword, shop_name, title_name)
+                    if isinstance(term, str) and term.strip()
                 )
-                payload = self._rpc("arcadegent_search_shops", fallback_payload)
+            )
+            payload = self._rpc("arcadegent_search_shops", fallback_payload)
         if not isinstance(payload, dict):
             raise RuntimeError(
                 f"supabase_rpc_invalid_response:arcadegent_search_shops:{type(payload).__name__}"
@@ -173,9 +195,11 @@ class SupabaseArcadeRepository:
                 "arcadegent_list_regions",
                 {"p_level": "country", "p_parent_code": None},
             )
-        except RuntimeError:
-            # Older deployed RPC only supports province/city/county for China.
-            return [{"code": "CN", "name": "中国", "name_en": "China", "count": 0}]
+        except _SupabaseRpcError as exc:
+            if _is_unsupported_region_level_error(exc):
+                # Older deployed RPC only supports province/city/county for China.
+                return [{"code": "CN", "name": "中国", "name_en": "China", "count": 0}]
+            raise
         if not isinstance(payload, list):
             raise RuntimeError("supabase_rpc_invalid_response:arcadegent_list_regions")
         countries: list[dict[str, Any]] = []
@@ -209,8 +233,10 @@ class SupabaseArcadeRepository:
         if country_code and country_code.strip():
             try:
                 return self._list_regions(level="country_cities", parent_code=country_code.strip().upper())
-            except RuntimeError:
-                return []
+            except _SupabaseRpcError as exc:
+                if _is_unsupported_region_level_error(exc):
+                    return []
+                raise
         return []
 
     def list_counties(self, city_code: str) -> list[dict[str, Any]]:
@@ -252,9 +278,7 @@ class SupabaseArcadeRepository:
         )
         if response.status_code >= 400:
             message = response.text[:500]
-            raise RuntimeError(
-                f"supabase_rpc_failed:{function_name}:{response.status_code}:{message}"
-            )
+            raise _SupabaseRpcError(function_name, response.status_code, message)
         if not response.content:
             return None
         return response.json()
