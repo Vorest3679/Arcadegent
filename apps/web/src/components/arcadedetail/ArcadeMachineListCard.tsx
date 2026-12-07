@@ -100,14 +100,14 @@ export function ArcadeMachineListCard({
                         <span>数量：{item.quantity ?? "-"}</span>
                         <span>版本：{item.version || "-"}</span>
                         {item.coin != null && String(item.coin).trim() !== "" ? (
-                          <span>币数：{item.coin}</span>
+                          <span className="break-words">币数：{item.coin}</span>
                         ) : null}
                         {item.eacoin != null && String(item.eacoin).trim() !== "" ? (
                           <span>EA币：{item.eacoin}</span>
                         ) : null}
                       </div>
                       {item.comment ? (
-                        <p className="rounded-lg bg-muted/70 px-2.5 py-1.5 text-xs leading-relaxed text-muted-foreground">
+                        <p className="rounded-lg bg-muted/70 px-2.5 py-1.5 text-xs leading-relaxed break-words text-muted-foreground">
                           {item.comment}
                         </p>
                       ) : null}

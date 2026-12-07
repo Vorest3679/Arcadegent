@@ -157,6 +157,7 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                 <ArcadeVisitInfoSection
                   arcade={ctrl.selectedArcade}
                   detail={ctrl.selectedDetail}
+                  mapped={ctrl.mapped}
                   openingHours={ctrl.openingHours}
                   commentMarkup={ctrl.commentMarkup}
                 />
