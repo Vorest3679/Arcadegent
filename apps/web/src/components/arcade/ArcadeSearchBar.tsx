@@ -1,23 +1,33 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Clock, CornerDownLeft, Loader2, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Clock, CornerDownLeft, Globe2, Loader2, Search, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  matchCountries,
+  matchDestinationShortcuts
+} from "@/lib/arcadeRegions";
 import { cn } from "@/lib/utils";
+import type { ClientLocationContext, CountryItem } from "@/types";
+import { ArcadeDestinationPicker } from "./ArcadeDestinationPicker";
 import { ArcadeTitleIcon } from "./ArcadeTitleIcon";
 import { ARCADE_TITLE_OPTIONS } from "./titleOptions";
 
 const TITLE_SEARCH_ALIASES: Record<string, string[]> = {
-  "maimai DX": ["舞萌", "舞萌dx", "mai", "maimai", "洗衣机"],
+  "maimai DX": ["舞萌", "舞萌dx", "mai", "maimai", "洗衣机", "maimaiでらっくす"],
   maimai: ["舞萌", "旧框"],
   CHUNITHM: ["中二", "中二节奏", "chuni"],
   "SOUND VOLTEX": ["sdvx", "音律炫动", "黑胶"],
   "beatmania IIDX": ["iidx", "二寺", "beatmania"],
-  音击: ["ongeki", "音击手台"],
-  太鼓之达人: ["taiko", "太鼓", "鼓"],
+  音击: ["ongeki", "音击手台", "オンゲキ"],
+  太鼓之达人: ["taiko", "太鼓", "太鼓の達人", "鼓"],
+  DanceDanceRevolution: ["ddr", "跳舞机", "dance", "dancing"],
+  GITADORA: ["吉他", "鼓", "drummania", "guitarfreaks", "gd"],
   舞立方EVO: ["舞立方", "dance3"],
   WACCA: ["华卡", "华卡音舞"],
   jubeat: ["乐动魔方", "ubeat"],
   "PUMP IT UP": ["piu", "泵动巅峰", "跳舞机"],
   "GROOVE COASTER": ["gc", "音炫轨道"],
+  "Project DIVA Arcade": ["初音", "miku", "diva"],
+  ノスタルジア: ["nostalgia", "钢琴", "诺斯"],
   湾岸MIDNIGHT: ["湾岸", "wangan"],
   头文字D: ["initial d", "头d"]
 };
@@ -46,12 +56,17 @@ type ArcadeSearchBarProps = {
   loading: boolean;
   recentSearches: string[];
   activeTitleName: string;
+  countries: CountryItem[];
+  countryCode: string;
+  activeLocationSummary: string;
+  clientLocation: ClientLocationContext | null;
   onChange: (value: string) => void;
   onSubmit: (event: FormEvent) => Promise<void>;
   onSelectRecent: (query: string) => void;
   onDeleteRecent: (query: string) => void;
   onClearRecent: () => void;
   onSelectTitleSuggestion: (titleName: string) => void;
+  onSelectDestination: (selection: { countryCode: string; provinceCode?: string; cityCode?: string }) => void;
 };
 
 export function ArcadeSearchBar({
@@ -59,12 +74,17 @@ export function ArcadeSearchBar({
   loading,
   recentSearches,
   activeTitleName,
+  countries,
+  countryCode,
+  activeLocationSummary,
+  clientLocation,
   onChange,
   onSubmit,
   onSelectRecent,
   onDeleteRecent,
   onClearRecent,
-  onSelectTitleSuggestion
+  onSelectTitleSuggestion,
+  onSelectDestination
 }: ArcadeSearchBarProps) {
   const inputId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +93,14 @@ export function ArcadeSearchBar({
 
   const trimmed = value.trim();
   const titleSuggestions = useMemo(() => matchTitleSuggestions(trimmed), [trimmed]);
+  const countrySuggestions = useMemo(
+    () => (trimmed ? matchCountries(countries, trimmed).slice(0, 3) : []),
+    [countries, trimmed]
+  );
+  const shortcutSuggestions = useMemo(
+    () => (trimmed ? matchDestinationShortcuts(trimmed) : []),
+    [trimmed]
+  );
   const matchingRecent = useMemo(() => {
     if (!trimmed) {
       return recentSearches;
@@ -119,16 +147,30 @@ export function ArcadeSearchBar({
           "focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/15"
         )}
       >
+        <ArcadeDestinationPicker
+          countries={countries}
+          countryCode={countryCode}
+          activeLocationSummary={activeLocationSummary}
+          clientLocation={clientLocation}
+          disabled={loading}
+          onSelect={(selection) => {
+            setOpen(false);
+            onSelectDestination(selection);
+          }}
+        />
+
+        <span className="h-5 w-px shrink-0 bg-border/80" aria-hidden="true" />
+
         <label htmlFor={inputId} className="sr-only">机厅名称</label>
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 pl-2.5">
-          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="flex min-w-0 flex-1 items-center gap-2 pl-1.5">
+          <Search className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
           <input
             ref={inputRef}
             id={inputId}
             type="search"
             value={value}
             autoComplete="off"
-            placeholder="搜索机厅名称、商场或拼音，例如：星际传奇、大悦城..."
+            placeholder="搜索机厅名、商场、城市或拼音..."
             onFocus={() => setOpen(true)}
             onChange={(event) => {
               onChange(event.target.value);
@@ -155,7 +197,7 @@ export function ArcadeSearchBar({
         <Button
           type="submit"
           disabled={loading}
-          className="h-9 rounded-xl px-4 sm:px-5"
+          className="h-9 rounded-xl px-3.5 sm:px-5"
         >
           {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
           <span>{loading ? "检索中..." : "检索"}</span>
@@ -188,6 +230,56 @@ export function ArcadeSearchBar({
                   回车
                 </span>
               </button>
+
+              {countrySuggestions.length > 0 || shortcutSuggestions.length > 0 ? (
+                <div className="grid gap-1.5 border-t pt-2.5">
+                  <div className="flex items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground">
+                    <Globe2 className="size-3.5 text-primary" aria-hidden="true" />
+                    <span>按国家 / 地区直达</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 px-1">
+                    {shortcutSuggestions.map((shortcut) => (
+                      <button
+                        key={shortcut.id}
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          onChange("");
+                          onSelectDestination({
+                            countryCode: shortcut.countryCode,
+                            provinceCode: shortcut.provinceCode ?? "",
+                            cityCode: shortcut.cityCode ?? ""
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-accent/60"
+                      >
+                        <span>{shortcut.label}</span>
+                      </button>
+                    ))}
+                    {countrySuggestions.map((item) => (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          onChange("");
+                          onSelectDestination({
+                            countryCode: item.code.toUpperCase(),
+                            provinceCode: "",
+                            cityCode: ""
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-accent/60"
+                      >
+                        <span>{item.name}</span>
+                        {item.count > 0 ? (
+                          <span className="text-[11px] text-muted-foreground">{item.count}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               {titleSuggestions.length > 0 ? (
                 <div className="grid gap-1.5 border-t pt-2.5">

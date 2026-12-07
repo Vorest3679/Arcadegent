@@ -1,6 +1,6 @@
 import { RotateCcw, X } from "lucide-react";
 import type { ArcadeSortBy, SortOrder } from "@/types";
-import { formatSortSummary } from "./arcadeBrowserUtils";
+import { formatSortSummary } from "@/lib/arcadeBrowserUtils";
 
 export type ActiveFilterChip = {
   key: string;
@@ -11,6 +11,7 @@ export type ActiveFilterChip = {
 type ArcadeActiveFiltersProps = {
   shopName: string;
   titleName: string;
+  countryLabel: string;
   regionLabel: string;
   hasArcadesOnly: boolean;
   sortBy: ArcadeSortBy;
@@ -18,6 +19,7 @@ type ArcadeActiveFiltersProps = {
   disabled?: boolean;
   onRemoveShopName: () => void;
   onRemoveTitleName: () => void;
+  onRemoveCountry: () => void;
   onRemoveRegion: () => void;
   onRestoreHasArcadesOnly: () => void;
   onResetSort: () => void;
@@ -27,6 +29,7 @@ type ArcadeActiveFiltersProps = {
 export function ArcadeActiveFilters({
   shopName,
   titleName,
+  countryLabel,
   regionLabel,
   hasArcadesOnly,
   sortBy,
@@ -34,6 +37,7 @@ export function ArcadeActiveFilters({
   disabled = false,
   onRemoveShopName,
   onRemoveTitleName,
+  onRemoveCountry,
   onRemoveRegion,
   onRestoreHasArcadesOnly,
   onResetSort,
@@ -41,6 +45,20 @@ export function ArcadeActiveFilters({
 }: ArcadeActiveFiltersProps) {
   const chips: ActiveFilterChip[] = [];
 
+  if (countryLabel) {
+    chips.push({
+      key: "country",
+      label: `国家：${countryLabel}`,
+      onRemove: onRemoveCountry
+    });
+  }
+  if (regionLabel) {
+    chips.push({
+      key: "region",
+      label: `地区：${regionLabel}`,
+      onRemove: onRemoveRegion
+    });
+  }
   if (shopName.trim()) {
     chips.push({
       key: "shopName",
@@ -53,13 +71,6 @@ export function ArcadeActiveFilters({
       key: "titleName",
       label: `机种：${titleName}`,
       onRemove: onRemoveTitleName
-    });
-  }
-  if (regionLabel) {
-    chips.push({
-      key: "region",
-      label: `地区：${regionLabel}`,
-      onRemove: onRemoveRegion
     });
   }
   if (!hasArcadesOnly) {

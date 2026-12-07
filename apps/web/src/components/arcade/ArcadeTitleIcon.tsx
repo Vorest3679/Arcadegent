@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { resolveTitleIconUrl } from "@/lib/titleIcons";
 import { cn } from "@/lib/utils";
 import type { ArcadeTitleSummary } from "@/types";
-import { isMatchingTitle, orderTitlesWithHighlightFirst } from "./arcadeBrowserUtils";
+import { isMatchingTitle, orderTitlesWithHighlightFirst } from "@/lib/arcadeBrowserUtils";
 
 const TILE_SIZES = {
   xs: "size-5",

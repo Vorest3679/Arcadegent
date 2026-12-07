@@ -1,10 +1,10 @@
-import { useEffect, useId, useState } from "react";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Gamepad2, MapPin, RotateCcw, SlidersHorizontal } from "lucide-react";
-import { listCities, listCounties } from "@/api/arcadeApi";
+import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Gamepad2, Globe2, MapPin, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { listCities, listCounties, listCountryCities, listProvinces } from "@/api/arcadeApi";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { CustomSelect, type SelectOptionItem } from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -13,9 +13,14 @@ import {
   SheetHeader,
   SheetTitle
 } from "@/components/ui/sheet";
+import {
+  getAdminLevelLabels,
+  isOverseasCountry,
+  shouldHideOverseasProvinceCascade
+} from "@/lib/arcadeRegions";
 import { cn } from "@/lib/utils";
 import type { ArcadeFilterDraft } from "@/stores/arcadeBrowserStore";
-import type { ArcadeSortBy, RegionItem, SortOrder } from "@/types";
+import type { ArcadeSortBy, CountryItem, RegionItem, SortOrder } from "@/types";
 import { ArcadeTitleIcon } from "./ArcadeTitleIcon";
 import { ARCADE_TITLE_OPTIONS, POPULAR_ARCADE_TITLES } from "./titleOptions";
 
@@ -31,9 +36,12 @@ const SORT_PRESETS: Array<{ value: ArcadeSortBy; label: string; requireTitle?: b
 type ArcadeMobileFilterSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  provinces: RegionItem[];
+  countries: CountryItem[];
+  initialProvinces: RegionItem[];
   initialCities: RegionItem[];
+  initialCountryCities: RegionItem[];
   initialCounties: RegionItem[];
+  countryCode: string;
   provinceCode: string;
   cityCode: string;
   countyCode: string;
@@ -48,9 +56,12 @@ type ArcadeMobileFilterSheetProps = {
 export function ArcadeMobileFilterSheet({
   open,
   onOpenChange,
-  provinces,
+  countries,
+  initialProvinces,
   initialCities,
+  initialCountryCities,
   initialCounties,
+  countryCode,
   provinceCode,
   cityCode,
   countyCode,
@@ -61,16 +72,20 @@ export function ArcadeMobileFilterSheet({
   onApply,
   onReset
 }: ArcadeMobileFilterSheetProps) {
+  const countryId = useId();
   const provinceId = useId();
   const cityId = useId();
   const countyId = useId();
   const titleSelectId = useId();
   const hasArcadesId = useId();
 
+  const [draftCountry, setDraftCountry] = useState(countryCode);
   const [draftProvince, setDraftProvince] = useState(provinceCode);
   const [draftCity, setDraftCity] = useState(cityCode);
   const [draftCounty, setDraftCounty] = useState(countyCode);
+  const [draftProvinces, setDraftProvinces] = useState<RegionItem[]>(initialProvinces);
   const [draftCities, setDraftCities] = useState<RegionItem[]>(initialCities);
+  const [draftCountryCities, setDraftCountryCities] = useState<RegionItem[]>(initialCountryCities);
   const [draftCounties, setDraftCounties] = useState<RegionItem[]>(initialCounties);
   const [draftTitle, setDraftTitle] = useState(titleName);
   const [draftHasArcadesOnly, setDraftHasArcadesOnly] = useState(hasArcadesOnly);
@@ -81,10 +96,13 @@ export function ArcadeMobileFilterSheet({
     if (!open) {
       return;
     }
+    setDraftCountry(countryCode);
     setDraftProvince(provinceCode);
     setDraftCity(cityCode);
     setDraftCounty(countyCode);
+    setDraftProvinces(initialProvinces);
     setDraftCities(initialCities);
+    setDraftCountryCities(initialCountryCities);
     setDraftCounties(initialCounties);
     setDraftTitle(titleName);
     setDraftHasArcadesOnly(hasArcadesOnly);
@@ -92,16 +110,41 @@ export function ArcadeMobileFilterSheet({
     setDraftSortOrder(sortOrder);
   }, [
     open,
+    countryCode,
     provinceCode,
     cityCode,
     countyCode,
+    initialProvinces,
     initialCities,
+    initialCountryCities,
     initialCounties,
     titleName,
     hasArcadesOnly,
     sortBy,
     sortOrder
   ]);
+
+  async function handleDraftCountryChange(nextCountry: string) {
+    const normalized = nextCountry.trim().toUpperCase();
+    setDraftCountry(normalized);
+    setDraftProvince("");
+    setDraftCity("");
+    setDraftCounty("");
+    setDraftCities([]);
+    setDraftCounties([]);
+    setDraftCountryCities([]);
+    try {
+      const [provs, cCities] = await Promise.all([
+        listProvinces(normalized || undefined),
+        isOverseasCountry(normalized) ? listCountryCities(normalized) : Promise.resolve([])
+      ]);
+      setDraftProvinces(provs);
+      setDraftCountryCities(cCities);
+    } catch {
+      setDraftProvinces([]);
+      setDraftCountryCities([]);
+    }
+  }
 
   async function handleDraftProvinceChange(nextProvince: string) {
     setDraftProvince(nextProvince);
@@ -123,7 +166,7 @@ export function ArcadeMobileFilterSheet({
   async function handleDraftCityChange(nextCity: string) {
     setDraftCity(nextCity);
     setDraftCounty("");
-    if (!nextCity) {
+    if (!nextCity || isOverseasCountry(draftCountry)) {
       setDraftCounties([]);
       return;
     }
@@ -146,11 +189,18 @@ export function ArcadeMobileFilterSheet({
 
   function handleApply() {
     onApply({
+      countryCode: draftCountry,
       provinceCode: draftProvince,
       cityCode: draftCity,
       countyCode: draftCounty,
+      provinces: draftProvinces,
+      provincesCountryKey: draftCountry || "CN",
       cities: draftCities,
+      citiesProvinceKey: draftProvince,
+      countryCities: draftCountryCities,
+      countryCitiesKey: isOverseasCountry(draftCountry) ? draftCountry : "",
       counties: draftCounties,
+      countiesCityKey: draftCity,
       titleName: draftTitle,
       hasArcadesOnly: draftHasArcadesOnly,
       sortBy: !draftTitle && draftSortBy === "title_quantity" ? "default" : draftSortBy,
@@ -163,6 +213,68 @@ export function ArcadeMobileFilterSheet({
     onReset();
     onOpenChange(false);
   }
+
+  const overseas = isOverseasCountry(draftCountry);
+  const adminLabels = getAdminLevelLabels(draftCountry);
+  const hideOverseasCascade = shouldHideOverseasProvinceCascade(draftCountry, draftProvinces, draftCountryCities);
+  const topOverseasCities = overseas && draftCountryCities.length > 1 ? draftCountryCities.slice(0, 8) : [];
+
+  const countryOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      ...countries.map((item) => ({
+        value: item.code,
+        label: item.name,
+        meta: item.count > 0 ? item.count : undefined
+      })),
+      { value: "", label: "全球全部" }
+    ],
+    [countries]
+  );
+
+  const provinceOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "", label: "全部" },
+      ...draftProvinces.map((row) => ({
+        value: row.code,
+        label: row.name,
+        meta: overseas && typeof row.count === "number" ? row.count : undefined
+      }))
+    ],
+    [draftProvinces, overseas]
+  );
+
+  const cityRows = draftProvince ? draftCities : overseas ? draftCountryCities : [];
+  const cityOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "", label: "全部" },
+      ...cityRows.map((row) => ({
+        value: row.code,
+        label: row.name,
+        meta: overseas && typeof row.count === "number" ? row.count : undefined
+      }))
+    ],
+    [cityRows, overseas]
+  );
+
+  const countyOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "", label: "全部" },
+      ...draftCounties.map((row) => ({ value: row.code, label: row.name }))
+    ],
+    [draftCounties]
+  );
+
+  const titleOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "", label: "全部机种" },
+      ...ARCADE_TITLE_OPTIONS.map((title) => ({
+        value: title,
+        label: title,
+        leading: <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
+      }))
+    ],
+    []
+  );
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -181,185 +293,247 @@ export function ArcadeMobileFilterSheet({
             筛选与排序
           </SheetTitle>
           <SheetDescription className="text-xs">
-            选择地区、机种与排序规则，点击底部按钮应用筛选。
+            选择国家/地区、机种与排序规则，点击底部按钮应用筛选。
           </SheetDescription>
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="grid gap-5">
-          <section className="grid gap-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-foreground/90">排序方式</h3>
-              {draftSortBy !== "default" ? (
-                <div className="inline-flex rounded-lg border bg-muted/60 p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setDraftSortOrder("desc")}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
-                      draftSortOrder === "desc"
-                        ? "bg-card text-primary shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <ArrowDownWideNarrow className="size-3" aria-hidden="true" />
-                    降序
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftSortOrder("asc")}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
-                      draftSortOrder === "asc"
-                        ? "bg-card text-primary shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <ArrowUpNarrowWide className="size-3" aria-hidden="true" />
-                    升序
-                  </button>
+            <section className="grid gap-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-foreground/90">排序方式</h3>
+                {draftSortBy !== "default" ? (
+                  <div className="inline-flex rounded-lg border bg-muted/60 p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setDraftSortOrder("desc")}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
+                        draftSortOrder === "desc"
+                          ? "bg-card text-primary shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <ArrowDownWideNarrow className="size-3" aria-hidden="true" />
+                      降序
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraftSortOrder("asc")}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
+                        draftSortOrder === "asc"
+                          ? "bg-card text-primary shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <ArrowUpNarrowWide className="size-3" aria-hidden="true" />
+                      升序
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {SORT_PRESETS.map((preset) => {
+                  const disabled = Boolean(preset.requireTitle && !draftTitle);
+                  const active = draftSortBy === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => handleDraftSortSelect(preset.value)}
+                      className={cn(
+                        "flex h-9 items-center justify-center rounded-xl border px-3 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45",
+                        active
+                          ? "border-primary bg-accent text-primary shadow-xs"
+                          : "bg-background/60 text-foreground hover:border-primary/40"
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="grid gap-2.5 border-t pt-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/90">
+                <Globe2 className="size-3.5 text-primary" aria-hidden="true" />
+                <span>国家与地区</span>
+              </div>
+
+              {countries.length > 0 ? (
+                <div className="grid gap-1">
+                  <Label htmlFor={countryId} className="text-xs font-normal text-muted-foreground">国家 / 地区</Label>
+                  <CustomSelect
+                    id={countryId}
+                    aria-label="国家 / 地区"
+                    data-testid="arcade-country-filter"
+                    value={draftCountry}
+                    options={countryOptions}
+                    placeholder="中国"
+                    onValueChange={(nextCountry) => void handleDraftCountryChange(nextCountry)}
+                    className="bg-background/60"
+                  />
                 </div>
               ) : null}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {SORT_PRESETS.map((preset) => {
-                const disabled = Boolean(preset.requireTitle && !draftTitle);
-                const active = draftSortBy === preset.value;
-                return (
-                  <button
-                    key={preset.value}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => handleDraftSortSelect(preset.value)}
-                    className={cn(
-                      "flex h-9 items-center justify-center rounded-xl border px-3 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45",
-                      active
-                        ? "border-primary bg-accent text-primary shadow-xs"
-                        : "bg-background/60 text-foreground hover:border-primary/40"
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
 
-          <section className="grid gap-2.5 border-t pt-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/90">
-              <MapPin className="size-3.5 text-primary" aria-hidden="true" />
-              <span>所在地区</span>
-            </div>
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              <div className="grid gap-1">
-                <Label htmlFor={provinceId} className="text-xs font-normal text-muted-foreground">省份</Label>
-                <NativeSelect
-                  id={provinceId}
-                  value={draftProvince}
-                  onChange={(event) => void handleDraftProvinceChange(event.target.value)}
-                  className="bg-background/60"
-                >
-                  <NativeSelectOption value="">全部</NativeSelectOption>
-                  {provinces.map((row) => (
-                    <NativeSelectOption value={row.code} key={row.code}>{row.name}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor={cityId} className="text-xs font-normal text-muted-foreground">城市</Label>
-                <NativeSelect
-                  id={cityId}
-                  value={draftCity}
-                  disabled={!draftProvince}
-                  onChange={(event) => void handleDraftCityChange(event.target.value)}
-                  className="bg-background/60"
-                >
-                  <NativeSelectOption value="">全部</NativeSelectOption>
-                  {draftCities.map((row) => (
-                    <NativeSelectOption value={row.code} key={row.code}>{row.name}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor={countyId} className="text-xs font-normal text-muted-foreground">区县</Label>
-                <NativeSelect
-                  id={countyId}
-                  value={draftCounty}
-                  disabled={!draftCity}
-                  onChange={(event) => setDraftCounty(event.target.value)}
-                  className="bg-background/60"
-                >
-                  <NativeSelectOption value="">全部</NativeSelectOption>
-                  {draftCounties.map((row) => (
-                    <NativeSelectOption value={row.code} key={row.code}>{row.name}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-            </div>
-          </section>
+              {topOverseasCities.length > 0 ? (
+                <div className="grid gap-1.5" data-testid="arcade-overseas-hot-cities">
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <MapPin className="size-3 text-primary" aria-hidden="true" />
+                    热门城市直选
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {topOverseasCities.map((city) => {
+                      const active = draftCity === city.code;
+                      return (
+                        <button
+                          key={city.code}
+                          type="button"
+                          onClick={() => {
+                            setDraftProvince("");
+                            setDraftCities([]);
+                            setDraftCity(active ? "" : city.code);
+                            setDraftCounty("");
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "bg-background/60 text-foreground hover:border-primary/40"
+                          )}
+                        >
+                          <span>{city.name}</span>
+                          {typeof city.count === "number" ? (
+                            <span className={cn("text-[10px]", active ? "opacity-85" : "text-muted-foreground")}>
+                              {city.count}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
-          <section className="grid gap-2.5 border-t pt-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/90">
-              <Gamepad2 className="size-3.5 text-primary" aria-hidden="true" />
-              <span>机种筛选</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {POPULAR_ARCADE_TITLES.slice(0, 8).map((title) => {
-                const active = draftTitle === title;
-                return (
-                  <button
-                    key={title}
-                    type="button"
-                    onClick={() => setDraftTitle(active ? "" : title)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1.5 text-xs font-medium transition-colors",
-                      active
-                        ? "border-primary bg-accent text-primary"
-                        : "bg-background/60 text-foreground hover:border-primary/40"
-                    )}
-                  >
-                    <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
-                    <span>{title}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor={titleSelectId} className="text-xs font-normal text-muted-foreground">
-                全部机种列表
-              </Label>
-              <NativeSelect
-                id={titleSelectId}
-                data-testid="arcade-title-filter"
-                value={draftTitle}
-                onChange={(event) => setDraftTitle(event.target.value)}
-                className="bg-background/60"
+              {!hideOverseasCascade ? (
+                <div className={cn("grid gap-2.5", adminLabels.tertiary ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+                  <div className="grid gap-1">
+                    <Label htmlFor={provinceId} className="text-xs font-normal text-muted-foreground">
+                      {adminLabels.primary}
+                    </Label>
+                    <CustomSelect
+                      id={provinceId}
+                      aria-label={adminLabels.primary}
+                      value={draftProvince}
+                      options={provinceOptions}
+                      placeholder="全部"
+                      onValueChange={(nextProvince) => void handleDraftProvinceChange(nextProvince)}
+                      className="bg-background/60"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor={cityId} className="text-xs font-normal text-muted-foreground">
+                      {adminLabels.secondary}
+                    </Label>
+                    <CustomSelect
+                      id={cityId}
+                      aria-label={adminLabels.secondary}
+                      value={draftCity}
+                      disabled={!draftProvince && !overseas}
+                      options={cityOptions}
+                      placeholder="全部"
+                      onValueChange={(nextCity) => void handleDraftCityChange(nextCity)}
+                      className="bg-background/60"
+                    />
+                  </div>
+                  {adminLabels.tertiary ? (
+                    <div className="grid gap-1">
+                      <Label htmlFor={countyId} className="text-xs font-normal text-muted-foreground">
+                        {adminLabels.tertiary}
+                      </Label>
+                      <CustomSelect
+                        id={countyId}
+                        aria-label={adminLabels.tertiary}
+                        value={draftCounty}
+                        disabled={!draftCity}
+                        options={countyOptions}
+                        placeholder="全部"
+                        onValueChange={setDraftCounty}
+                        className="bg-background/60"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                  该地区已直接覆盖全部机厅，无需再选下级区划。
+                </p>
+              )}
+            </section>
+
+            <section className="grid gap-2.5 border-t pt-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/90">
+                <Gamepad2 className="size-3.5 text-primary" aria-hidden="true" />
+                <span>机种筛选</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {POPULAR_ARCADE_TITLES.slice(0, 8).map((title) => {
+                  const active = draftTitle === title;
+                  return (
+                    <button
+                      key={title}
+                      type="button"
+                      onClick={() => setDraftTitle(active ? "" : title)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1.5 text-xs font-medium transition-colors",
+                        active
+                          ? "border-primary bg-accent text-primary"
+                          : "bg-background/60 text-foreground hover:border-primary/40"
+                      )}
+                    >
+                      <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
+                      <span>{title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor={titleSelectId} className="text-xs font-normal text-muted-foreground">
+                  全部机种列表
+                </Label>
+                <CustomSelect
+                  id={titleSelectId}
+                  aria-label="全部机种列表"
+                  data-testid="arcade-title-filter"
+                  value={draftTitle}
+                  options={titleOptions}
+                  placeholder="全部机种"
+                  onValueChange={setDraftTitle}
+                  className="bg-background/60"
+                />
+              </div>
+            </section>
+
+            <section className="border-t pt-4">
+              <label
+                htmlFor={hasArcadesId}
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border bg-background/60 p-3"
               >
-                <NativeSelectOption value="">全部机种</NativeSelectOption>
-                {ARCADE_TITLE_OPTIONS.map((title) => (
-                  <NativeSelectOption value={title} key={title}>{title}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          </section>
-
-          <section className="border-t pt-4">
-            <label
-              htmlFor={hasArcadesId}
-              className="flex cursor-pointer items-start gap-2.5 rounded-xl border bg-background/60 p-3"
-            >
-              <Checkbox
-                id={hasArcadesId}
-                checked={draftHasArcadesOnly}
-                onCheckedChange={(checked) => setDraftHasArcadesOnly(checked === true)}
-                className="mt-0.5"
-              />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium text-foreground">仅看有机台</span>
-                <span className="text-xs text-muted-foreground">隐藏暂未登记任何机台的机厅</span>
-              </span>
-            </label>
-          </section>
+                <Checkbox
+                  id={hasArcadesId}
+                  checked={draftHasArcadesOnly}
+                  onCheckedChange={(checked) => setDraftHasArcadesOnly(checked === true)}
+                  className="mt-0.5"
+                />
+                <span className="grid gap-0.5">
+                  <span className="text-sm font-medium text-foreground">仅看有机台</span>
+                  <span className="text-xs text-muted-foreground">隐藏暂未登记任何机台的机厅</span>
+                </span>
+              </label>
+            </section>
           </div>
         </div>
 

@@ -29,7 +29,7 @@ import {
   getSafeExternalUrl,
   getTotalMachineCount,
   isArcadeDetail
-} from "../arcade/arcadeBrowserUtils";
+} from "@/lib/arcadeBrowserUtils";
 
 type SelectedRegionPoint = {
   shopId: number;

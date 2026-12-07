@@ -10,8 +10,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { CustomSelect, type SelectOptionItem } from "@/components/ui/select";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { buildPaginationRange, formatSortSummary } from "@/lib/arcadeBrowserUtils";
+import { DEFAULT_COUNTRY_CODE, getCountryDisplayName } from "@/lib/arcadeRegions";
 import { cn } from "@/lib/utils";
 import { type ArcadeFilterDraft, useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
 import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "@/types";
@@ -21,7 +23,6 @@ import { ArcadeMobileFilterSheet } from "./ArcadeMobileFilterSheet";
 import { ArcadeEmptyState, ArcadeResultCard, ArcadeResultSkeletonList } from "./ArcadeResultCard";
 import { ArcadeSearchBar } from "./ArcadeSearchBar";
 import { ArcadeTitleRail } from "./ArcadeTitleRail";
-import { buildPaginationRange, formatSortSummary } from "./arcadeBrowserUtils";
 
 type ArcadeSearchPanelProps = {
   pageHint: string;
@@ -46,11 +47,14 @@ export function ArcadeSearchPanel({
   const sortSelectId = useId();
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  const countries = useArcadeBrowserStore((state) => state.countries);
   const provinces = useArcadeBrowserStore((state) => state.provinces);
   const cities = useArcadeBrowserStore((state) => state.cities);
+  const countryCities = useArcadeBrowserStore((state) => state.countryCities);
   const counties = useArcadeBrowserStore((state) => state.counties);
   const shopName = useArcadeBrowserStore((state) => state.shopName);
   const titleName = useArcadeBrowserStore((state) => state.titleName);
+  const countryCode = useArcadeBrowserStore((state) => state.countryCode);
   const provinceCode = useArcadeBrowserStore((state) => state.provinceCode);
   const cityCode = useArcadeBrowserStore((state) => state.cityCode);
   const countyCode = useArcadeBrowserStore((state) => state.countyCode);
@@ -58,6 +62,7 @@ export function ArcadeSearchPanel({
   const sortBy = useArcadeBrowserStore((state) => state.sortBy);
   const sortOrder = useArcadeBrowserStore((state) => state.sortOrder);
   const recentSearches = useArcadeBrowserStore((state) => state.recentSearches);
+  const clientLocation = useArcadeBrowserStore((state) => state.clientLocation);
   const loading = useArcadeBrowserStore((state) => state.loading);
   const hasLoaded = useArcadeBrowserStore((state) => state.hasLoaded);
   const error = useArcadeBrowserStore((state) => state.error);
@@ -74,31 +79,54 @@ export function ArcadeSearchPanel({
     setPageInput(String(paged.page));
   }, [paged.page]);
 
+  const countryLabel = useMemo(() => {
+    if (countryCode === DEFAULT_COUNTRY_CODE) {
+      return "";
+    }
+    if (!countryCode) {
+      return "全球全部";
+    }
+    return getCountryDisplayName(countryCode, countries);
+  }, [countries, countryCode]);
+
   const regionLabel = useMemo(() => {
     const parts: string[] = [];
     if (provinceCode) {
       parts.push(provinces.find((item) => item.code === provinceCode)?.name ?? provinceCode);
     }
     if (cityCode) {
-      parts.push(cities.find((item) => item.code === cityCode)?.name ?? cityCode);
+      const cityMatch =
+        cities.find((item) => item.code === cityCode)
+        ?? countryCities.find((item) => item.code === cityCode);
+      parts.push(cityMatch?.name ?? cityCode);
     }
     if (countyCode) {
       parts.push(counties.find((item) => item.code === countyCode)?.name ?? countyCode);
     }
     return parts.filter((part, idx, arr) => arr.indexOf(part) === idx).join(" / ");
-  }, [provinces, cities, counties, provinceCode, cityCode, countyCode]);
+  }, [provinces, cities, countryCities, counties, provinceCode, cityCode, countyCode]);
+
+  const activeLocationSummary = useMemo(() => {
+    const baseName = countryCode ? getCountryDisplayName(countryCode, countries) : "全球";
+    const leafRegion = regionLabel ? regionLabel.split(" / ").pop() ?? "" : "";
+    if (baseName && leafRegion) {
+      return `${baseName} · ${leafRegion}`;
+    }
+    return baseName;
+  }, [countries, countryCode, regionLabel]);
 
   const activeFacetCount = useMemo(() => {
     let count = 0;
-    if (provinceCode) count += 1;
+    if (countryCode !== DEFAULT_COUNTRY_CODE || provinceCode || cityCode) count += 1;
     if (titleName) count += 1;
     if (!hasArcadesOnly) count += 1;
     return count;
-  }, [provinceCode, titleName, hasArcadesOnly]);
+  }, [countryCode, provinceCode, cityCode, titleName, hasArcadesOnly]);
 
   const hasCustomFilters = Boolean(
     shopName.trim()
     || titleName
+    || countryCode !== DEFAULT_COUNTRY_CODE
     || provinceCode
     || cityCode
     || countyCode
@@ -110,6 +138,30 @@ export function ArcadeSearchPanel({
   const paginationItems = useMemo(
     () => buildPaginationRange(paged.page, totalPages),
     [paged.page, totalPages]
+  );
+
+  const desktopSortOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "default", label: "综合默认" },
+      { value: "distance", label: "距离优先" },
+      { value: "title_quantity", label: "指定机种机台数" },
+      { value: "arcade_count", label: "机种数" },
+      { value: "updated_at", label: "更新时间" },
+      { value: "id", label: "编号" }
+    ],
+    []
+  );
+
+  const mobileSortOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "default", label: "综合默认" },
+      { value: "distance", label: "距离优先" },
+      { value: "arcade_count", label: "机种数" },
+      { value: "title_quantity", label: "指定机种台数", disabled: !titleName },
+      { value: "updated_at", label: "最近更新" },
+      { value: "id", label: "编号" }
+    ],
+    [titleName]
   );
 
   function submitPageInput(): void {
@@ -166,10 +218,10 @@ export function ArcadeSearchPanel({
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div className="grid gap-0.5">
             <h2 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-              探索音游机厅
+              探索全球音游机厅
             </h2>
             <p className="text-xs text-muted-foreground sm:text-sm">
-              按机厅名称、热门机种或所在地区快速查找，点击卡片查看机台阵容与实时定位。
+              支持全球 {countries.length > 1 ? `${countries.length} 个国家与地区` : "多地区"} 检索，按目的地、热门机种或店名快速发现机厅。
             </p>
           </div>
           {hasLoaded ? (
@@ -184,6 +236,10 @@ export function ArcadeSearchPanel({
           loading={loading}
           recentSearches={recentSearches}
           activeTitleName={titleName}
+          countries={countries}
+          countryCode={countryCode}
+          activeLocationSummary={activeLocationSummary}
+          clientLocation={clientLocation}
           onChange={setShopName}
           onSubmit={onSubmit}
           onSelectRecent={(query) => void onQuickSearch(query)}
@@ -191,6 +247,14 @@ export function ArcadeSearchPanel({
           onClearRecent={clearRecentSearches}
           onSelectTitleSuggestion={(selected) => {
             void onApplyFilters({ titleName: selected, shopName: "" });
+          }}
+          onSelectDestination={(selection) => {
+            void onApplyFilters({
+              countryCode: selection.countryCode,
+              provinceCode: selection.provinceCode ?? "",
+              cityCode: selection.cityCode ?? "",
+              countyCode: ""
+            });
           }}
         />
 
@@ -234,27 +298,27 @@ export function ArcadeSearchPanel({
 
           <div className="ml-auto flex min-w-0 items-center gap-1.5">
             <label htmlFor={sortSelectId} className="sr-only">排序字段</label>
-            <NativeSelect
+            <CustomSelect
               id={sortSelectId}
+              aria-label="排序字段"
+              size="sm"
               value={sortBy}
-              onChange={(event) => handleSortFieldChange(event.target.value as ArcadeSortBy)}
-              className="h-9 max-w-36 rounded-xl bg-card/95 text-xs"
-            >
-              <NativeSelectOption value="default">综合默认</NativeSelectOption>
-              <NativeSelectOption value="distance">距离优先</NativeSelectOption>
-              <NativeSelectOption value="arcade_count">机种数</NativeSelectOption>
-              <NativeSelectOption value="title_quantity" disabled={!titleName}>指定机种台数</NativeSelectOption>
-              <NativeSelectOption value="updated_at">最近更新</NativeSelectOption>
-              <NativeSelectOption value="id">编号</NativeSelectOption>
-            </NativeSelect>
+              options={mobileSortOptions}
+              onValueChange={(next) => handleSortFieldChange(next as ArcadeSortBy)}
+              className="h-9 w-32 rounded-xl bg-card/95 text-xs"
+              contentClassName="min-w-40"
+            />
           </div>
 
           <ArcadeMobileFilterSheet
             open={mobileFilterOpen}
             onOpenChange={setMobileFilterOpen}
-            provinces={provinces}
+            countries={countries}
+            initialProvinces={provinces}
             initialCities={cities}
+            initialCountryCities={countryCities}
             initialCounties={counties}
+            countryCode={countryCode}
             provinceCode={provinceCode}
             cityCode={cityCode}
             countyCode={countyCode}
@@ -271,9 +335,12 @@ export function ArcadeSearchPanel({
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {wide ? (
           <ArcadeFilterSidebar
+            countries={countries}
             provinces={provinces}
             cities={cities}
+            countryCities={countryCities}
             counties={counties}
+            countryCode={countryCode}
             provinceCode={provinceCode}
             cityCode={cityCode}
             countyCode={countyCode}
@@ -313,19 +380,16 @@ export function ArcadeSearchPanel({
 
                 <div className="flex items-center gap-1.5">
                   <label htmlFor={sortSelectId} className="sr-only">排序字段</label>
-                  <NativeSelect
+                  <CustomSelect
                     id={sortSelectId}
+                    aria-label="排序字段"
+                    size="sm"
                     value={sortBy}
-                    onChange={(event) => handleSortFieldChange(event.target.value as ArcadeSortBy)}
-                    className="h-8 w-36 rounded-lg bg-background/70 text-xs"
-                  >
-                    <NativeSelectOption value="default">综合默认</NativeSelectOption>
-                    <NativeSelectOption value="distance">距离优先</NativeSelectOption>
-                    <NativeSelectOption value="title_quantity">指定机种机台数</NativeSelectOption>
-                    <NativeSelectOption value="arcade_count">机种数</NativeSelectOption>
-                    <NativeSelectOption value="updated_at">更新时间</NativeSelectOption>
-                    <NativeSelectOption value="id">编号</NativeSelectOption>
-                  </NativeSelect>
+                    options={desktopSortOptions}
+                    onValueChange={(next) => handleSortFieldChange(next as ArcadeSortBy)}
+                    className="w-36 bg-background/70"
+                    contentClassName="min-w-44"
+                  />
 
                   {sortBy !== "default" ? (
                     <Button
@@ -354,6 +418,7 @@ export function ArcadeSearchPanel({
           <ArcadeActiveFilters
             shopName={shopName}
             titleName={titleName}
+            countryLabel={countryLabel}
             regionLabel={regionLabel}
             hasArcadesOnly={hasArcadesOnly}
             sortBy={sortBy}
@@ -361,6 +426,7 @@ export function ArcadeSearchPanel({
             disabled={loading}
             onRemoveShopName={() => void onApplyFilters({ shopName: "" })}
             onRemoveTitleName={() => void onApplyFilters({ titleName: "" })}
+            onRemoveCountry={() => void onApplyFilters({ countryCode: DEFAULT_COUNTRY_CODE, provinceCode: "", cityCode: "", countyCode: "" })}
             onRemoveRegion={() => void onApplyFilters({ provinceCode: "", cityCode: "", countyCode: "" })}
             onRestoreHasArcadesOnly={() => void onApplyFilters({ hasArcadesOnly: true })}
             onResetSort={() => void onApplyFilters({ sortBy: "default", sortOrder: "desc" })}
@@ -401,6 +467,7 @@ export function ArcadeSearchPanel({
                 <li key={item.id ?? item.source_id ?? item.name}>
                   <ArcadeResultCard
                     item={item}
+                    countries={countries}
                     highlightedTitle={titleName}
                     onOpenShop={onOpenShop}
                   />

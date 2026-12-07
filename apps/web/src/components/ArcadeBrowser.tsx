@@ -1,5 +1,13 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef } from "react";
-import { listArcades, listCities, listCounties, listProvinces } from "../api/arcadeApi";
+import {
+  listArcades,
+  listCities,
+  listCounties,
+  listCountries,
+  listCountryCities,
+  listProvinces
+} from "../api/arcadeApi";
+import { isOverseasCountry } from "../lib/arcadeRegions";
 import { warmupClientLocationCache } from "../lib/clientLocation";
 import { shopIdOf } from "../lib/shopId";
 import { useAppStore } from "../stores/appStore";
@@ -10,6 +18,7 @@ import { ArcadeSearchPanel } from "./arcade/ArcadeSearchPanel";
 const PAGE_SIZE = 20;
 
 export function ArcadeBrowser() {
+  const countryCode = useArcadeBrowserStore((state) => state.countryCode);
   const provinceCode = useArcadeBrowserStore((state) => state.provinceCode);
   const cityCode = useArcadeBrowserStore((state) => state.cityCode);
   const paged = useArcadeBrowserStore((state) => state.paged);
@@ -17,36 +26,92 @@ export function ArcadeBrowser() {
   const searchRequestIdRef = useRef(0);
 
   useEffect(() => {
-    if (useArcadeBrowserStore.getState().provinces.length > 0) {
+    if (useArcadeBrowserStore.getState().countries.length > 0) {
       return;
     }
     let cancelled = false;
 
-    async function loadProvinces() {
-      const rows = await listProvinces();
+    async function loadCountries() {
+      const rows = await listCountries();
       if (!cancelled) {
-        useArcadeBrowserStore.getState().setProvinces(rows);
+        useArcadeBrowserStore.getState().setCountries(rows);
       }
     }
 
-    void loadProvinces();
+    void loadCountries();
     return () => {
       cancelled = true;
     };
   }, []);
 
   useEffect(() => {
-    if (!provinceCode) {
-      const store = useArcadeBrowserStore.getState();
-      if (store.cities.length > 0) {
-        store.setCities([]);
+    const targetKey = countryCode || "CN";
+    const store = useArcadeBrowserStore.getState();
+    if (store.provincesCountryKey === targetKey && store.provinces.length > 0) {
+      return;
+    }
+    let cancelled = false;
+
+    async function loadProvincesForCountry() {
+      try {
+        const rows = await listProvinces(countryCode || undefined);
+        const latestKey = useArcadeBrowserStore.getState().countryCode || "CN";
+        if (!cancelled && latestKey === targetKey) {
+          useArcadeBrowserStore.getState().setProvinces(rows, targetKey);
+        }
+      } catch {
+        if (!cancelled) {
+          useArcadeBrowserStore.getState().setProvinces([], targetKey);
+        }
       }
-      if (store.counties.length > 0) {
-        store.setCounties([]);
+    }
+
+    void loadProvincesForCountry();
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode]);
+
+  useEffect(() => {
+    if (!isOverseasCountry(countryCode)) {
+      const store = useArcadeBrowserStore.getState();
+      if (store.countryCities.length > 0 || store.countryCitiesKey) {
+        store.setCountryCities([], "");
       }
       return;
     }
-    if (useArcadeBrowserStore.getState().cities.length > 0) {
+    const store = useArcadeBrowserStore.getState();
+    if (store.countryCitiesKey === countryCode) {
+      return;
+    }
+    let cancelled = false;
+
+    async function loadCountryCitiesList() {
+      const rows = await listCountryCities(countryCode);
+      if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
+        useArcadeBrowserStore.getState().setCountryCities(rows, countryCode);
+      }
+    }
+
+    void loadCountryCitiesList();
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode]);
+
+  useEffect(() => {
+    if (!provinceCode) {
+      const store = useArcadeBrowserStore.getState();
+      if (store.cities.length > 0) {
+        store.setCities([], "");
+      }
+      if (!store.cityCode && store.counties.length > 0) {
+        store.setCounties([], "");
+      }
+      return;
+    }
+    const store = useArcadeBrowserStore.getState();
+    if (store.citiesProvinceKey === provinceCode && store.cities.length > 0) {
       return;
     }
 
@@ -54,7 +119,7 @@ export function ArcadeBrowser() {
     async function loadCities() {
       const rows = await listCities(provinceCode);
       if (!cancelled && useArcadeBrowserStore.getState().provinceCode === provinceCode) {
-        useArcadeBrowserStore.getState().setCities(rows);
+        useArcadeBrowserStore.getState().setCities(rows, provinceCode);
       }
     }
 
@@ -65,13 +130,14 @@ export function ArcadeBrowser() {
   }, [provinceCode]);
 
   useEffect(() => {
-    if (!cityCode) {
+    if (!cityCode || isOverseasCountry(countryCode)) {
       if (useArcadeBrowserStore.getState().counties.length > 0) {
-        useArcadeBrowserStore.getState().setCounties([]);
+        useArcadeBrowserStore.getState().setCounties([], "");
       }
       return;
     }
-    if (useArcadeBrowserStore.getState().counties.length > 0) {
+    const store = useArcadeBrowserStore.getState();
+    if (store.countiesCityKey === cityCode && store.counties.length > 0) {
       return;
     }
 
@@ -79,7 +145,7 @@ export function ArcadeBrowser() {
     async function loadCounties() {
       const rows = await listCounties(cityCode);
       if (!cancelled && useArcadeBrowserStore.getState().cityCode === cityCode) {
-        useArcadeBrowserStore.getState().setCounties(rows);
+        useArcadeBrowserStore.getState().setCounties(rows, cityCode);
       }
     }
 
@@ -87,7 +153,7 @@ export function ArcadeBrowser() {
     return () => {
       cancelled = true;
     };
-  }, [cityCode]);
+  }, [cityCode, countryCode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +193,7 @@ export function ArcadeBrowser() {
         keyword: legacyKeyword,
         shop_name: latestInput.shopName.trim(),
         title_name: latestInput.titleName || undefined,
+        country_code: latestInput.countryCode || undefined,
         province_code: latestInput.provinceCode || undefined,
         city_code: latestInput.cityCode || undefined,
         county_code: latestInput.countyCode || undefined,

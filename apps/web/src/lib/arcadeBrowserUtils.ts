@@ -1,4 +1,4 @@
-import type { ArcadeDetail, ArcadeSortBy, ArcadeSummary, ArcadeTitleSummary, GeoPoint, SortOrder } from "../../types";
+import type { ArcadeDetail, ArcadeSortBy, ArcadeSummary, ArcadeTitleSummary, GeoPoint, SortOrder } from "../types";
 
 const KNOWN_REGION_CENTERS: Record<string, [number, number]> = {
   北京市: [116.4074, 39.9042],
@@ -232,7 +232,21 @@ export function isMatchingTitle(candidate?: string | null, activeTitle?: string 
   if (!left || !right) {
     return false;
   }
-  return left === right || left.includes(right) || right.includes(left);
+  if (left === right || left.includes(right) || right.includes(left)) {
+    return true;
+  }
+  const canonical = (value: string): string => {
+    if (value.includes("舞萌") || value.startsWith("maimai")) return "maimai";
+    if (value.startsWith("soundvoltex") || value === "sdvx") return "sdvx";
+    if (value.startsWith("chunithm") || value.includes("中二节奏")) return "chunithm";
+    if (value === "音击" || value === "オンゲキ" || value.startsWith("ongeki")) return "ongeki";
+    if (value.startsWith("太鼓") || value === "taiko" || value === "taikonotatsujin") return "taiko";
+    if (value.startsWith("gitadora") || value === "gddrummania" || value === "gdguitarfreaks") return "gitadora";
+    if (value.startsWith("dancedancerevolution") || value === "ddr" || value === "dance" || value === "dancing") return "ddr";
+    if (value.includes("projectdiva")) return "projectdiva";
+    return value;
+  };
+  return canonical(left) === canonical(right);
 }
 
 export function orderTitlesWithHighlightFirst(

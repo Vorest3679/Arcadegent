@@ -1,29 +1,31 @@
 import { ChevronRight, Clock, Compass, Gamepad2, MapPin, RotateCcw, SearchX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatShopLocationLabel } from "@/lib/arcadeRegions";
 import { getArcadeAnyPoint } from "@/lib/map/coords";
 import { shopIdOf } from "@/lib/shopId";
 import { cn } from "@/lib/utils";
 import { arcadeDetailPath, isPlainLeftClick } from "@/lib/viewMode";
-import type { ArcadeSummary } from "@/types";
+import type { ArcadeSummary, CountryItem } from "@/types";
 import { ArcadeTitleIcon, ArcadeTitleStrip } from "./ArcadeTitleIcon";
 import {
   formatDistance,
   formatOpeningHours,
   formatSourceLabel,
-  getArcadeRegionParts,
   getTotalMachineCount
-} from "./arcadeBrowserUtils";
+} from "@/lib/arcadeBrowserUtils";
 import { POPULAR_ARCADE_TITLES } from "./titleOptions";
 
 type ArcadeResultCardProps = {
   item: ArcadeSummary;
+  countries?: CountryItem[];
   highlightedTitle?: string;
   onOpenShop: (item: ArcadeSummary) => void;
 };
 
 export function ArcadeResultCard({
   item,
+  countries,
   highlightedTitle,
   onOpenShop
 }: ArcadeResultCardProps) {
@@ -31,11 +33,11 @@ export function ArcadeResultCard({
   const itemId = shopIdOf(item);
   const detailHref = itemId !== null ? arcadeDetailPath(itemId) : undefined;
   const distanceText = formatDistance(item.distance_m);
-  const regionParts = getArcadeRegionParts(item);
-  const regionText = regionParts.length > 0 ? regionParts.join(" · ") : "未知地区";
+  const regionText = formatShopLocationLabel(item, countries);
   const totalMachines = getTotalMachineCount(item);
   const hoursPreview = formatOpeningHours(null, item.start_time, item.end_time)[0] ?? null;
   const sourceLabel = item.source && item.source !== "bemanicn" ? formatSourceLabel(item.source) : null;
+  const addressText = item.address?.trim() || (mapped ? "已精确标注地图位置" : "暂无地址");
 
   return (
     <a
@@ -82,7 +84,7 @@ export function ArcadeResultCard({
 
           <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
             <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary/70" aria-hidden="true" />
-            <span className="line-clamp-1 min-w-0">{item.address || "暂无地址"}</span>
+            <span className="line-clamp-1 min-w-0">{addressText}</span>
           </p>
         </div>
 

@@ -1,6 +1,6 @@
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getArcadeRegionParts } from "@/components/arcade/arcadeBrowserUtils";
+import { getArcadeRegionParts } from "@/lib/arcadeBrowserUtils";
 import { shopIdOf } from "@/lib/shopId";
 import { formatTimeLabel } from "@/lib/sse/chatStream";
 import { useAppStore } from "@/stores/appStore";
