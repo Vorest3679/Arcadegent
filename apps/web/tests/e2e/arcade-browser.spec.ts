@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CHAT_SHOPS,
   DEFAULT_REPLY,
@@ -11,6 +11,16 @@ import {
   runStateFrame,
   sendChat
 } from "./test-support";
+
+async function pickCustomSelect(page: Page, trigger: Locator, optionLabel: string | RegExp) {
+  await trigger.click();
+  const option =
+    typeof optionLabel === "string"
+      ? page.getByRole("option", { name: optionLabel, exact: true })
+      : page.getByRole("option", { name: optionLabel });
+  await expect(option).toBeVisible();
+  await option.click();
+}
 
 test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for map and detail", async ({ page }) => {
   await installAmapMock(page);
@@ -69,13 +79,13 @@ test("ArcadeBrowser submits filters, paginates results, and preserves state afte
   await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
 
   await page.getByLabel("机厅名称").fill("Arcade One");
-  await page.getByLabel("省份").selectOption("310000000000");
+  await pickCustomSelect(page, page.getByLabel("省份"), "上海市");
   await expect(page.getByLabel("城市")).toBeEnabled();
-  await page.getByLabel("城市").selectOption("310100000000");
+  await pickCustomSelect(page, page.getByLabel("城市"), "上海市");
   await expect(page.getByLabel("区县")).toBeEnabled();
-  await page.getByLabel("区县").selectOption("310101000000");
-  await page.getByLabel("排序字段").selectOption("title_quantity");
-  await page.getByTestId("arcade-title-filter").selectOption({ label: "maimai DX" });
+  await pickCustomSelect(page, page.getByLabel("区县"), "黄浦区");
+  await pickCustomSelect(page, page.getByLabel("排序字段"), "指定机种机台数");
+  await pickCustomSelect(page, page.getByTestId("arcade-title-filter"), "maimai DX");
 
   const searchRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -315,12 +325,12 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   };
   page.on("request", onRequest);
 
-  await sheet.getByLabel("省份").selectOption("310000000000");
+  await pickCustomSelect(page, sheet.getByLabel("省份"), "上海市");
   await expect(sheet.getByLabel("城市")).toBeEnabled();
-  await sheet.getByLabel("城市").selectOption("310100000000");
+  await pickCustomSelect(page, sheet.getByLabel("城市"), "上海市");
   await expect(sheet.getByLabel("区县")).toBeEnabled();
-  await sheet.getByLabel("区县").selectOption("310101000000");
-  await sheet.getByTestId("arcade-title-filter").selectOption({ label: "maimai DX" });
+  await pickCustomSelect(page, sheet.getByLabel("区县"), "黄浦区");
+  await pickCustomSelect(page, sheet.getByTestId("arcade-title-filter"), "maimai DX");
   expect(listRequestsDuringDraft).toBe(0);
   page.off("request", onRequest);
 
@@ -374,4 +384,111 @@ test("ArcadeDetailPage Ask AI Route prefills chat input and navigates to chat vi
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "Agent 对话" })).toBeVisible();
   await expect(page.locator("textarea")).toHaveValue(/Arcade One/);
+});
+
+test("ArcadeBrowser global destination picker defaults to China, adapts overseas cascade, and denoises Nearcade detail", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page, { withNearcadeOnlyShop: true });
+
+  const initialCnRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("country_code") === "CN";
+  });
+  await page.goto("/arcades");
+  await initialCnRequest;
+  await expect(page.getByTestId("arcade-list-item-10000101")).toBeVisible();
+  // Default destination is China without flag emojis, and overseas cards display clean country prefix.
+  await expect(page.getByTestId("arcade-destination-trigger")).toHaveText("中国");
+  await expect(page.getByTestId("arcade-list-item-10000101")).toContainText("日本 · 东京都 · 东京");
+  await expect(page.getByTestId("arcade-list-item-10000101")).not.toContainText("🇯🇵");
+
+  // Open Airbnb-style Destination Picker: China is pinned first and all recorded countries show together.
+  await page.getByTestId("arcade-destination-trigger").click();
+  const picker = page.getByTestId("arcade-destination-popover");
+  await expect(picker).toBeVisible();
+  await expect(picker.getByTestId("destination-country-CN")).not.toContainText("🇨🇳");
+  await expect(picker.getByTestId("destination-country-CL")).toBeVisible();
+
+  const jpRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("country_code") === "JP";
+  });
+  await picker.getByTestId("destination-country-JP").click();
+  await jpRequest;
+
+  // Sidebar adapts labels to 都道府县, hides 区县, and surfaces hot overseas cities.
+  await expect(page.getByLabel("都道府县")).toBeVisible();
+  await expect(page.getByLabel("区县")).toHaveCount(0);
+  const hotCities = page.getByTestId("arcade-overseas-hot-cities");
+  await expect(hotCities).toBeVisible();
+  await expect(hotCities).toContainText("东京");
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("国家：日本");
+  await expect(page.getByTestId("arcade-active-filters")).not.toContainText("🇯🇵");
+
+  // Clicking a hot city pill filters immediately by city_code without requiring a province first.
+  const tokyoCityRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades"
+      && url.searchParams.get("country_code") === "JP"
+      && url.searchParams.get("city_code") === "JP:64500";
+  });
+  await hotCities.getByRole("button", { name: /东京/ }).click();
+  await tokyoCityRequest;
+
+  // Sidebar custom Select can switch to Global ("全球全部") and China is listed first.
+  const countrySelect = page.getByTestId("arcade-country-filter");
+  await countrySelect.click();
+  await expect(page.getByRole("option").first()).toContainText("中国");
+  const globalRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && !url.searchParams.get("country_code");
+  });
+  await page.getByRole("option", { name: "全球全部", exact: true }).click();
+  await globalRequest;
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("国家：全球全部");
+
+  // Switching to Singapore (city-state) hides redundant province/city cascade.
+  await page.getByTestId("arcade-destination-trigger").click();
+  const sgRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades" && url.searchParams.get("country_code") === "SG";
+  });
+  await page.getByTestId("destination-country-SG").click();
+  await sgRequest;
+  await expect(page.getByText("该地区已直接展示全部机厅")).toBeVisible();
+
+  // Visiting an overseas Nearcade shop omits empty transport & empty shop comment noise.
+  await page.getByTestId("arcade-list-item-10000101").click();
+  await expect(page).toHaveURL(/\/arcade\/10000101$/);
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Tokyo Arcade");
+  await expect(page.getByText("暂无交通信息")).toHaveCount(0);
+  await expect(page.getByTestId("arcade-detail-comment")).toHaveCount(0);
+});
+
+test("ArcadeBrowser mobile destination sheet supports one-tap pilgrimage shortcut without overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAmapMock(page);
+  await installApiMocks(page, { withNearcadeOnlyShop: true });
+
+  await page.goto("/arcades");
+  await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
+
+  await page.getByTestId("arcade-destination-trigger").click();
+  const sheet = page.getByTestId("arcade-destination-sheet");
+  await expect(sheet).toBeVisible();
+
+  const tokyoShortcutRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/arcades"
+      && url.searchParams.get("country_code") === "JP"
+      && url.searchParams.get("province_code") === "JP-13"
+      && url.searchParams.get("city_code") === "JP:64500";
+  });
+  await sheet.getByTestId("destination-shortcut-tokyo").click();
+  await tokyoShortcutRequest;
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("arcade-destination-trigger")).toContainText("日本 · 东京");
+
+  const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  expect(noOverflow).toBe(true);
 });

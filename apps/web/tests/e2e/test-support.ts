@@ -584,11 +584,56 @@ export async function installApiMocks(
   await page.route("**/api/chat/sessions**", async (route) => {
     await route.fulfill({ json: [] });
   });
-  await page.route("**/api/regions/provinces", async (route) => {
-    await route.fulfill({ json: [{ code: "310000000000", name: "上海市" }] });
+  await page.route("**/api/regions/countries", async (route) => {
+    await route.fulfill({
+      json: [
+        { code: "CN", name: "中国", name_en: "China", count: 4152 },
+        { code: "US", name: "美国", name_en: "United States", count: 960 },
+        { code: "JP", name: "日本", name_en: "Japan", count: 305 },
+        { code: "GB", name: "英国", name_en: "United Kingdom", count: 218 },
+        { code: "SG", name: "新加坡", name_en: "Singapore", count: 33 },
+        { code: "CL", name: "智利", name_en: "Chile", count: 12 }
+      ]
+    });
+  });
+  await page.route("**/api/regions/provinces**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const cc = requestUrl.searchParams.get("country_code")?.toUpperCase();
+    if (cc === "JP") {
+      await route.fulfill({
+        json: [
+          { code: "JP-13", name: "东京都", count: 67 },
+          { code: "JP-27", name: "大阪府", count: 14 }
+        ]
+      });
+      return;
+    }
+    if (cc === "SG") {
+      await route.fulfill({
+        json: [{ code: "SG-01", name: "中区社区发展理事会", count: 33 }]
+      });
+      return;
+    }
+    await route.fulfill({ json: [{ code: "310000000000", name: "上海市", count: 120 }] });
   });
   await page.route("**/api/regions/cities**", async (route) => {
-    await route.fulfill({ json: [{ code: "310100000000", name: "上海市" }] });
+    const requestUrl = new URL(route.request().url());
+    const cc = requestUrl.searchParams.get("country_code")?.toUpperCase();
+    const prov = requestUrl.searchParams.get("province_code");
+    if (cc === "JP" || prov === "JP-13") {
+      await route.fulfill({
+        json: [
+          { code: "JP:64500", name: "东京", count: 45 },
+          { code: "JP:64078", name: "名古屋", count: 30 }
+        ]
+      });
+      return;
+    }
+    if (cc === "SG") {
+      await route.fulfill({ json: [{ code: "SG:104057", name: "新加坡", count: 33 }] });
+      return;
+    }
+    await route.fulfill({ json: [{ code: "310100000000", name: "上海市", count: 120 }] });
   });
   await page.route("**/api/regions/counties**", async (route) => {
     await route.fulfill({
