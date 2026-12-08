@@ -86,6 +86,7 @@ test("ArcadeBrowser submits filters, paginates results, and preserves state afte
   await pickCustomSelect(page, page.getByLabel("区县"), "黄浦区");
   await pickCustomSelect(page, page.getByLabel("排序字段"), "指定游戏种类机台数");
   await pickCustomSelect(page, page.getByTestId("arcade-title-filter"), "maimai DX");
+  await expect(page.getByTestId("arcade-result-summary")).toContainText("maimai DX机台数 · 降序");
 
   const searchRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -295,6 +296,12 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   await page.getByTestId("arcade-title-rail").getByRole("button", { name: "CHUNITHM" }).click();
   await railRequest;
   await expect(page.getByTestId("arcade-active-filters")).toContainText("游戏种类：CHUNITHM");
+
+  // The title-quantity sort option follows the selected title, and the legacy id sort is gone.
+  await page.getByLabel("排序字段").click();
+  await expect(page.getByRole("option", { name: "CHUNITHM机台数", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "编号", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // Recent search delete works cleanly.
   await searchInput.focus();

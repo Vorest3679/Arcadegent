@@ -287,7 +287,7 @@ export function formatSortSummary(sortBy: ArcadeSortBy, sortOrder: SortOrder, ti
     return sortOrder === "asc" ? "离我最近" : "距离由远到近";
   }
   if (sortBy === "title_quantity" && titleName) {
-    return `${titleName}台数 · ${dirLabel}`;
+    return `${titleName}机台数 · ${dirLabel}`;
   }
   return `${SORT_FIELD_LABELS[sortBy]} · ${dirLabel}`;
 }

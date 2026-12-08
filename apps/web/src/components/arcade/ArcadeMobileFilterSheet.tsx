@@ -29,8 +29,7 @@ const SORT_PRESETS: Array<{ value: ArcadeSortBy; label: string; requireTitle?: b
   { value: "distance", label: "离我最近" },
   { value: "arcade_count", label: "游戏种类最多" },
   { value: "updated_at", label: "最近更新" },
-  { value: "title_quantity", label: "指定游戏种类台数", requireTitle: true },
-  { value: "id", label: "按编号" }
+  { value: "title_quantity", label: "指定游戏种类台数", requireTitle: true }
 ];
 
 type ArcadeMobileFilterSheetProps = {
@@ -415,11 +414,15 @@ export function ArcadeMobileFilterSheet({
                 {SORT_PRESETS.map((preset) => {
                   const disabled = Boolean(preset.requireTitle && !draftTitle);
                   const active = draftSortBy === preset.value;
+                  const label = preset.value === "title_quantity" && draftTitle
+                    ? `${draftTitle}机台数`
+                    : preset.label;
                   return (
                     <button
                       key={preset.value}
                       type="button"
                       disabled={disabled}
+                      title={label}
                       onClick={() => handleDraftSortSelect(preset.value)}
                       className={cn(
                         "flex h-9 items-center justify-center rounded-xl border px-3 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45",
@@ -428,7 +431,7 @@ export function ArcadeMobileFilterSheet({
                           : "bg-background/60 text-foreground hover:border-primary/40"
                       )}
                     >
-                      {preset.label}
+                      <span className="truncate">{label}</span>
                     </button>
                   );
                 })}
