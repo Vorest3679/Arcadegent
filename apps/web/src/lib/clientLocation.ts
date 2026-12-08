@@ -75,7 +75,7 @@ function normalizeResolvedLocation(
 function getCurrentBrowserCoordinates(maximumAge: number): Promise<BrowserCoordinates> {
   // 调用浏览器API获取当前地理位置坐标，包装成Promise以便使用async/await语法
   if (!isBrowserLocationSupported()) {
-    return Promise.reject(new Error("browser geolocation unavailable"));
+    return Promise.reject(new Error("当前浏览器不支持定位。"));
   }
 
   return new Promise<BrowserCoordinates>((resolve, reject) => {

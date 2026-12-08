@@ -3,6 +3,7 @@ import { getArcadeDetail } from "@/api/arcadeApi";
 import { convertClientLocationToGcj02, geocodeAddressToGcj02 } from "@/lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "@/lib/amap/uri";
 import { warmupClientLocationCache } from "@/lib/clientLocation";
+import { toUserErrorText } from "@/lib/errorText";
 import { arcadeMapEngine, getArcadePointForEngine, normalizePointForEngine } from "@/lib/map/coords";
 import type { AmapRuntime } from "@/lib/map/runtime";
 import {
@@ -114,7 +115,7 @@ export function useArcadeDetailController(shopId: number | null) {
       if (requestId !== requestIdRef.current) {
         return;
       }
-      setDetailError(err instanceof Error ? err.message : "加载机厅详情失败");
+      setDetailError(toUserErrorText(err, "请稍后重试。"));
     } finally {
       if (requestId === requestIdRef.current) {
         setDetailLoading(false);

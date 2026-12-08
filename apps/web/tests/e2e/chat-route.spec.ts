@@ -63,5 +63,7 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
   }
   // The failed dispatch shows its error in the feed and gives the text back.
   await expect(page.locator('[data-kind="error"]')).toHaveCount(1);
+  await expect(page.locator('[data-kind="error"]')).toContainText("网络连接失败");
+  await expect(page.locator('[data-kind="error"]')).not.toContainText("Failed to fetch");
   await expect(page.getByPlaceholder(CHAT_INPUT)).toHaveValue("还有别的路线吗？");
 });

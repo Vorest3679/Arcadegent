@@ -18,6 +18,7 @@ import {
   writeStoredActiveSessionId
 } from "../lib/chatSessionStorage";
 import { appendError, appendUser, feedFromDetail, mergeOpenRound, withoutOpenRound } from "../lib/chatFeed";
+import { toUserErrorText } from "../lib/errorText";
 import { isRunActive, makeSessionId } from "../lib/sessionDetail";
 import { useAppStore } from "../stores/appStore";
 import { useChatFeedStore } from "../stores/chatFeedStore";
@@ -96,7 +97,7 @@ export function useChatSessionController() {
       if (!isLatest()) {
         return;
       }
-      pushError(err instanceof Error ? err.message : "停止中断会话失败，请稍后重试。");
+      pushError(toUserErrorText(err, "停止中断会话失败，请稍后重试。"));
       void loadSession(sessionId, {
         preserveStreamState: true,
         reconnectStream: false,
@@ -208,7 +209,7 @@ export function useChatSessionController() {
         await loadSession(targetId, { preserveStreamState, reconnectStream: true });
       }
     } catch (err) {
-      pushError(err instanceof Error ? err.message : "加载会话列表失败");
+      pushError(toUserErrorText(err, "加载会话列表失败，请稍后重试。"));
     } finally {
       if (showLoading) {
         sessionState().setSessionsLoading(false);
@@ -243,7 +244,7 @@ export function useChatSessionController() {
       if (!isLatest()) {
         return null;
       }
-      pushError(err instanceof Error ? err.message : "加载会话失败");
+      pushError(toUserErrorText(err, "加载会话失败，请稍后重试。"));
       options?.onFailure?.();
       return null;
     } finally {
@@ -353,7 +354,7 @@ export function useChatSessionController() {
       resetRunView();
       runState().setActiveRunId(previousRunId);
       feedState().setFeed(previousFeed);
-      pushError(err instanceof Error ? err.message : "发送失败");
+      pushError(toUserErrorText(err, "发送失败，请稍后重试。"));
     } finally {
       sessionState().setSending(false);
     }
@@ -388,7 +389,7 @@ export function useChatSessionController() {
       await deleteChatSession(sessionId, clientIdRef.current);
     } catch (err) {
       sessionState().setDeletingSessionId(null);
-      window.alert(err instanceof Error ? `删除会话失败：${err.message}` : "删除会话失败，请稍后重试。");
+      window.alert(`删除会话失败：${toUserErrorText(err, "请稍后重试。")}`);
       return;
     }
 
@@ -425,7 +426,7 @@ export function useChatSessionController() {
       applySessionPin(sessionId, updated.pinned_at ?? null);
     } catch (err) {
       applySessionPin(sessionId, previousPinnedAt);
-      pushError(err instanceof Error ? err.message : pinned ? "置顶会话失败" : "取消置顶失败");
+      pushError(toUserErrorText(err, pinned ? "置顶会话失败，请稍后重试。" : "取消置顶失败，请稍后重试。"));
     } finally {
       pinRequestsRef.current.delete(sessionId);
     }

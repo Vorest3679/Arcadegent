@@ -9,6 +9,7 @@ import type { AmapRuntime } from "../../lib/map/runtime";
 import type { GeoPoint } from "../../types";
 import { toLngLatTuple } from "../../lib/amap/coords";
 import { isAmapConfigured, loadAmapSdk } from "../../lib/amap/loader";
+import { toUserErrorText } from "../../lib/errorText";
 
 type AmapMapCanvasProps = {
   center?: GeoPoint | null;
@@ -105,7 +106,7 @@ export function AmapMapCanvas({
           return;
         }
         onRuntimeChange(null);
-        onStatusChange?.("error", error instanceof Error ? error.message : "地图加载失败");
+        onStatusChange?.("error", toUserErrorText(error, "地图加载失败，请稍后重试。"));
       }
     }
 

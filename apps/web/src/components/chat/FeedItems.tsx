@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { useInView } from "@/hooks/useInView";
 import { useSmoothText } from "@/hooks/useSmoothText";
 import type { AssistantItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/chatFeed";
+import { localizeErrorMessage } from "@/lib/errorText";
 import { mapSummary } from "@/lib/mapArtifacts";
 import { formatAgentName, formatTimeLabel, formatToolName } from "@/lib/sse/chatStream";
 import { cn } from "@/lib/utils";
@@ -249,7 +250,9 @@ export function ErrorMessage({ item }: { item: ErrorItem }) {
   return (
     <Alert variant="destructive" data-kind="error" className="bg-destructive/5">
       <CircleAlert aria-hidden="true" />
-      <AlertDescription className="text-destructive">{item.message}</AlertDescription>
+      <AlertDescription className="text-destructive">
+        {localizeErrorMessage(item.message, "会话执行失败，请稍后重试。")}
+      </AlertDescription>
     </Alert>
   );
 }

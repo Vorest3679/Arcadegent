@@ -152,6 +152,7 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   await page.goto("/arcade/999999");
   await expect(page.getByTestId("arcade-detail-error")).toBeVisible();
   await expect(page.getByText("加载机厅详情失败")).toBeVisible();
+  await expect(page.getByTestId("arcade-detail-error")).toContainText("请求的资源不存在或已被删除。");
 
   await page.goto("/arcade/invalid-id");
   await expect(page.getByTestId("arcade-detail-error")).toBeVisible();

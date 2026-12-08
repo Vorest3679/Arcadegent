@@ -268,6 +268,7 @@ test("a model-failure fallback reply survives a failed hand-over", async ({ page
   await sendChat(page);
   await waitForHandOver(page);
   await expect(page.getByText(reply, { exact: true })).toHaveCount(1);
+  await expect(page.locator('[data-kind="error"]').filter({ hasText: "模型服务暂时不可用" })).toHaveCount(1);
   await expect(page.getByPlaceholder(CHAT_INPUT)).toBeEnabled();
 });
 

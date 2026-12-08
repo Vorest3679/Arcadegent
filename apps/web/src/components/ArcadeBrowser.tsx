@@ -9,6 +9,7 @@ import {
 } from "../api/arcadeApi";
 import { isOverseasCountry } from "../lib/arcadeRegions";
 import { warmupClientLocationCache } from "../lib/clientLocation";
+import { toUserErrorText } from "../lib/errorText";
 import { shopIdOf } from "../lib/shopId";
 import { useAppStore } from "../stores/appStore";
 import { type ArcadeFilterDraft, useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
@@ -227,7 +228,7 @@ export function ArcadeBrowser() {
       if (requestId !== searchRequestIdRef.current) {
         return;
       }
-      useArcadeBrowserStore.getState().setError(err instanceof Error ? err.message : "检索机厅失败");
+      useArcadeBrowserStore.getState().setError(toUserErrorText(err, "检索机厅失败，请稍后重试。"));
     } finally {
       if (requestId === searchRequestIdRef.current) {
         useArcadeBrowserStore.getState().setLoading(false);
