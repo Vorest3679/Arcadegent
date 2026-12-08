@@ -144,10 +144,9 @@ export function ArcadeSearchPanel({
     () => [
       { value: "default", label: "综合默认" },
       { value: "distance", label: "距离优先" },
-      {
-        value: "title_quantity",
-        label: titleName ? `${titleName}机台数` : "指定游戏种类机台数"
-      },
+      ...(titleName
+        ? [{ value: "title_quantity", label: `${titleName}机台数` }]
+        : []),
       { value: "arcade_count", label: "游戏种类数" },
       { value: "updated_at", label: "更新时间" }
     ],
@@ -159,11 +158,9 @@ export function ArcadeSearchPanel({
       { value: "default", label: "综合默认" },
       { value: "distance", label: "距离优先" },
       { value: "arcade_count", label: "游戏种类数" },
-      {
-        value: "title_quantity",
-        label: titleName ? `${titleName}机台数` : "指定游戏种类台数",
-        disabled: !titleName
-      },
+      ...(titleName
+        ? [{ value: "title_quantity", label: `${titleName}机台数` }]
+        : []),
       { value: "updated_at", label: "最近更新" }
     ],
     [titleName]

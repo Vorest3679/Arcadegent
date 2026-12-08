@@ -412,6 +412,9 @@ export function ArcadeMobileFilterSheet({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {SORT_PRESETS.map((preset) => {
+                  if (preset.value === "title_quantity" && !draftTitle) {
+                    return null;
+                  }
                   const disabled = Boolean(preset.requireTitle && !draftTitle);
                   const active = draftSortBy === preset.value;
                   const label = preset.value === "title_quantity" && draftTitle

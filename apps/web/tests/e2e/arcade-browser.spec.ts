@@ -84,8 +84,14 @@ test("ArcadeBrowser submits filters, paginates results, and preserves state afte
   await pickCustomSelect(page, page.getByLabel("城市"), "上海市");
   await expect(page.getByLabel("区县")).toBeEnabled();
   await pickCustomSelect(page, page.getByLabel("区县"), "黄浦区");
-  await pickCustomSelect(page, page.getByLabel("排序字段"), "指定游戏种类机台数");
+
+  // With "全部游戏种类" selected, the title-quantity sort is hidden.
+  await page.getByLabel("排序字段").click();
+  await expect(page.getByRole("option", { name: /指定游戏种类/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   await pickCustomSelect(page, page.getByTestId("arcade-title-filter"), "maimai DX");
+  await pickCustomSelect(page, page.getByLabel("排序字段"), "maimai DX机台数");
   await expect(page.getByTestId("arcade-result-summary")).toContainText("maimai DX机台数 · 降序");
 
   const searchRequest = page.waitForRequest((request) => {
@@ -338,7 +344,9 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   await pickCustomSelect(page, sheet.getByLabel("城市"), "上海市");
   await expect(sheet.getByLabel("区县")).toBeEnabled();
   await pickCustomSelect(page, sheet.getByLabel("区县"), "黄浦区");
+  await expect(sheet.getByRole("button", { name: "指定游戏种类台数" })).toHaveCount(0);
   await pickCustomSelect(page, sheet.getByTestId("arcade-title-filter"), "maimai DX");
+  await expect(sheet.getByRole("button", { name: "maimai DX机台数" })).toBeVisible();
   expect(listRequestsDuringDraft).toBe(0);
   page.off("request", onRequest);
 
