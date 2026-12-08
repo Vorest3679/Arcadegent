@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { RouteSummary } from "../../types";
 import type { MapLibreRuntime } from "../../lib/map/runtime";
 import { normalizeRouteForEngine } from "../../lib/map/coords";
+import { createMapLibreRoutePinElement, type RoutePinKind } from "../../lib/map/markers";
 
 type UseMapLibreRouteOverlayOptions = {
   runtime: MapLibreRuntime | null;
@@ -10,14 +11,8 @@ type UseMapLibreRouteOverlayOptions = {
 };
 
 const SOURCE_ID = "arcade-route";
+const CASING_LAYER_ID = "arcade-route-casing";
 const LAYER_ID = "arcade-route-line";
-
-function routePin(label: string, className: string): HTMLSpanElement {
-  const element = document.createElement("span");
-  element.className = `maplibre-route-pin ${className}`;
-  element.textContent = label;
-  return element;
-}
 
 export function useMapLibreRouteOverlay({
   runtime,
@@ -45,6 +40,9 @@ export function useMapLibreRouteOverlay({
       try {
         if (map.getLayer?.(LAYER_ID)) {
           map.removeLayer(LAYER_ID);
+        }
+        if (map.getLayer?.(CASING_LAYER_ID)) {
+          map.removeLayer(CASING_LAYER_ID);
         }
         if (map.getSource?.(SOURCE_ID)) {
           map.removeSource(SOURCE_ID);
@@ -80,27 +78,34 @@ export function useMapLibreRouteOverlay({
             }
           });
           map.addLayer({
+            id: CASING_LAYER_ID,
+            type: "line",
+            source: SOURCE_ID,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#ffffff", "line-width": 9.5, "line-opacity": 0.94 }
+          });
+          map.addLayer({
             id: LAYER_ID,
             type: "line",
             source: SOURCE_ID,
             layout: { "line-join": "round", "line-cap": "round" },
-            paint: { "line-color": "#1f8f7a", "line-width": 5, "line-opacity": 0.9 }
+            paint: { "line-color": "#14967f", "line-width": 5.5, "line-opacity": 0.96 }
           });
         } catch {
           // A style may reject the source while it is still settling.
         }
       }
 
-      const endpoints = [
-        { point: origin, label: "起", className: "is-origin" },
-        { point: destination, label: "终", className: "is-destination" }
+      const endpoints: Array<{ point: typeof origin; kind: RoutePinKind; anchor: "center" | "bottom" }> = [
+        { point: origin, kind: "origin", anchor: "center" },
+        { point: destination, kind: "destination", anchor: "bottom" }
       ];
       if (maplibregl?.Marker) {
         markersRef.current = endpoints
           .filter((entry) => Boolean(entry.point))
           .map((entry) => {
-            const element = routePin(entry.label, entry.className);
-            return new maplibregl.Marker({ element, anchor: "center" })
+            const element = createMapLibreRoutePinElement(entry.kind);
+            return new maplibregl.Marker({ element, anchor: entry.anchor })
               .setLngLat([entry.point!.lng, entry.point!.lat])
               .addTo(map);
           });
@@ -120,7 +125,7 @@ export function useMapLibreRouteOverlay({
             [Math.min(...lngs), Math.min(...lats)],
             [Math.max(...lngs), Math.max(...lats)]
           ],
-          { padding: 48, maxZoom: 15, duration: 0 }
+          { padding: { top: 64, right: 44, bottom: 44, left: 44 }, maxZoom: 15, duration: 0 }
         );
       }
     };

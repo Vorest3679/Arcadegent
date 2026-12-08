@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import type { AmapRuntime } from "../../lib/map/runtime";
 import type { ArcadeSummary, GeoPoint } from "../../types";
 import { getArcadeGcjPoint, toLngLatTuple } from "../../lib/amap/coords";
+import { buildAmapShopMarkerHtml } from "../../lib/map/markers";
 import { shopIdOf } from "../../lib/shopId";
 
 type UseAmapShopMarkersOptions = {
@@ -25,28 +26,6 @@ type MarkerEntry = {
   point: GeoPoint;
   selected: boolean;
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function markerHtml(shop: ArcadeSummary, selected: boolean): string {
-  const shopId = escapeHtml(String(shopIdOf(shop) ?? "legacy"));
-  return `
-    <button
-      type="button"
-      class="amap-shop-marker${selected ? " is-selected" : ""}"
-      data-testid="map-marker-${shopId}"
-      data-shop-id="${shopId}"
-      aria-label="${escapeHtml(shop.name)}"
-    ></button>
-  `;
-}
 
 function attachMarker(map: any, marker: any): void {
   try {
@@ -127,7 +106,7 @@ export function useAmapShopMarkers({
     const markers = entries.map((entry) => {
       const marker = new runtime.AMap.Marker({
         position: toLngLatTuple(entry.point),
-        content: markerHtml(entry.shop, entry.selected),
+        content: buildAmapShopMarkerHtml(entry.shop, entry.selected),
         extData: { shop: entry.shop },
         anchor: "bottom-center",
         zIndex: entry.selected ? 120 : 100

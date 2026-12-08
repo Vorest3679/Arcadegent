@@ -171,7 +171,7 @@ export function MapArtifactCard({ item, onOpen }: { item: MapItem; onOpen: (key:
           <div aria-hidden="true" onClick={() => onOpen(item.key)} className="absolute inset-0 cursor-pointer" />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs text-primary shadow-sm"
+            className="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-full border border-border/60 bg-white/90 px-2.5 py-1 text-xs font-medium text-primary shadow-xs backdrop-blur-sm"
           >
             <Maximize2 className="size-3" />
             查看大图

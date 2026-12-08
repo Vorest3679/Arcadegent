@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ArcadeSummary, GeoPoint, MapEngine } from "../../types";
 import type { MapLibreRuntime } from "../../lib/map/runtime";
 import { getArcadePointForEngine } from "../../lib/map/coords";
+import { createMapLibreShopMarkerElement } from "../../lib/map/markers";
 import { shopIdOf } from "../../lib/shopId";
 
 type UseMapLibreShopMarkersOptions = {
@@ -20,22 +21,6 @@ type MarkerEntry = {
   point: GeoPoint;
   selected: boolean;
 };
-
-function markerElement(shop: ArcadeSummary, selected: boolean): HTMLButtonElement {
-  // Keep transforms off the root element because MapLibre positions markers
-  // with inline ``transform: translate(...)`` on the root node.
-  const wrapper = document.createElement("button");
-  wrapper.type = "button";
-  wrapper.className = "maplibre-shop-marker-wrap";
-  wrapper.dataset.testid = `map-marker-${shopIdOf(shop) ?? "legacy"}`;
-  wrapper.dataset.shopId = String(shopIdOf(shop) ?? "");
-  wrapper.setAttribute("aria-label", shop.name);
-
-  const pin = document.createElement("span");
-  pin.className = `maplibre-shop-marker${selected ? " is-selected" : ""}`;
-  wrapper.appendChild(pin);
-  return wrapper;
-}
 
 export function useMapLibreShopMarkers({
   runtime,
@@ -84,7 +69,7 @@ export function useMapLibreShopMarkers({
     }
 
     const markers = entries.map((entry) => {
-      const element = markerElement(entry.shop, entry.selected);
+      const element = createMapLibreShopMarkerElement(entry.shop, entry.selected);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
         onSelectShopRef.current?.(entry.shop);

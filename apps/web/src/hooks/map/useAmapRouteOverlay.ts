@@ -7,6 +7,7 @@ Hook: 在高德地图上渲染路线覆盖物，
 import { useEffect, useRef } from "react";
 import type { AmapRuntime } from "../../lib/map/runtime";
 import { normalizePointToGcj02, normalizeRoutePolyline, toLngLatTuple } from "../../lib/amap/coords";
+import { buildAmapRoutePinHtml, type RoutePinKind } from "../../lib/map/markers";
 import type { RouteSummary } from "../../types";
 
 type UseAmapRouteOverlayOptions = {
@@ -50,20 +51,30 @@ export function useAmapRouteOverlay({
       nextOverlays.push(
         new runtime.AMap.Polyline({
           path,
-          strokeColor: "#1f8f7a",
+          strokeColor: "#14967f",
           strokeWeight: 6,
-          strokeOpacity: 0.9,
+          strokeOpacity: 0.96,
+          isOutline: true,
+          outlineColor: "#ffffff",
+          borderWeight: 2,
+          showDir: true,
           lineJoin: "round",
-          lineCap: "round"
+          lineCap: "round",
+          zIndex: 110
         })
       );
     }
 
     const origin = normalizePointToGcj02(route?.origin);
     const destination = normalizePointToGcj02(route?.destination);
-    const endpoints = [
-      { point: origin, label: "起", className: "is-origin" },
-      { point: destination, label: "终", className: "is-destination" }
+    const endpoints: Array<{
+      point: ReturnType<typeof normalizePointToGcj02>;
+      kind: RoutePinKind;
+      anchor: string;
+      zIndex: number;
+    }> = [
+      { point: origin, kind: "origin", anchor: "center", zIndex: 140 },
+      { point: destination, kind: "destination", anchor: "bottom-center", zIndex: 150 }
     ];
     if (runtime.AMap.Marker) {
       endpoints.forEach((entry) => {
@@ -74,9 +85,9 @@ export function useAmapRouteOverlay({
         nextOverlays.push(
           new runtime.AMap.Marker({
             position: tuple,
-            content: `<span class="amap-route-pin ${entry.className}">${entry.label}</span>`,
-            anchor: "center",
-            zIndex: 140
+            content: buildAmapRoutePinHtml(entry.kind),
+            anchor: entry.anchor,
+            zIndex: entry.zIndex
           })
         );
       });
@@ -87,7 +98,7 @@ export function useAmapRouteOverlay({
       runtime.map.add(overlaysRef.current);
     }
     if (overlaysRef.current.length > 1 && typeof runtime.map.setFitView === "function") {
-      runtime.map.setFitView(overlaysRef.current);
+      runtime.map.setFitView(overlaysRef.current, false, [56, 40, 36, 40]);
     }
 
     return () => {
