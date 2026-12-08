@@ -100,7 +100,7 @@ export function ArcadeResultCard({
           ) : item.arcade_count > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-foreground/85">
               <Gamepad2 className="size-3 text-primary" aria-hidden="true" />
-              {totalMachines ? `${item.arcade_count} 种 · ${totalMachines} 台` : `${item.arcade_count} 种机种`}
+              {totalMachines ? `${item.arcade_count} 种 · ${totalMachines} 台` : `${item.arcade_count} 个游戏种类`}
             </span>
           ) : null}
 
@@ -187,7 +187,7 @@ export function ArcadeEmptyState({
         <h3 className="text-base font-semibold text-foreground">没有找到符合条件的机厅</h3>
         <p className="text-sm text-muted-foreground">
           {hasCustomFilters
-            ? "可以尝试放宽地区范围、更换关键词或切换热门机种重新检索。"
+            ? "可以尝试放宽地区范围、更换关键词或切换热门游戏种类重新检索。"
             : "当前目录暂无可展示的机厅，请稍后重试。"}
         </p>
       </div>
@@ -198,7 +198,7 @@ export function ArcadeEmptyState({
         </Button>
       ) : null}
       <div className="grid gap-2 pt-2">
-        <span className="text-xs text-muted-foreground">或者试试按热门机种探索</span>
+        <span className="text-xs text-muted-foreground">或者试试按热门游戏种类探索</span>
         <div className="flex flex-wrap justify-center gap-1.5">
           {POPULAR_ARCADE_TITLES.slice(0, 6).map((title) => (
             <button

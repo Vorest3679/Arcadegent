@@ -37,7 +37,7 @@ export function ArcadeTitleRail({
         )}
       >
         <LayoutGrid className="size-3.5" aria-hidden="true" />
-        <span>全部机种</span>
+        <span>全部游戏种类</span>
       </button>
 
       {isCustomSelected ? (

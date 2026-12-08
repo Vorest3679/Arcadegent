@@ -69,7 +69,7 @@ export function ArcadeActiveFilters({
   if (titleName) {
     chips.push({
       key: "titleName",
-      label: `机种：${titleName}`,
+      label: `游戏种类：${titleName}`,
       onRemove: onRemoveTitleName
     });
   }

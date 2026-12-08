@@ -84,7 +84,7 @@ test("ArcadeBrowser submits filters, paginates results, and preserves state afte
   await pickCustomSelect(page, page.getByLabel("城市"), "上海市");
   await expect(page.getByLabel("区县")).toBeEnabled();
   await pickCustomSelect(page, page.getByLabel("区县"), "黄浦区");
-  await pickCustomSelect(page, page.getByLabel("排序字段"), "指定机种机台数");
+  await pickCustomSelect(page, page.getByLabel("排序字段"), "指定游戏种类机台数");
   await pickCustomSelect(page, page.getByTestId("arcade-title-filter"), "maimai DX");
 
   const searchRequest = page.waitForRequest((request) => {
@@ -258,12 +258,12 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   const recentSection = page.getByTestId("arcade-recent-searches");
   await expect(recentSection).toBeVisible();
   await expect(recentSection).toContainText("星际传奇");
-  await expect(page.getByTestId("arcade-search-popover")).not.toContainText("热门机种直达");
+  await expect(page.getByTestId("arcade-search-popover")).not.toContainText("热门游戏种类直达");
 
   // Typing a Chinese alias surfaces title suggestions with WebP icons.
   await searchInput.fill("舞萌");
   const popover = page.getByTestId("arcade-search-popover");
-  await expect(popover).toContainText("按机种筛选");
+  await expect(popover).toContainText("按游戏种类筛选");
   const titleSuggestionRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
     return url.pathname === "/api/arcades" && url.searchParams.get("title_name") === "maimai DX";
@@ -272,7 +272,7 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   await titleSuggestionRequest;
 
   // Filtered title is highlighted first on matching result cards and shown as an active filter chip.
-  await expect(page.getByTestId("arcade-active-filters")).toContainText("机种：maimai DX");
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("游戏种类：maimai DX");
   await expect(
     page.getByTestId("arcade-list-item-101").locator('[data-testid="arcade-title-icon"][data-highlighted="true"]')
   ).toBeVisible();
@@ -282,7 +282,7 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
     const url = new URL(request.url());
     return url.pathname === "/api/arcades" && !url.searchParams.get("title_name");
   });
-  await page.getByRole("button", { name: "移除筛选：机种：maimai DX" }).click();
+  await page.getByRole("button", { name: "移除筛选：游戏种类：maimai DX" }).click();
   await clearTitleRequest;
   await expect(page.getByTestId("arcade-active-filters")).toHaveCount(0);
 
@@ -293,7 +293,7 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   });
   await page.getByTestId("arcade-title-rail").getByRole("button", { name: "CHUNITHM" }).click();
   await railRequest;
-  await expect(page.getByTestId("arcade-active-filters")).toContainText("机种：CHUNITHM");
+  await expect(page.getByTestId("arcade-active-filters")).toContainText("游戏种类：CHUNITHM");
 
   // Recent search delete works cleanly.
   await searchInput.focus();

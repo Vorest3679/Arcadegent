@@ -272,8 +272,8 @@ export function orderTitlesWithHighlightFirst(
 export const SORT_FIELD_LABELS: Record<ArcadeSortBy, string> = {
   default: "综合默认",
   distance: "距离优先",
-  arcade_count: "机种数量",
-  title_quantity: "指定机种台数",
+  arcade_count: "游戏种类数量",
+  title_quantity: "指定游戏种类台数",
   updated_at: "最近更新",
   id: "机厅编号"
 };

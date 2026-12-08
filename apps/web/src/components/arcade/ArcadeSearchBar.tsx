@@ -285,7 +285,7 @@ export function ArcadeSearchBar({
                 <div className="grid gap-1.5 border-t pt-2.5">
                   <div className="flex items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground">
                     <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                    <span>按机种筛选</span>
+                    <span>按游戏种类筛选</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 px-1">
                     {titleSuggestions.map((title) => (

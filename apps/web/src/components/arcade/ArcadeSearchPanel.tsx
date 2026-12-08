@@ -144,8 +144,8 @@ export function ArcadeSearchPanel({
     () => [
       { value: "default", label: "综合默认" },
       { value: "distance", label: "距离优先" },
-      { value: "title_quantity", label: "指定机种机台数" },
-      { value: "arcade_count", label: "机种数" },
+      { value: "title_quantity", label: "指定游戏种类机台数" },
+      { value: "arcade_count", label: "游戏种类数" },
       { value: "updated_at", label: "更新时间" },
       { value: "id", label: "编号" }
     ],
@@ -156,8 +156,8 @@ export function ArcadeSearchPanel({
     () => [
       { value: "default", label: "综合默认" },
       { value: "distance", label: "距离优先" },
-      { value: "arcade_count", label: "机种数" },
-      { value: "title_quantity", label: "指定机种台数", disabled: !titleName },
+      { value: "arcade_count", label: "游戏种类数" },
+      { value: "title_quantity", label: "指定游戏种类台数", disabled: !titleName },
       { value: "updated_at", label: "最近更新" },
       { value: "id", label: "编号" }
     ],
@@ -221,7 +221,7 @@ export function ArcadeSearchPanel({
               探索全球音游机厅
             </h2>
             <p className="text-xs text-muted-foreground sm:text-sm">
-              支持全球 {countries.length > 1 ? `${countries.length} 个国家与地区` : "多地区"} 检索，按目的地、热门机种或店名快速发现机厅。
+              支持全球 {countries.length > 1 ? `${countries.length} 个国家与地区` : "多地区"} 检索，按目的地、热门游戏种类或店名快速发现机厅。
             </p>
           </div>
           {hasLoaded ? (

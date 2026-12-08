@@ -194,8 +194,8 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
             <p className="truncate text-sm font-semibold text-foreground">{ctrl.selectedArcade.name}</p>
             <p className="truncate text-xs text-muted-foreground">
               {ctrl.selectedDetail
-                ? `${ctrl.selectedDetail.arcades.length} 种机种`
-                : `${ctrl.selectedArcade.arcade_count} 种机种`}
+                ? `${ctrl.selectedDetail.arcades.length} 个游戏种类`
+                : `${ctrl.selectedArcade.arcade_count} 个游戏种类`}
               {ctrl.totalMachines ? ` · 共 ${ctrl.totalMachines} 台` : ""}
             </p>
           </div>

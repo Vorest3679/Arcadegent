@@ -44,7 +44,7 @@ export function ArcadeTitleIcon({
 }: ArcadeTitleIconProps) {
   const [failed, setFailed] = useState(false);
   const src = resolveTitleIconUrl(titleName);
-  const label = titleName?.trim() || "未知机种";
+  const label = titleName?.trim() || "未知游戏种类";
   const hasQty = typeof quantity === "number" && quantity > 0;
   const tooltip = hasQty ? `${label} ×${quantity}` : label;
 
@@ -156,7 +156,7 @@ export function ArcadeTitleStrip({
     if (arcadeCount > 0) {
       return (
         <span className={cn("inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground", className)}>
-          机种 {arcadeCount}
+          游戏种类 {arcadeCount}
         </span>
       );
     }

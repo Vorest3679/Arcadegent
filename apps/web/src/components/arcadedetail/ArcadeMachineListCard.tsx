@@ -64,8 +64,8 @@ export function ArcadeMachineListCard({
                 <Input
                   value={machineFilter}
                   onChange={(event) => setMachineFilter(event.target.value)}
-                  placeholder="筛选店内机种..."
-                  aria-label="筛选店内机种"
+                  placeholder="筛选店内游戏种类..."
+                  aria-label="筛选店内游戏种类"
                   className="h-8 rounded-lg bg-background/60 pl-8 text-xs"
                 />
               </div>
@@ -88,7 +88,7 @@ export function ArcadeMachineListCard({
                     <div className="min-w-0 flex-1 grid gap-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <b className="leading-snug font-semibold text-foreground">
-                          {item.title_name || "未知机种"}
+                          {item.title_name || "未知游戏种类"}
                         </b>
                         {typeof item.quantity === "number" && item.quantity > 0 ? (
                           <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-primary">

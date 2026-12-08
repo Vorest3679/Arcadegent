@@ -93,7 +93,7 @@ export function ArcadeDetailHero({
             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
               <span className="inline-flex items-center gap-1.5 rounded-xl border bg-card/90 px-3 py-1.5 font-medium text-foreground">
                 <Gamepad2 className="size-3.5 text-primary" aria-hidden="true" />
-                <span>{detail ? detail.arcades.length : arcade.arcade_count} 种机种</span>
+                <span>{detail ? detail.arcades.length : arcade.arcade_count} 个游戏种类</span>
                 {totalMachines ? (
                   <span className="text-muted-foreground">· 共 {totalMachines} 台</span>
                 ) : null}

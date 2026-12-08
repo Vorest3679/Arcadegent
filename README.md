@@ -10,7 +10,7 @@ QQ群：1091316877
 - Agent 对话：支持机厅搜索、附近推荐、导航路线三类意图，前端默认使用异步会话派发和 SSE 实时事件流。
 - 实时过程展示：会话会推送 `session.started`、`subagent.changed`、`tool.*`、`navigation.route_ready`、`domain.arcade.results_ready`（候选机厅）、`assistant.token`、`assistant.completed` 等事件；每次派发对应一个 run，流中的 `run.state` 控制事件标记运行状态，详见 [会话运行生命周期与 SSE](docs/dev-details/会话运行生命周期与SSE.md)。
 - 地图化结果：聊天路线和机厅浏览都能渲染高德地图点位、路线卡片，并提供 Web 高德查看和唤起高德导航链接。
-- 机厅浏览器：支持机厅名称、地区级联、省市区筛选、只看有机台、更新时间/机种数/指定机种机台数排序、分页和门店详情。
+- 机厅浏览器：支持机厅名称、地区级联、省市区筛选、只看有机台、更新时间/游戏种类数/指定游戏种类机台数排序、分页和门店详情。
 - 会话管理：支持历史会话列表、按标题/预览/机厅 artifacts 搜索（含拼音）、详情加载、运行中重连和删除会话。
 - 地理能力：支持浏览器定位缓存、高德逆地理编码、机厅坐标缓存、无坐标机厅的区域级地图回退。
 - Agent 工具系统：内置 DB 查询、地理解析、路线规划、总结工具，同时支持启动时发现 MCP 工具并投影为 `mcp__*`。
@@ -577,9 +577,9 @@ python -m scripts.etl.sync_supabase \
 
 `sync_supabase.py` 通过 Supabase PostgREST 写入 `arcade_shops`、`arcade_titles` 和 `ingest_runs`；`--shop-ids`/`--limit` 只用于分批验证。`SUPABASE_SERVICE_ROLE_KEY` 只允许在后端或本地脚本环境使用，不要写入前端环境变量或提交到仓库。
 
-### 4. 可选补全机种图标
+### 4. 可选补全游戏种类图标
 
-如需下载机种标题图标并把本地文件字段合并回 JSON / JSONL，可使用：
+如需下载游戏种类标题图标并把本地文件字段合并回 JSON / JSONL，可使用：
 
 ```bash
 python scripts/add_title_icons.py \

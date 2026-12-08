@@ -142,7 +142,7 @@ export function ArcadeFilterSidebar({
 
   const titleOptions = useMemo<SelectOptionItem[]>(
     () => [
-      { value: "", label: "全部机种" },
+      { value: "", label: "全部游戏种类" },
       ...ARCADE_TITLE_OPTIONS.map((title) => ({
         value: title,
         label: title,
@@ -268,18 +268,18 @@ export function ArcadeFilterSidebar({
           </div>
         </FilterBlock>
 
-        <FilterBlock icon={<Gamepad2 className="size-3.5" aria-hidden="true" />} title="机种目录">
+        <FilterBlock icon={<Gamepad2 className="size-3.5" aria-hidden="true" />} title="游戏种类目录">
           <div className="grid gap-1">
             <Label htmlFor={titleSelectId} className="text-xs font-normal text-muted-foreground">
-              全部机种（含海外与冷门机台）
+              全部游戏种类（含海外与冷门机台）
             </Label>
             <CustomSelect
               id={titleSelectId}
-              aria-label="全部机种"
+              aria-label="全部游戏种类"
               data-testid="arcade-title-filter"
               value={titleName}
               options={titleOptions}
-              placeholder="全部机种"
+              placeholder="全部游戏种类"
               onValueChange={(nextTitle) => onApplyPatch({ titleName: nextTitle })}
               className="bg-background/60"
             />

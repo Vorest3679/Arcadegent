@@ -27,9 +27,9 @@ import { ARCADE_TITLE_OPTIONS, POPULAR_ARCADE_TITLES } from "./titleOptions";
 const SORT_PRESETS: Array<{ value: ArcadeSortBy; label: string; requireTitle?: boolean }> = [
   { value: "default", label: "综合默认" },
   { value: "distance", label: "离我最近" },
-  { value: "arcade_count", label: "机种最多" },
+  { value: "arcade_count", label: "游戏种类最多" },
   { value: "updated_at", label: "最近更新" },
-  { value: "title_quantity", label: "指定机种台数", requireTitle: true },
+  { value: "title_quantity", label: "指定游戏种类台数", requireTitle: true },
   { value: "id", label: "按编号" }
 ];
 
@@ -344,7 +344,7 @@ export function ArcadeMobileFilterSheet({
 
   const titleOptions = useMemo<SelectOptionItem[]>(
     () => [
-      { value: "", label: "全部机种" },
+      { value: "", label: "全部游戏种类" },
       ...ARCADE_TITLE_OPTIONS.map((title) => ({
         value: title,
         label: title,
@@ -371,7 +371,7 @@ export function ArcadeMobileFilterSheet({
             筛选与排序
           </SheetTitle>
           <SheetDescription className="text-xs">
-            选择国家/地区、机种与排序规则，点击底部按钮应用筛选。
+            选择国家/地区、游戏种类与排序规则，点击底部按钮应用筛选。
           </SheetDescription>
         </SheetHeader>
 
@@ -555,7 +555,7 @@ export function ArcadeMobileFilterSheet({
             <section className="grid gap-2.5 border-t pt-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground/90">
                 <Gamepad2 className="size-3.5 text-primary" aria-hidden="true" />
-                <span>机种筛选</span>
+                <span>游戏种类筛选</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {POPULAR_ARCADE_TITLES.slice(0, 8).map((title) => {
@@ -580,15 +580,15 @@ export function ArcadeMobileFilterSheet({
               </div>
               <div className="grid gap-1">
                 <Label htmlFor={titleSelectId} className="text-xs font-normal text-muted-foreground">
-                  全部机种列表
+                  全部游戏种类列表
                 </Label>
                 <CustomSelect
                   id={titleSelectId}
-                  aria-label="全部机种列表"
+                  aria-label="全部游戏种类列表"
                   data-testid="arcade-title-filter"
                   value={draftTitle}
                   options={titleOptions}
-                  placeholder="全部机种"
+                  placeholder="全部游戏种类"
                   onValueChange={setDraftTitle}
                   className="bg-background/60"
                 />
