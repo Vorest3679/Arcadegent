@@ -130,7 +130,7 @@ test("a planned route shows its map thumbnail before the run ends", async ({ pag
   await expect(page.getByTestId("map-preview").locator("[data-mock-amap-root]")).toHaveCount(1);
   await openMapPanel(page);
   await expect(page.getByTestId("agent-route-card")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "从当前位置前往 Arcade One" })).toBeVisible();
+  await expect(page.getByTestId("map-panel").getByText("Arcade One", { exact: true })).toBeVisible();
 
   await page.getByTestId("map-panel").getByRole("button", { name: "关闭" }).click();
   await expect(page.getByTestId("map-panel")).toHaveCount(0);

@@ -60,17 +60,6 @@ function routeModeToUriMode(mode?: string | null): "walk" | "car" {
   return normalized === "driving" || normalized === "drive" || normalized === "car" ? "car" : "walk";
 }
 
-function routeModeLabel(mode?: string | null): string {
-  const normalized = mode?.toLowerCase();
-  if (normalized === "driving" || normalized === "drive" || normalized === "car") {
-    return "驾车";
-  }
-  if (normalized === "walking" || normalized === "walk") {
-    return "步行";
-  }
-  return mode || "路线";
-}
-
 function formatDistance(distance?: number | null): string {
   if (typeof distance !== "number" || !Number.isFinite(distance)) {
     return "距离待确认";
@@ -158,20 +147,6 @@ export const AgentMapCard = memo(function AgentMapCard({
   const clientOrigin = normalizePointForEngine(clientPoint(artifacts), engine);
   const routeOrigin = normalizedRoute?.origin ?? clientOrigin;
   const fallbackShop = destination ?? selectedShop;
-  const title =
-    readPayloadString(artifacts.view_payload, "title")
-    ?? (isRoutePending
-      ? "正在规划路线"
-      : hasRoute
-      ? `前往 ${destination?.name ?? "目标机厅"}`
-      : artifacts.shops.length
-        ? "候选机厅地图"
-        : "地图卡片");
-  const subtitle = hasRoute
-    ? `${routeModeLabel(normalizedRoute?.mode)} · ${formatDistance(normalizedRoute?.distance_m)} · ${formatDuration(normalizedRoute?.duration_s)}`
-    : isRoutePending
-      ? "正在确认起点、终点并计算导航路径"
-    : `${artifacts.shops.length} 个候选机厅，${artifacts.shops.filter((shop) => getArcadePointForEngine(shop, engine)).length} 个可定位`;
   const mapCenter = hasRoute
     ? destinationPoint ?? routeOrigin ?? selectedPoint
     : selectedPoint ?? getArcadePointForEngine(firstShopOnMap(artifacts.shops, engine), engine);
@@ -371,19 +346,6 @@ export const AgentMapCard = memo(function AgentMapCard({
 
   return (
     <section className="grid gap-3" data-testid={isRouteScene ? "agent-route-card" : "agent-candidates-card"}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs tracking-wider text-muted-foreground">{isRouteScene ? "路线卡片" : "候选地图"}</p>
-          <h3 className="mt-0.5 text-base font-semibold">{title}</h3>
-          <span className="text-sm text-muted-foreground">{subtitle}</span>
-        </div>
-        {artifacts.route_pending ? (
-          <Badge variant="outline" className="shrink-0 border-highlight/40 bg-highlight-soft text-highlight-foreground">
-            渐进展示
-          </Badge>
-        ) : null}
-      </div>
-
       <div className="relative min-w-0">
         {isRoutePending ? (
           <div className={engine === "maplibre" ? "maplibre-canvas-shell" : "amap-canvas-shell"} data-testid="agent-route-pending">
