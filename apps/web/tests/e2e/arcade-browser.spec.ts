@@ -325,6 +325,27 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   await expect(page.getByTestId("arcade-list-item-101")).toBeVisible();
   await expect(page.getByTestId("arcade-mobile-toolbar")).toBeVisible();
 
+  // The title rail stays a single row: "全部游戏种类" is pinned while the rest scrolls horizontally.
+  const titleRail = page.getByTestId("arcade-title-rail");
+  const titleRailScroll = page.getByTestId("arcade-title-rail-scroll");
+  const railMetrics = await titleRailScroll.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth
+  }));
+  expect(railMetrics.scrollWidth).toBeGreaterThan(railMetrics.clientWidth);
+  const railHeight = (await titleRail.boundingBox())?.height ?? Number.POSITIVE_INFINITY;
+  expect(railHeight).toBeLessThanOrEqual(56);
+  const allTitlesButton = titleRail.getByRole("button", { name: "全部游戏种类" });
+  const allTitlesBeforeScroll = await allTitlesButton.boundingBox();
+  await titleRailScroll.evaluate((el) => {
+    el.scrollLeft = 300;
+  });
+  const allTitlesAfterScroll = await allTitlesButton.boundingBox();
+  expect(allTitlesAfterScroll?.x).toBeCloseTo(allTitlesBeforeScroll?.x ?? Number.NaN, 0);
+  await titleRailScroll.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+
   // Open mobile bottom filter sheet.
   await page.getByTestId("arcade-mobile-filter-trigger").click();
   const sheet = page.getByTestId("arcade-mobile-filter-sheet");

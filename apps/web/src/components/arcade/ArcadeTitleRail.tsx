@@ -20,7 +20,7 @@ export function ArcadeTitleRail({
 
   return (
     <div
-      className="flex min-w-0 flex-wrap items-center gap-2"
+      className="flex min-w-0 flex-nowrap items-center gap-2 lg:flex-wrap"
       data-testid="arcade-title-rail"
     >
       <button
@@ -29,7 +29,7 @@ export function ArcadeTitleRail({
         aria-pressed={selectedTitle === ""}
         onClick={() => onSelectTitle("")}
         className={cn(
-          "inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-all",
+          "inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-all",
           "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
           selectedTitle === ""
             ? "border-primary bg-primary text-primary-foreground shadow-xs"
@@ -40,41 +40,46 @@ export function ArcadeTitleRail({
         <span>全部游戏种类</span>
       </button>
 
-      {isCustomSelected ? (
-        <button
-          type="button"
-          disabled={disabled}
-          aria-pressed
-          onClick={() => onSelectTitle("")}
-          className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-primary bg-primary pr-3 pl-2 text-xs font-medium text-primary-foreground shadow-xs transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <ArcadeTitleIcon titleName={selectedTitle} size="xs" fallbackStyle="tile" />
-          <span>{selectedTitle}</span>
-        </button>
-      ) : null}
-
-      {POPULAR_ARCADE_TITLES.map((title) => {
-        const active = selectedTitle === title;
-        return (
+      <div
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:contents"
+        data-testid="arcade-title-rail-scroll"
+      >
+        {isCustomSelected ? (
           <button
-            key={title}
             type="button"
             disabled={disabled}
-            aria-pressed={active}
-            onClick={() => onSelectTitle(active ? "" : title)}
-            className={cn(
-              "inline-flex h-8.5 items-center gap-1.5 rounded-full border pr-3 pl-2 text-xs font-medium transition-all",
-              "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
-              active
-                ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                : "bg-card/90 text-foreground hover:border-primary/40 hover:bg-accent/50"
-            )}
+            aria-pressed
+            onClick={() => onSelectTitle("")}
+            className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border border-primary bg-primary pr-3 pl-2 text-xs font-medium whitespace-nowrap text-primary-foreground shadow-xs transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
-            <span>{title}</span>
+            <ArcadeTitleIcon titleName={selectedTitle} size="xs" fallbackStyle="tile" />
+            <span>{selectedTitle}</span>
           </button>
-        );
-      })}
+        ) : null}
+
+        {POPULAR_ARCADE_TITLES.map((title) => {
+          const active = selectedTitle === title;
+          return (
+            <button
+              key={title}
+              type="button"
+              disabled={disabled}
+              aria-pressed={active}
+              onClick={() => onSelectTitle(active ? "" : title)}
+              className={cn(
+                "inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-2 text-xs font-medium whitespace-nowrap transition-all",
+                "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+                active
+                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  : "bg-card/90 text-foreground hover:border-primary/40 hover:bg-accent/50"
+              )}
+            >
+              <ArcadeTitleIcon titleName={title} size="xs" fallbackStyle="tile" />
+              <span>{title}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
