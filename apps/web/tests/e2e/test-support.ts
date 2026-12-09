@@ -799,10 +799,55 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
       }
     });
   });
+  // Voice input is off unless a test installs explicit speech mocks.
+  await page.route("**/api/speech/config", async (route) => {
+    await route.fulfill({
+      json: { enabled: false, max_duration_seconds: 120, max_audio_bytes: 8 * 1024 * 1024 }
+    });
+  });
 
   return {
     detailCalls: () => detailCalls
   };
+}
+
+export type SpeechMockOptions = {
+  enabled?: boolean;
+  transcript?: string;
+  failureStatus?: number;
+  failureDetail?: string;
+  maxDurationSeconds?: number;
+};
+
+// Records every upload so tests can assert the browser sent a WAV container.
+export async function installSpeechMocks(page: Page, options: SpeechMockOptions = {}) {
+  const uploads: Buffer[] = [];
+  await page.route("**/api/speech/config", async (route) => {
+    await route.fulfill({
+      json: {
+        enabled: options.enabled ?? true,
+        max_duration_seconds: options.maxDurationSeconds ?? 120,
+        max_audio_bytes: 8 * 1024 * 1024
+      }
+    });
+  });
+  await page.route("**/api/speech/transcriptions", async (route) => {
+    const body = route.request().postDataBuffer();
+    if (body) {
+      uploads.push(body);
+    }
+    if (options.failureDetail) {
+      await route.fulfill({
+        status: options.failureStatus ?? 500,
+        json: { detail: options.failureDetail }
+      });
+      return;
+    }
+    await route.fulfill({
+      json: { text: options.transcript ?? "上海有哪些机厅", duration_ms: 1200 }
+    });
+  });
+  return { uploads };
 }
 
 // Feed items carry their kind and state as data attributes.

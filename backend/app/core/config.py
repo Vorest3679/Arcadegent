@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 
 _WINDOWS_ABS_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
@@ -49,6 +51,19 @@ def _env_bool(name: str, default: bool) -> bool:
     if raw is None:
         return default
     return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _is_deepseek_url(url_like: str) -> bool:
+    try:
+        parsed = urlparse(url_like)
+    except ValueError:
+        return False
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or not re.fullmatch(r"[a-z0-9.-]+", host):
+        return False
+    return host == "deepseek.com" or host.endswith(".deepseek.com")
 
 
 def _choice(name: str, default: str, allowed: set[str]) -> str:
@@ -107,6 +122,14 @@ class Settings:
     llm_temperature: float = 0.2
     llm_max_tokens: int = 500
     llm_stream: bool = False
+    asr_enabled: bool = True
+    # Empty falls back to LLM_API_KEY when LLM_BASE_URL points at DeepSeek.
+    asr_api_key: str = ""
+    asr_base_url: str = "https://api.deepseek.com"
+    asr_timeout_seconds: float = 60.0
+    asr_max_audio_bytes: int = 8 * 1024 * 1024
+    asr_max_duration_seconds: float = 120.0
+    asr_requests_per_minute: int = 15
     agent_max_steps: int = 20
     agent_context_window: int = 24
     agent_provider_profiles_file: Path = _AGENT_HOST_DIR / "provider_profiles.yaml"
@@ -138,6 +161,42 @@ class Settings:
         arcade_data_source = os.getenv("ARCADE_DATA_SOURCE", cls.arcade_data_source).strip().lower()
         if arcade_data_source not in {"jsonl", "supabase"}:
             raise ValueError(f"invalid_arcade_data_source:{arcade_data_source}")
+        llm_api_key = os.getenv("LLM_API_KEY", cls.llm_api_key)
+        llm_base_url = os.getenv("LLM_BASE_URL", cls.llm_base_url)
+        # Speech input calls DeepSeek's ASR endpoint. Reuse the chat key only
+        # when both providers are DeepSeek hosts; never forward the chat key to
+        # a custom ASR proxy or a lookalike host.
+        asr_base_url = os.getenv("ASR_BASE_URL", cls.asr_base_url).strip()
+        asr_api_key = os.getenv("ASR_API_KEY", cls.asr_api_key).strip()
+        if (
+            not asr_api_key
+            and _is_deepseek_url(llm_base_url)
+            and _is_deepseek_url(asr_base_url)
+        ):
+            asr_api_key = llm_api_key.strip()
+        asr_timeout_seconds = float(
+            os.getenv("ASR_TIMEOUT_SECONDS", str(cls.asr_timeout_seconds))
+        )
+        if not math.isfinite(asr_timeout_seconds) or asr_timeout_seconds <= 0:
+            raise ValueError("invalid_asr_timeout_seconds")
+        asr_max_audio_bytes = int(
+            os.getenv("ASR_MAX_AUDIO_BYTES", str(cls.asr_max_audio_bytes))
+        )
+        if asr_max_audio_bytes <= 0:
+            raise ValueError("invalid_asr_max_audio_bytes")
+        asr_max_duration_seconds = float(
+            os.getenv("ASR_MAX_DURATION_SECONDS", str(cls.asr_max_duration_seconds))
+        )
+        if (
+            not math.isfinite(asr_max_duration_seconds)
+            or asr_max_duration_seconds <= 0
+        ):
+            raise ValueError("invalid_asr_max_duration_seconds")
+        asr_requests_per_minute = int(
+            os.getenv("ASR_REQUESTS_PER_MINUTE", str(cls.asr_requests_per_minute))
+        )
+        if asr_requests_per_minute < 1:
+            raise ValueError("invalid_asr_requests_per_minute")
         return cls(
             app_name=os.getenv("APP_NAME", cls.app_name),
             app_version=os.getenv("APP_VERSION", cls.app_version),
@@ -164,7 +223,7 @@ class Settings:
                 "ENABLE_PROVIDER_FALLBACK", cls.enable_provider_fallback
             ),
             llm_api_key=os.getenv("LLM_API_KEY", cls.llm_api_key),
-            llm_base_url=os.getenv("LLM_BASE_URL", cls.llm_base_url),
+            llm_base_url=llm_base_url,
             llm_model=os.getenv("LLM_MODEL", cls.llm_model),
             llm_timeout_seconds=float(
                 os.getenv("LLM_TIMEOUT_SECONDS", str(cls.llm_timeout_seconds))
@@ -176,6 +235,13 @@ class Settings:
                 os.getenv("LLM_MAX_TOKENS", str(cls.llm_max_tokens))
             ),
             llm_stream=_env_bool("LLM_STREAM", cls.llm_stream),
+            asr_enabled=_env_bool("ASR_ENABLED", cls.asr_enabled),
+            asr_api_key=asr_api_key,
+            asr_base_url=asr_base_url,
+            asr_timeout_seconds=asr_timeout_seconds,
+            asr_max_audio_bytes=asr_max_audio_bytes,
+            asr_max_duration_seconds=asr_max_duration_seconds,
+            asr_requests_per_minute=asr_requests_per_minute,
             agent_max_steps=int(
                 os.getenv("AGENT_MAX_STEPS", str(cls.agent_max_steps))
             ),

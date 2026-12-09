@@ -17,12 +17,12 @@ export default defineConfig({
     { name: "desktop" },
     {
       name: "mobile-iphone",
-      testMatch: /chat-process\.spec\.ts/,
+      testMatch: /(chat-process|voice-input)\.spec\.ts/,
       use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" }
     },
     {
       name: "mobile-pixel",
-      testMatch: /chat-process\.spec\.ts/,
+      testMatch: /(chat-process|voice-input)\.spec\.ts/,
       use: { ...devices["Pixel 7"] }
     }
   ],

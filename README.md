@@ -136,6 +136,15 @@ LLM_TEMPERATURE=0.2
 LLM_MAX_TOKENS=500
 LLM_STREAM=false
 
+# 语音输入：默认复用 DeepSeek 聊天 key 调用 ASR；音频不落盘。
+ASR_ENABLED=true
+ASR_API_KEY=
+ASR_BASE_URL=https://api.deepseek.com
+ASR_TIMEOUT_SECONDS=60
+ASR_MAX_AUDIO_BYTES=8388608
+ASR_MAX_DURATION_SECONDS=120
+ASR_REQUESTS_PER_MINUTE=15
+
 AGENT_MAX_STEPS=20
 AGENT_CONTEXT_WINDOW=24
 AGENT_PROVIDER_PROFILE=default
@@ -173,6 +182,7 @@ ARCADE_GEO_REQUEST_TIMEOUT_SECONDS=1.2
 - `ARCADE_DATA_SOURCE=supabase` 时必须配置 `SUPABASE_URL`，以及 `SUPABASE_ANON_KEY` 或 `SUPABASE_SERVICE_ROLE_KEY`。缺少配置会启动失败，不会静默回退 JSONL。
 - 聊天会话（`chat_sessions`）现在持久化到 Supabase，后端启动时必须配置 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`；该 key 不要暴露给浏览器端。
 - `LLM_API_KEY` 为空时服务可以启动，机厅列表接口也可使用，但 Agent 对话不会产生有意义的模型编排结果。API Key需要使用兼容OpenAI的接口，建议使用DeepSeek的API。
+- 语音输入后端调用 DeepSeek ASR（`POST /v1/tools/asr`）。`ASR_API_KEY` 留空且 `LLM_BASE_URL`、`ASR_BASE_URL` 的主机都属于 `deepseek.com` 时自动复用 `LLM_API_KEY`；自定义 ASR 代理或其他厂商的 key 不会被转发。浏览器通过输入框右侧的麦克风按钮切换文字/语音输入；语音模式下按住“按住说话”按钮或空格录音，浏览器以 WebM/Opus（Safari 为 MP4/AAC）录制并上传，后端用 PyAV 解码为 16 kHz 单声道 WAV 后转发 ASR，识别结果回填输入框并自动切回文字输入、不自动发送；浏览器不支持 MediaRecorder 或非安全上下文时，麦克风按钮以禁用浅色显示。音频在内存中解码与转码，不写入应用存储。DeepSeek ASR 当前不支持流式输出和原生热词，单次音频上限 120 秒 / 8 MiB。未配置 key 或 `ASR_ENABLED=false` 时前端不显示语音按钮。语音接口默认每来源 IP 每分钟 15 次（`ASR_REQUESTS_PER_MINUTE` 必须不小于 1）；通过代理部署时与聊天接口一样需要正确设置 `FORWARDED_ALLOW_IPS`，否则所有用户会共享代理 IP 的额度。
 - `ARCADE_GEO_CACHE_PATH` 会写入 `data/runtime/`，目录不存在时会自动创建。旧的 `data/runtime/chat_sessions.json` 可通过 `scripts/migrate_chat_sessions_to_supabase.py` 导入到 Supabase。
 - `AMAP_API_KEY` 用于高德 REST 路线、逆地理编码和后端地理缓存；高德 Web JS API 的浏览器 key 需要单独配在前端。
 - 中国大陆继续使用高德。港澳台及海外路线默认 `TomTom`（Routing 免费额度当前为每月 20K，不绑卡），地标/车站检索默认 `Geoapify`（免费 3,000 credits/天），逆地理编码默认 `TomTom`、失败回退 `Geoapify`。`GLOBAL_ROUTE_PROVIDER` / `GLOBAL_REVERSE_GEOCODER` / `GLOBAL_PLACE_GEOCODER` 可显式切换；`auto` 会优先选择已配置 key 的提供方。`TOMTOM_API_KEY`、`GEOAPIFY_API_KEY` 只允许放在后端 `.env` 或 `plugins.yaml` 占位符中，不能写进 `VITE_*`。
