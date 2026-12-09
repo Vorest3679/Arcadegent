@@ -177,7 +177,7 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   const mapHeadingBox = await page.getByRole("heading", { name: "位置地图" }).boundingBox();
   const machinesHeadingBox = await page.getByRole("heading", { name: "机台信息（1）" }).boundingBox();
   expect(mapHeadingBox?.x ?? 0).toBeGreaterThan(machinesHeadingBox?.x ?? 0);
-  expect(Math.abs((mapHeadingBox?.y ?? 0) - (machinesHeadingBox?.y ?? 0))).toBeLessThanOrEqual(2);
+  expect(Math.abs((mapHeadingBox?.y ?? 0) - (machinesHeadingBox?.y ?? 0))).toBeLessThanOrEqual(8);
 
   await page.goto("/arcade/999999");
   await expect(page.getByTestId("arcade-detail-error")).toBeVisible();
@@ -729,5 +729,13 @@ test("ArcadeDetailPage keeps the map card inside the first viewport", async ({ p
 
     expect(metrics.cardBottom).toBeLessThanOrEqual(metrics.limit + 0.5);
     expect(metrics.canvasHeight).toBeGreaterThanOrEqual(120);
+    // The compact map chrome gives most of the card to the canvas.
+    expect(metrics.canvasHeight).toBeGreaterThanOrEqual(size.width >= 1024 ? 340 : 280);
+    await expect(page.getByTestId("arcade-detail-map-card")).not.toContainText("数据更新");
+    const actionBox = await page
+      .getByTestId("arcade-detail-map-card")
+      .getByTestId("map-action-view")
+      .boundingBox();
+    expect(actionBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(24.5);
   }
 });

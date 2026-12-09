@@ -152,7 +152,6 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                   mapStatusText={ctrl.mapStatusText}
                   positionHint={ctrl.positionHint}
                   actions={ctrl.actions}
-                  updatedDate={ctrl.updatedDate}
                   externalUrl={ctrl.externalUrl}
                   maxHeight={mapMaxHeight}
                   onStatusChange={ctrl.handleMapStatusChange}

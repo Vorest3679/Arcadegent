@@ -18,7 +18,6 @@ type ArcadeDetailMapCardProps = {
   mapStatusText: string;
   positionHint: string | null;
   actions: MapAction[];
-  updatedDate: string | null;
   externalUrl: string | null;
   maxHeight?: number | null;
   onStatusChange: (state: UnifiedMapStatus, message?: string) => void;
@@ -37,7 +36,6 @@ export function ArcadeDetailMapCard({
   mapStatusText,
   positionHint,
   actions,
-  updatedDate,
   externalUrl,
   maxHeight,
   onStatusChange,
@@ -65,16 +63,30 @@ export function ArcadeDetailMapCard({
     const chromeHeight = wrapper.offsetHeight - viewport.offsetHeight;
     const target = Math.max(120, Math.min(naturalHeight, maxHeight - chromeHeight));
     setCanvasHeight(Math.round(target));
-  }, [maxHeight, mapStatusText, positionHint, actions, updatedDate, externalUrl, engine]);
+  }, [maxHeight, mapStatusText, positionHint, actions, externalUrl, engine]);
 
   return (
     <div ref={wrapperRef}>
-      <Card className="gap-3.5 rounded-2xl p-4 sm:p-5" data-testid="arcade-detail-map-card">
+      <Card className="gap-2.5 rounded-2xl p-3.5 sm:p-4" data-testid="arcade-detail-map-card">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-base font-semibold">位置地图</h3>
-          {regionLabel ? (
-            <span className="text-xs text-muted-foreground">{regionLabel}</span>
-          ) : null}
+          <h3 className="text-sm font-semibold">位置地图</h3>
+          <div className="flex items-center gap-2">
+            {externalUrl ? (
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="查看原始页面"
+                aria-label="查看原始页面"
+                className="inline-flex items-center text-primary transition-colors hover:text-primary/80"
+              >
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+            {regionLabel ? (
+              <span className="text-xs text-muted-foreground">{regionLabel}</span>
+            ) : null}
+          </div>
         </div>
 
         <div
@@ -104,24 +116,7 @@ export function ArcadeDetailMapCard({
         ) : null}
 
         {positionHint ? <p className="text-xs text-muted-foreground">{positionHint}</p> : null}
-        <MapActionBar actions={actions} />
-
-        {externalUrl || updatedDate ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-            <span>{updatedDate ? `数据更新：${updatedDate}` : ""}</span>
-            {externalUrl ? (
-              <a
-                href={externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-              >
-                <span>查看原始页面</span>
-                <ExternalLink className="size-3" aria-hidden="true" />
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+        <MapActionBar actions={actions} compact />
       </Card>
     </div>
   );
