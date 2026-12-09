@@ -155,6 +155,9 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   await expect(page.getByText("数量：2", { exact: true })).toBeVisible();
   await expect(page.getByText("版本：2026", { exact: true })).toBeVisible();
   await expect(page.getByTestId("arcade-opening-hours")).toHaveText("营业时间：每天 10:00-次日02:00");
+  // Hero no longer duplicates the copy-address action; desktop keeps the count summary.
+  await expect(page.getByTestId("arcade-detail-copy-address")).toHaveCount(0);
+  await expect(page.getByTestId("arcade-detail-hero-count")).toBeVisible();
 
   // Desktop keeps the map in the right column, level with the machine list.
   const mapHeadingBox = await page.getByRole("heading", { name: "位置地图" }).boundingBox();
@@ -414,6 +417,16 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   await expect(page.getByTestId("arcade-detail-mobile-bar")).toBeVisible();
   const detailNoOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   expect(detailNoOverflow).toBe(true);
+
+  // The hero stays compact: the count summary lives in the bottom bar, and both actions share one row.
+  const hero = page.getByTestId("arcade-detail-hero");
+  await expect(hero).toBeVisible();
+  await expect(page.getByTestId("arcade-detail-hero-count")).toBeHidden();
+  await expect(page.getByTestId("arcade-detail-copy-address")).toHaveCount(0);
+  await expect(page.getByTestId("arcade-detail-mobile-bar")).toContainText("1 个游戏种类");
+  const heroNavBox = await hero.getByRole("link", { name: "高德导航" }).boundingBox();
+  const heroAskBox = await hero.getByRole("button", { name: "问 AI 路线" }).boundingBox();
+  expect(Math.abs((heroNavBox?.y ?? 0) - (heroAskBox?.y ?? 0))).toBeLessThanOrEqual(2);
 
   // The map card follows the hero on mobile, before machine and visit info.
   await expect(page.getByRole("heading", { name: "位置地图" })).toBeVisible();

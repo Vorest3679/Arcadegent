@@ -140,9 +140,7 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
               openingHours={ctrl.openingHours}
               overviewTitles={ctrl.overviewTitles}
               primaryNavAction={ctrl.primaryNavAction}
-              addressCopied={ctrl.copiedField === "address"}
               detailError={ctrl.detailError}
-              onCopyAddress={() => void ctrl.handleCopy("address", ctrl.selectedArcade?.address ?? "")}
               onAskAgentRoute={ctrl.handleAskAgentRoute}
               onRetryDetail={(id) => void ctrl.loadDetail(id)}
             />

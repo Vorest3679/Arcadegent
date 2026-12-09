@@ -1,9 +1,7 @@
 import {
   CalendarClock,
-  Check,
   Clock,
   Coins,
-  Copy,
   Gamepad2,
   MapPin,
   MessageSquareText,
@@ -29,9 +27,7 @@ type ArcadeDetailHeroProps = {
   openingHours: string[];
   overviewTitles: ArcadeTitleSummary[];
   primaryNavAction: MapAction | null;
-  addressCopied: boolean;
   detailError: string;
-  onCopyAddress: () => void;
   onAskAgentRoute: () => void;
   onRetryDetail: (shopId: number) => void;
 };
@@ -48,14 +44,15 @@ export function ArcadeDetailHero({
   openingHours,
   overviewTitles,
   primaryNavAction,
-  addressCopied,
   detailError,
-  onCopyAddress,
   onAskAgentRoute,
   onRetryDetail
 }: ArcadeDetailHeroProps) {
   return (
-    <Card className="overflow-hidden rounded-2xl border bg-card/95 p-0 shadow-sm">
+    <Card
+      className="overflow-hidden rounded-2xl border bg-card/95 p-0 shadow-sm"
+      data-testid="arcade-detail-hero"
+    >
       <div className="grid gap-4 bg-gradient-to-br from-accent/45 via-card to-card p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1 grid gap-2.5">
@@ -91,7 +88,11 @@ export function ArcadeDetailHero({
             </h2>
 
             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-xl border bg-card/90 px-3 py-1.5 font-medium text-foreground">
+              {/* Mobile repeats this summary in the sticky bottom bar, so keep the hero compact. */}
+              <span
+                className="hidden items-center gap-1.5 rounded-xl border bg-card/90 px-3 py-1.5 font-medium text-foreground lg:inline-flex"
+                data-testid="arcade-detail-hero-count"
+              >
                 <Gamepad2 className="size-3.5 text-primary" aria-hidden="true" />
                 <span>{detail ? detail.arcades.length : arcade.arcade_count} 个游戏种类</span>
                 {totalMachines ? (
@@ -122,22 +123,6 @@ export function ArcadeDetailHero({
                   <Navigation aria-hidden="true" />
                   {primaryNavAction.label}
                 </a>
-              </Button>
-            ) : null}
-            {arcade.address ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-xl bg-card"
-                onClick={onCopyAddress}
-                data-testid="arcade-detail-copy-address"
-              >
-                {addressCopied ? (
-                  <Check className="size-4 text-primary" aria-hidden="true" />
-                ) : (
-                  <Copy className="size-4" aria-hidden="true" />
-                )}
-                <span>{addressCopied ? "地址已复制" : "复制地址"}</span>
               </Button>
             ) : null}
             <Button
