@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getArcadeDetail } from "@/api/arcadeApi";
 import { convertClientLocationToGcj02, geocodeAddressToGcj02 } from "@/lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "@/lib/amap/uri";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { warmupClientLocationCache } from "@/lib/clientLocation";
 import { toUserErrorText } from "@/lib/errorText";
 import { arcadeMapEngine, getArcadePointForEngine, normalizePointForEngine } from "@/lib/map/coords";
@@ -43,34 +44,6 @@ type ArcadeMapStatus = {
   state: UnifiedMapStatus;
   message: string;
 };
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (!text) {
-    return false;
-  }
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below when Clipboard API is unavailable.
-  }
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
-}
 
 export function useArcadeDetailController(shopId: number | null) {
   const storedDetail = useArcadeBrowserStore((state) => state.detail);

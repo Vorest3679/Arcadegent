@@ -1,6 +1,8 @@
-import { Menu } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Menu, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getArcadeRegionParts } from "@/lib/arcadeBrowserUtils";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { shopIdOf } from "@/lib/shopId";
 import { formatTimeLabel } from "@/lib/sse/chatStream";
 import { useAppStore } from "@/stores/appStore";
@@ -16,6 +18,31 @@ export function AppTopbar() {
   const previewArcade = useArcadeBrowserStore((state) => state.previewArcade);
   const pagedItems = useArcadeBrowserStore((state) => state.paged.items);
   const activeSession = sessions.find((session) => session.session_id === activeSessionId) ?? null;
+
+  const [linkCopied, setLinkCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleShareLink = useCallback(async () => {
+    const ok = await copyTextToClipboard(window.location.href);
+    if (!ok) {
+      return;
+    }
+    setLinkCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setLinkCopied(false);
+    }, 2000);
+  }, []);
 
   let title = "Agent 对话";
   let subtitle: string | null = null;
@@ -37,6 +64,8 @@ export function AppTopbar() {
     subtitle = region || (route.shopId !== null ? `机厅 #${route.shopId}` : null);
   }
 
+  const showShareLink = route.view === "arcade_detail" && route.shopId !== null;
+
   return (
     <header data-testid="app-topbar" className="flex h-14 shrink-0 items-center gap-3 border-b bg-white/50 px-4 backdrop-blur-md">
       <Button
@@ -49,12 +78,29 @@ export function AppTopbar() {
       >
         <Menu aria-hidden="true" />
       </Button>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <h1 className="truncate text-base font-semibold">{title}</h1>
         {subtitle ? (
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         ) : null}
       </div>
+      {showShareLink ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0 rounded-xl bg-card/95 text-xs"
+          onClick={() => void handleShareLink()}
+          data-testid="arcade-detail-copy-link"
+        >
+          {linkCopied ? (
+            <Check className="size-3.5 text-primary" aria-hidden="true" />
+          ) : (
+            <Share2 className="size-3.5" aria-hidden="true" />
+          )}
+          <span>{linkCopied ? "已复制链接" : "分享链接"}</span>
+        </Button>
+      ) : null}
     </header>
   );
 }

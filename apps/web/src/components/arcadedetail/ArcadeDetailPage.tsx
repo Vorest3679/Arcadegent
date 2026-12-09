@@ -1,5 +1,4 @@
-import { ArrowLeft, Check, Copy, Navigation, RotateCcw, Share2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Check, Copy, Navigation, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArcadeDetailHero } from "./ArcadeDetailHero";
@@ -51,53 +50,6 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-8 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Button asChild variant="outline" size="sm" className="rounded-xl bg-card/95">
-              <a href="/arcades" onClick={ctrl.handleBackToList} data-testid="arcade-detail-back">
-                <ArrowLeft aria-hidden="true" />
-                返回机厅查找
-              </a>
-            </Button>
-            {ctrl.selectedRegionParts.length > 0 ? (
-              <nav aria-label="地区路径" className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-                <span aria-hidden="true">/</span>
-                <span>{ctrl.selectedRegionParts.join(" / ")}</span>
-              </nav>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {shopId !== null ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-xl bg-card/95 text-xs"
-                onClick={() => void ctrl.handleCopy("link", window.location.href)}
-                data-testid="arcade-detail-copy-link"
-              >
-                {ctrl.copiedField === "link" ? (
-                  <Check className="size-3.5 text-primary" aria-hidden="true" />
-                ) : (
-                  <Share2 className="size-3.5" aria-hidden="true" />
-                )}
-                <span>{ctrl.copiedField === "link" ? "已复制链接" : "分享链接"}</span>
-              </Button>
-            ) : null}
-            {ctrl.sourceLabel ? (
-              <Badge variant="outline" className="hidden bg-card/80 text-[11px] font-normal text-muted-foreground sm:inline-flex">
-                {ctrl.sourceLabel}
-              </Badge>
-            ) : null}
-            {shopId !== null ? (
-              <span className="rounded-full bg-muted/80 px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                #{shopId}
-              </span>
-            ) : null}
-          </div>
-        </div>
-
         {shopId === null ? (
           <Card className="items-start gap-3 p-6" data-testid="arcade-detail-error">
             <h2 className="text-base font-semibold">无效的机厅编号</h2>

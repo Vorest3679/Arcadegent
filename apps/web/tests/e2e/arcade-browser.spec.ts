@@ -23,6 +23,7 @@ async function pickCustomSelect(page: Page, trigger: Locator, optionLabel: strin
 }
 
 test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for map and detail", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await installAmapMock(page);
   await installApiMocks(page);
 
@@ -59,8 +60,17 @@ test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for 
   expect(navHref).toContain("from=121.4065%2C31.206%2C");
   expect(navHref).toContain("callnative=0");
 
-  await page.getByTestId("arcade-detail-back").click();
+  // The share action lives in the top bar; the old detail header strip is gone.
+  const topbarShare = page.getByTestId("app-topbar").getByTestId("arcade-detail-copy-link");
+  await expect(topbarShare).toBeVisible();
+  await expect(page.getByTestId("arcade-detail-back")).toHaveCount(0);
+  await topbarShare.click();
+  await expect(topbarShare).toContainText("已复制链接");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+  await page.getByTestId("app-sidebar").getByRole("button", { name: "机厅查找" }).click();
   await expect(page).toHaveURL(/\/arcades$/);
+  await expect(topbarShare).toHaveCount(0);
   await expect(page.getByTestId("arcade-list-item-102")).toBeVisible();
 
   await page.getByTestId("arcade-list-item-102").click();
@@ -201,7 +211,7 @@ test("ArcadeBrowser and ArcadeDetailPage use merged ids for nearcade and bemanic
     "营业时间：周一至周五 10:00-21:00；周六至周日 09:30-23:00"
   );
 
-  await page.getByTestId("arcade-detail-back").click();
+  await page.getByTestId("app-sidebar").getByRole("button", { name: "机厅查找" }).click();
   await expect(page).toHaveURL(/\/arcades$/);
   await bemanicn.click();
   await expect(page).toHaveURL(/\/arcade\/101$/);
