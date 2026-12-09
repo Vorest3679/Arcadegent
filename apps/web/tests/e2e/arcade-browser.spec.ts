@@ -700,3 +700,34 @@ test("ArcadeDetailHero keeps the title strip on one row with a dynamic overflow 
     .toBe(MANY_TITLES.length);
   await expect(overflowChip).toHaveCount(0);
 });
+
+test("ArcadeDetailPage keeps the map card inside the first viewport", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 }
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/arcade/101");
+    await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+    await expect(page.getByTestId("arcade-map-canvas")).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="arcade-detail-map-card"]');
+      const bar = document.querySelector('[data-testid="arcade-detail-mobile-bar"]');
+      const canvas = document.querySelector(".amap-canvas-shell, .maplibre-canvas-shell");
+      const barRect = bar?.getBoundingClientRect() ?? null;
+      const barTop = barRect && barRect.height > 0 ? barRect.top : window.innerHeight;
+      return {
+        cardBottom: card?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+        canvasHeight: canvas?.getBoundingClientRect().height ?? 0,
+        limit: Math.min(barTop, window.innerHeight)
+      };
+    });
+
+    expect(metrics.cardBottom).toBeLessThanOrEqual(metrics.limit + 0.5);
+    expect(metrics.canvasHeight).toBeGreaterThanOrEqual(120);
+  }
+});

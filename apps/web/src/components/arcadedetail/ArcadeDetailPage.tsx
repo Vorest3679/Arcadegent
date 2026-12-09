@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { Check, Copy, Navigation, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,10 +47,48 @@ type ArcadeDetailPageProps = {
 
 export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
   const ctrl = useArcadeDetailController(shopId);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [mapMaxHeight, setMapMaxHeight] = useState<number | null>(null);
+
+  // Size the map card so its bottom stays inside the first viewport on both
+  // desktop and mobile, instead of always using a fixed canvas height.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const content = contentRef.current;
+    if (!scroller || !content || !ctrl.selectedArcade) {
+      setMapMaxHeight(null);
+      return;
+    }
+
+    const heroEl = content.querySelector<HTMLElement>('[data-testid="arcade-detail-hero"]');
+    const update = () => {
+      const contentStyle = getComputedStyle(content);
+      const paddingTop = Number.parseFloat(contentStyle.paddingTop) || 0;
+      const gap = Number.parseFloat(contentStyle.rowGap) || 0;
+      const heroHeight = heroEl?.offsetHeight ?? 0;
+      const mobileBar = document.querySelector<HTMLElement>('[data-testid="arcade-detail-mobile-bar"]');
+      const bottomInset = (mobileBar?.offsetHeight ?? 0) + 8;
+      const mapTop = scroller.getBoundingClientRect().top + paddingTop + heroHeight + gap;
+      setMapMaxHeight(Math.max(0, Math.round(window.innerHeight - mapTop - bottomInset)));
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    const observer = new ResizeObserver(update);
+    if (heroEl) {
+      observer.observe(heroEl);
+    }
+    observer.observe(content);
+    return () => {
+      window.removeEventListener("resize", update);
+      observer.disconnect();
+    };
+  }, [ctrl.selectedArcade]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-8 sm:p-6">
+    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={contentRef} className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-8 sm:p-6">
         {shopId === null ? (
           <Card className="items-start gap-3 p-6" data-testid="arcade-detail-error">
             <h2 className="text-base font-semibold">无效的机厅编号</h2>
@@ -115,6 +154,7 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                   actions={ctrl.actions}
                   updatedDate={ctrl.updatedDate}
                   externalUrl={ctrl.externalUrl}
+                  maxHeight={mapMaxHeight}
                   onStatusChange={ctrl.handleMapStatusChange}
                   onAmapRuntimeChange={ctrl.setMapRuntime}
                 />
