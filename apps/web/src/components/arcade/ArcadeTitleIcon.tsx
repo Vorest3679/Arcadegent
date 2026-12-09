@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { resolveTitleIconUrl } from "@/lib/titleIcons";
 import { cn } from "@/lib/utils";
 import type { ArcadeTitleSummary } from "@/types";
@@ -151,6 +151,70 @@ export function ArcadeTitleStrip({
   className
 }: ArcadeTitleStripProps) {
   const list = orderTitlesWithHighlightFirst(titles, highlightedTitle);
+  const candidates = list.slice(0, maxVisible);
+  const stripKey = [
+    size,
+    String(maxVisible),
+    String(list.length),
+    ...candidates.map((item) => `${item.title_name}:${item.quantity ?? ""}`)
+  ].join("|");
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const widthCacheRef = useRef(new Map<string, number>());
+  const [visibleCount, setVisibleCount] = useState(candidates.length);
+  const [lastStripKey, setLastStripKey] = useState(stripKey);
+
+  if (stripKey !== lastStripKey) {
+    // A new title set starts fully expanded so every chip can be measured before
+    // the overflow pass hides whatever does not fit on one row.
+    setLastStripKey(stripKey);
+    setVisibleCount(candidates.length);
+  }
+
+  useLayoutEffect(() => {
+    const node = containerRef.current;
+    if (!node) return;
+
+    const itemNodes = Array.from(node.querySelectorAll<HTMLElement>("[data-title-strip-item]"));
+    const cache = widthCacheRef.current;
+
+    const compute = () => {
+      const available = node.clientWidth;
+      if (available <= 0) return;
+      const gap = Number.parseFloat(getComputedStyle(node).columnGap || "0") || 0;
+      const widths = itemNodes.map((el) => {
+        const key = el.dataset.titleStripItem ?? "";
+        const measured = el.offsetWidth;
+        if (measured > 0) {
+          cache.set(key, measured);
+          return measured;
+        }
+        return cache.get(key) ?? 0;
+      });
+      const overflowWidth =
+        node.querySelector<HTMLElement>("[data-title-strip-overflow-measure]")?.offsetWidth ?? 32;
+
+      let count = 0;
+      let used = 0;
+      for (let index = 0; index < widths.length; index += 1) {
+        const nextUsed = used + (index > 0 ? gap : 0) + widths[index];
+        const remaining = list.length - (index + 1);
+        const reserved = remaining > 0 ? gap + overflowWidth : 0;
+        if (nextUsed + reserved > available + 0.5) {
+          break;
+        }
+        used = nextUsed;
+        count = index + 1;
+      }
+      setVisibleCount(count);
+    };
+
+    compute();
+    const observer = new ResizeObserver(compute);
+    observer.observe(node);
+    itemNodes.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [stripKey, list.length]);
 
   if (list.length === 0) {
     if (arcadeCount > 0) {
@@ -165,34 +229,46 @@ export function ArcadeTitleStrip({
     );
   }
 
-  const visible = list.slice(0, maxVisible);
-  const overflow = list.slice(maxVisible);
+  const overflow = list.slice(visibleCount);
   const overflowTooltip = overflow.map((item) => item.title_name).join("、");
+  const overflowChipClass = cn(
+    "inline-flex items-center rounded-lg border bg-muted/70 px-2 text-xs font-medium text-muted-foreground",
+    size === "sm" ? "h-7" : "h-8"
+  );
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)} data-testid="arcade-title-strip">
-      {visible.map((item) => (
-        <ArcadeTitleIcon
+    <div
+      ref={containerRef}
+      className={cn("relative flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden", className)}
+      data-testid="arcade-title-strip"
+      data-visible-count={visibleCount}
+      data-total-count={list.length}
+    >
+      {candidates.map((item, index) => (
+        <span
           key={item.title_name}
-          titleName={item.title_name}
-          quantity={item.quantity}
-          size={size}
-          showQuantityBadge
-          fallbackStyle="chip"
-          highlighted={isMatchingTitle(item.title_name, highlightedTitle)}
-        />
+          data-title-strip-item={`${size}:${item.title_name}:${item.quantity ?? ""}`}
+          className={cn("shrink-0", index >= visibleCount && "hidden")}
+        >
+          <ArcadeTitleIcon
+            titleName={item.title_name}
+            quantity={item.quantity}
+            size={size}
+            showQuantityBadge
+            fallbackStyle="chip"
+            highlighted={isMatchingTitle(item.title_name, highlightedTitle)}
+          />
+        </span>
       ))}
       {overflow.length > 0 ? (
-        <span
-          title={overflowTooltip}
-          className={cn(
-            "inline-flex items-center rounded-lg border bg-muted/70 px-2 text-xs font-medium text-muted-foreground",
-            size === "sm" ? "h-7" : "h-8"
-          )}
-        >
+        <span title={overflowTooltip} aria-label={`还有 ${overflow.length} 个游戏种类：${overflowTooltip}`} className={overflowChipClass}>
           +{overflow.length}
         </span>
       ) : null}
+      {/* Kept out of flow so the overflow chip width can be measured before it renders. */}
+      <span aria-hidden="true" className={cn(overflowChipClass, "invisible absolute top-0 left-0")} data-title-strip-overflow-measure>
+        +{list.length}
+      </span>
     </div>
   );
 }

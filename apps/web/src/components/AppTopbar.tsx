@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Menu, Share2 } from "lucide-react";
+import { Check, ChevronLeft, Menu, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getArcadeRegionParts } from "@/lib/arcadeBrowserUtils";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -14,6 +14,7 @@ export function AppTopbar() {
   const sessions = useSessionStore((state) => state.sessions);
   const activeSessionId = useSessionStore((state) => state.activeSessionId);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  const setViewMode = useAppStore((state) => state.setViewMode);
   const arcadeDetail = useArcadeBrowserStore((state) => state.detail);
   const previewArcade = useArcadeBrowserStore((state) => state.previewArcade);
   const pagedItems = useArcadeBrowserStore((state) => state.paged.items);
@@ -64,7 +65,8 @@ export function AppTopbar() {
     subtitle = region || (route.shopId !== null ? `机厅 #${route.shopId}` : null);
   }
 
-  const showShareLink = route.view === "arcade_detail" && route.shopId !== null;
+  const isArcadeDetail = route.view === "arcade_detail";
+  const showShareLink = isArcadeDetail && route.shopId !== null;
 
   return (
     <header data-testid="app-topbar" className="flex h-14 shrink-0 items-center gap-3 border-b bg-white/50 px-4 backdrop-blur-md">
@@ -78,6 +80,20 @@ export function AppTopbar() {
       >
         <Menu aria-hidden="true" />
       </Button>
+      {isArcadeDetail ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          className="rounded-lg bg-card/95"
+          aria-label="返回机厅查找"
+          title="返回机厅查找"
+          onClick={() => setViewMode("arcades")}
+          data-testid="arcade-detail-back"
+        >
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+      ) : null}
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-base font-semibold">{title}</h1>
         {subtitle ? (

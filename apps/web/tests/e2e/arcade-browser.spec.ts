@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   CHAT_SHOPS,
   DEFAULT_REPLY,
+  DETAILS,
   eventFrame,
   installAmapMock,
   installApiMocks,
@@ -60,17 +61,20 @@ test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for 
   expect(navHref).toContain("from=121.4065%2C31.206%2C");
   expect(navHref).toContain("callnative=0");
 
-  // The share action lives in the top bar; the old detail header strip is gone.
-  const topbarShare = page.getByTestId("app-topbar").getByTestId("arcade-detail-copy-link");
+  // The share action and back entry live in the top bar; the old detail header strip is gone.
+  const topbar = page.getByTestId("app-topbar");
+  const topbarShare = topbar.getByTestId("arcade-detail-copy-link");
+  const topbarBack = topbar.getByTestId("arcade-detail-back");
   await expect(topbarShare).toBeVisible();
-  await expect(page.getByTestId("arcade-detail-back")).toHaveCount(0);
+  await expect(topbarBack).toBeVisible();
   await topbarShare.click();
   await expect(topbarShare).toContainText("已复制链接");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 
-  await page.getByTestId("app-sidebar").getByRole("button", { name: "机厅查找" }).click();
+  await topbarBack.click();
   await expect(page).toHaveURL(/\/arcades$/);
   await expect(topbarShare).toHaveCount(0);
+  await expect(topbarBack).toHaveCount(0);
   await expect(page.getByTestId("arcade-list-item-102")).toBeVisible();
 
   await page.getByTestId("arcade-list-item-102").click();
@@ -211,7 +215,7 @@ test("ArcadeBrowser and ArcadeDetailPage use merged ids for nearcade and bemanic
     "营业时间：周一至周五 10:00-21:00；周六至周日 09:30-23:00"
   );
 
-  await page.getByTestId("app-sidebar").getByRole("button", { name: "机厅查找" }).click();
+  await page.getByTestId("app-topbar").getByTestId("arcade-detail-back").click();
   await expect(page).toHaveURL(/\/arcades$/);
   await bemanicn.click();
   await expect(page).toHaveURL(/\/arcade\/101$/);
@@ -250,15 +254,15 @@ test("sidebar switches between chat, arcades list, and arcade detail views", asy
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Agent 对话" })).toBeVisible();
 
-  await page.getByRole("button", { name: "机厅查找" }).click();
+  await page.getByRole("button", { name: "机厅查找", exact: true }).click();
   await expect(page).toHaveURL(/\/arcades$/);
   await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "机厅查找" })).toBeVisible();
 
   await page.getByTestId("arcade-list-item-101").click();
   await expect(page).toHaveURL(/\/arcade\/101$/);
-  await expect(page.getByRole("button", { name: "机厅查找" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "机厅查找", exact: true })).toHaveAttribute("aria-current", "page");
 
-  await page.getByRole("button", { name: "机厅查找" }).click();
+  await page.getByRole("button", { name: "机厅查找", exact: true }).click();
   await expect(page).toHaveURL(/\/arcades$/);
 
   await page.getByRole("button", { name: "Agent 对话" }).click();
@@ -634,4 +638,65 @@ test("ArcadeBrowser mobile filter sheet does not leak stale CN provinces when ap
   await sheet.getByLabel("都道府县").click();
   await expect(page.getByRole("option", { name: /东京都/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /上海市/ })).toHaveCount(0);
+});
+
+const MANY_TITLES = [
+  "maimai DX",
+  "CHUNITHM",
+  "SOUND VOLTEX",
+  "音击",
+  "beatmania IIDX",
+  "太鼓之达人",
+  "DanceDanceRevolution",
+  "PUMP IT UP",
+  "GITADORA",
+  "jubeat",
+  "Nostalgia",
+  "Dance Dance Revolution"
+].map((titleName, index) => ({
+  title_id: index + 1,
+  title_name: titleName,
+  quantity: index + 1,
+  version: "2026"
+}));
+
+test("ArcadeDetailHero keeps the title strip on one row with a dynamic overflow counter", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAmapMock(page);
+  await installApiMocks(page);
+  await page.route("**/api/arcades/101", async (route) => {
+    await route.fulfill({
+      json: {
+        ...(DETAILS["101"] ?? {}),
+        arcade_count: MANY_TITLES.length,
+        titles: MANY_TITLES,
+        arcades: MANY_TITLES
+      }
+    });
+  });
+
+  await page.goto("/arcade/101");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+
+  const strip = page.getByTestId("arcade-title-strip");
+  await expect(strip).toBeVisible();
+  const stripBox = await strip.boundingBox();
+  expect(stripBox?.height ?? 999).toBeLessThanOrEqual(36);
+
+  const overflowChip = strip.locator("span[aria-label^='还有']");
+  await expect(overflowChip).toBeVisible();
+  const total = Number(await strip.getAttribute("data-total-count"));
+  const visible = Number(await strip.getAttribute("data-visible-count"));
+  expect(total).toBe(MANY_TITLES.length);
+  expect(visible).toBeGreaterThan(0);
+  expect(visible).toBeLessThan(total);
+  await expect(overflowChip).toHaveText(`+${total - visible}`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  // Widening the viewport expands the strip again instead of keeping the mobile cut.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect
+    .poll(async () => Number(await strip.getAttribute("data-visible-count")))
+    .toBe(MANY_TITLES.length);
+  await expect(overflowChip).toHaveCount(0);
 });

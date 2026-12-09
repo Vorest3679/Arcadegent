@@ -139,7 +139,7 @@ export function ArcadeDetailHero({
         </div>
 
         {overviewTitles.length > 0 ? (
-          <div className="border-t border-border/70 pt-3.5">
+          <div className="min-w-0 border-t border-border/70 pt-3.5">
             <ArcadeTitleStrip
               titles={overviewTitles}
               arcadeCount={arcade.arcade_count}

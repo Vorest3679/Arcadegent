@@ -95,7 +95,7 @@ const NEARCADE_ONLY = {
   }
 };
 
-const DETAILS: Record<string, Record<string, unknown>> = {
+export const DETAILS: Record<string, Record<string, unknown>> = {
   "101": {
     ...ARCADES[0],
     transport: "Line 2",
