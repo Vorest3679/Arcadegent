@@ -23,17 +23,17 @@ function DetailLoadingSkeleton() {
           <div className="size-8 animate-pulse rounded-lg bg-muted" />
         </div>
       </Card>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Card className="gap-3 p-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
+        <Card className="gap-3 p-5 lg:col-start-2 lg:row-start-1">
+          <div className="h-5 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-72 animate-pulse rounded-xl bg-muted/70" />
+        </Card>
+        <Card className="gap-3 p-5 lg:col-start-1 lg:row-start-1">
           <div className="h-5 w-32 animate-pulse rounded bg-muted" />
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div className="h-24 animate-pulse rounded-xl bg-muted/70" />
             <div className="h-24 animate-pulse rounded-xl bg-muted/70" />
           </div>
-        </Card>
-        <Card className="gap-3 p-5">
-          <div className="h-5 w-24 animate-pulse rounded bg-muted" />
-          <div className="h-72 animate-pulse rounded-xl bg-muted/70" />
         </Card>
       </div>
     </div>
@@ -148,7 +148,29 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
             />
 
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
-              <div className="grid gap-5">
+              {/* Mobile keeps text and map close together: the map follows the hero,
+                  while desktop keeps it in the right column. */}
+              <div className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-5">
+                <ArcadeDetailMapCard
+                  shopId={shopId}
+                  arcade={ctrl.selectedArcade}
+                  engine={ctrl.selectedEngine}
+                  center={ctrl.mapCenter}
+                  zoom={ctrl.mapZoom}
+                  point={ctrl.selectedPoint}
+                  regionLabel={ctrl.selectedRegionLabel}
+                  fallbackRegionName={ctrl.selectedFallbackRegionName}
+                  mapStatusText={ctrl.mapStatusText}
+                  positionHint={ctrl.positionHint}
+                  actions={ctrl.actions}
+                  updatedDate={ctrl.updatedDate}
+                  externalUrl={ctrl.externalUrl}
+                  onStatusChange={ctrl.handleMapStatusChange}
+                  onAmapRuntimeChange={ctrl.setMapRuntime}
+                />
+              </div>
+
+              <div className="grid gap-5 lg:col-start-1 lg:row-start-1">
                 <ArcadeMachineListCard
                   shopId={shopId}
                   detail={ctrl.selectedDetail}
@@ -162,24 +184,6 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                   commentMarkup={ctrl.commentMarkup}
                 />
               </div>
-
-              <ArcadeDetailMapCard
-                shopId={shopId}
-                arcade={ctrl.selectedArcade}
-                engine={ctrl.selectedEngine}
-                center={ctrl.mapCenter}
-                zoom={ctrl.mapZoom}
-                point={ctrl.selectedPoint}
-                regionLabel={ctrl.selectedRegionLabel}
-                fallbackRegionName={ctrl.selectedFallbackRegionName}
-                mapStatusText={ctrl.mapStatusText}
-                positionHint={ctrl.positionHint}
-                actions={ctrl.actions}
-                updatedDate={ctrl.updatedDate}
-                externalUrl={ctrl.externalUrl}
-                onStatusChange={ctrl.handleMapStatusChange}
-                onAmapRuntimeChange={ctrl.setMapRuntime}
-              />
             </div>
           </>
         ) : null}

@@ -156,6 +156,12 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   await expect(page.getByText("版本：2026", { exact: true })).toBeVisible();
   await expect(page.getByTestId("arcade-opening-hours")).toHaveText("营业时间：每天 10:00-次日02:00");
 
+  // Desktop keeps the map in the right column, level with the machine list.
+  const mapHeadingBox = await page.getByRole("heading", { name: "位置地图" }).boundingBox();
+  const machinesHeadingBox = await page.getByRole("heading", { name: "机台信息（1）" }).boundingBox();
+  expect(mapHeadingBox?.x ?? 0).toBeGreaterThan(machinesHeadingBox?.x ?? 0);
+  expect(Math.abs((mapHeadingBox?.y ?? 0) - (machinesHeadingBox?.y ?? 0))).toBeLessThanOrEqual(2);
+
   await page.goto("/arcade/999999");
   await expect(page.getByTestId("arcade-detail-error")).toBeVisible();
   await expect(page.getByText("加载机厅详情失败")).toBeVisible();
@@ -408,6 +414,23 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   await expect(page.getByTestId("arcade-detail-mobile-bar")).toBeVisible();
   const detailNoOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   expect(detailNoOverflow).toBe(true);
+
+  // The map card follows the hero on mobile, before machine and visit info.
+  await expect(page.getByRole("heading", { name: "位置地图" })).toBeVisible();
+  const sectionTops = await page.evaluate(() => {
+    const topOf = (label: string) => {
+      const heading = [...document.querySelectorAll("h3")].find((node) => node.textContent?.includes(label));
+      return heading ? Math.round(heading.getBoundingClientRect().top) : null;
+    };
+    return {
+      map: topOf("位置地图"),
+      machines: topOf("机台信息"),
+      visit: topOf("到店与营业信息")
+    };
+  });
+  expect(sectionTops.map).not.toBeNull();
+  expect(sectionTops.map ?? Number.MAX_SAFE_INTEGER).toBeLessThan(sectionTops.machines ?? -1);
+  expect(sectionTops.machines ?? Number.MAX_SAFE_INTEGER).toBeLessThan(sectionTops.visit ?? -1);
 });
 
 test("ArcadeDetailPage Ask AI Route prefills chat input and navigates to chat view", async ({ page }) => {
