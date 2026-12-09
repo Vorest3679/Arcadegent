@@ -162,6 +162,13 @@ def _clear_llm_env() -> None:
         "LLM_BASE_URL",
         "LLM_MODEL",
         "LLM_TIMEOUT_SECONDS",
+        "ASR_API_KEY",
+        "ASR_BASE_URL",
+        "ASR_ENABLED",
+        "ASR_TIMEOUT_SECONDS",
+        "ASR_MAX_AUDIO_BYTES",
+        "ASR_MAX_DURATION_SECONDS",
+        "ASR_REQUESTS_PER_MINUTE",
     ):
         os.environ.pop(name, None)
 
@@ -208,6 +215,12 @@ def _build_client(
     os.environ["LLM_API_KEY"] = ""
     os.environ["LLM_BASE_URL"] = "https://api.example.invalid/v1"
     os.environ["LLM_MODEL"] = "test-model"
+    # Keep ASR off unless a test injects a fake provider client.
+    os.environ["ASR_API_KEY"] = ""
+    os.environ["ASR_ENABLED"] = "true"
+    os.environ["ASR_MAX_AUDIO_BYTES"] = str(8 * 1024 * 1024)
+    os.environ["ASR_MAX_DURATION_SECONDS"] = "120"
+    os.environ["ASR_REQUESTS_PER_MINUTE"] = "15"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"
@@ -259,6 +272,12 @@ def _build_client_with_rows(
     os.environ["LLM_API_KEY"] = ""
     os.environ["LLM_BASE_URL"] = "https://api.example.invalid/v1"
     os.environ["LLM_MODEL"] = "test-model"
+    # Keep ASR off unless a test injects a fake provider client.
+    os.environ["ASR_API_KEY"] = ""
+    os.environ["ASR_ENABLED"] = "true"
+    os.environ["ASR_MAX_AUDIO_BYTES"] = str(8 * 1024 * 1024)
+    os.environ["ASR_MAX_DURATION_SECONDS"] = "120"
+    os.environ["ASR_REQUESTS_PER_MINUTE"] = "15"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"

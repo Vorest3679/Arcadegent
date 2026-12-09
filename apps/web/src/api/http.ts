@@ -184,6 +184,19 @@ export async function postJson<T>(
   return parseJsonResponse<T>(resp, path);
 }
 
+export async function postForm<T>(
+  path: string,
+  form: FormData,
+  options?: { signal?: AbortSignal }
+): Promise<T> {
+  const resp = await sendRequest(buildUrl(path), {
+    method: "POST",
+    body: form,
+    signal: options?.signal
+  });
+  return parseJsonResponse<T>(resp, path);
+}
+
 export async function putJson<T>(
   path: string,
   payload: unknown,

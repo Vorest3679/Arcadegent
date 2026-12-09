@@ -52,6 +52,110 @@ def test_settings_reads_llm_and_mcp_dir_env(monkeypatch) -> None:
     assert settings.supabase_service_role_key == "service-key"
     assert settings.supabase_timeout_seconds == 11
 
+def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_TIMEOUT_SECONDS", "45")
+    monkeypatch.setenv("ASR_MAX_AUDIO_BYTES", "4096")
+    monkeypatch.setenv("ASR_MAX_DURATION_SECONDS", "90")
+    monkeypatch.setenv("ASR_REQUESTS_PER_MINUTE", "3")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == "deepseek-key"
+    assert settings.asr_base_url == "https://api.deepseek.com"
+    assert settings.asr_timeout_seconds == 45
+    assert settings.asr_max_audio_bytes == 4096
+    assert settings.asr_max_duration_seconds == 90
+    assert settings.asr_requests_per_minute == 3
+
+
+def test_settings_does_not_forward_non_deepseek_key_to_asr(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "openai-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("ASR_API_KEY", "")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_does_not_reuse_deepseek_key_for_custom_asr_host(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://asr-proxy.example.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_does_not_treat_lookalike_host_as_deepseek(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com.evil.example")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_requires_https_for_key_reuse(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "http://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_rejects_deepseek_host_with_backslash(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", r"https://evil.example\.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ASR_REQUESTS_PER_MINUTE", "0"),
+        ("ASR_MAX_AUDIO_BYTES", "0"),
+        ("ASR_MAX_DURATION_SECONDS", "0"),
+        ("ASR_MAX_DURATION_SECONDS", "nan"),
+        ("ASR_TIMEOUT_SECONDS", "0"),
+        ("ASR_TIMEOUT_SECONDS", "nan"),
+    ],
+)
+def test_settings_rejects_invalid_asr_limits(monkeypatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match=f"invalid_{name.lower()}"):
+        Settings.from_env()
+
+
+def test_settings_prefers_explicit_asr_key(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "dedicated-asr-key")
+    monkeypatch.setenv("ASR_ENABLED", "false")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == "dedicated-asr-key"
+    assert settings.asr_enabled is False
+
+
 def test_settings_does_not_use_openai_env_names(monkeypatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")

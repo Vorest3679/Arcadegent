@@ -192,6 +192,31 @@
   }
 }
 
+/* Voice input: five bars animate while the microphone is capturing. */
+.voice-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.voice-wave span {
+  display: block;
+  width: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: voice-bar 0.9s ease-in-out infinite;
+}
+@keyframes voice-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
 /* AMap canvas and the marker HTML it injects (not rendered by React). (in a layer so utilities can size it) */
 @layer components {
   .amap-canvas-shell {

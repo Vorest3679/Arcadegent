@@ -45,6 +45,8 @@ from app.services.chat.chat_rate_limit import ChatRateLimiter
 from app.services.chat.chat_run_service import ChatRunService
 from app.services.chat.chat_session_detail import ChatSessionDetailService
 from app.services.geo.global_reverse_geocoder import CompositeReverseGeocoder
+from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
+from app.services.speech.rate_limit import SpeechRateLimiter
 from app.session.run_log import RunLog
 from app.session.runs import RunManager
 
@@ -75,7 +77,9 @@ class AppContainer:
     plugin_set: PluginSet
     react_runtime: ReactRuntime
     chat_runs: ChatRunService
+    speech_asr: DeepSeekAsrClient
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
+    speech_rate_limiter: SpeechRateLimiter = field(default_factory=SpeechRateLimiter)
 
 
 def build_container(
@@ -183,6 +187,13 @@ def build_container(
         runs=run_manager,
         session_store=session_store,
     )
+    speech_asr = DeepSeekAsrClient(
+        AsrConfig(
+            api_key=settings.asr_api_key if settings.asr_enabled else "",
+            base_url=settings.asr_base_url,
+            timeout_seconds=settings.asr_timeout_seconds,
+        )
+    )
     return AppContainer(
         settings=settings,
         store=store,
@@ -198,6 +209,8 @@ def build_container(
         plugin_set=plugin_set,
         react_runtime=react_runtime,
         chat_runs=chat_runs,
+        speech_asr=speech_asr,
+        speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
     )
 
 
