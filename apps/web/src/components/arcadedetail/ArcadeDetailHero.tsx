@@ -3,6 +3,7 @@ import {
   Clock,
   Coins,
   Gamepad2,
+  ImageDown,
   MapPin,
   MessageSquareText,
   Navigation
@@ -29,6 +30,7 @@ type ArcadeDetailHeroProps = {
   primaryNavAction: MapAction | null;
   detailError: string;
   onAskAgentRoute: () => void;
+  onShareCard: () => void;
   onRetryDetail: (shopId: number) => void;
 };
 
@@ -46,6 +48,7 @@ export function ArcadeDetailHero({
   primaryNavAction,
   detailError,
   onAskAgentRoute,
+  onShareCard,
   onRetryDetail
 }: ArcadeDetailHeroProps) {
   return (
@@ -134,6 +137,18 @@ export function ArcadeDetailHero({
             >
               <MessageSquareText className="size-4 text-primary" aria-hidden="true" />
               <span>问 AI 路线</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="rounded-xl bg-card lg:h-9 lg:w-auto lg:px-4"
+              onClick={onShareCard}
+              aria-label="分享机厅卡片"
+              data-testid="arcade-detail-share-card"
+            >
+              <ImageDown className="size-4 text-primary" aria-hidden="true" />
+              <span className="hidden lg:inline">分享卡片</span>
             </Button>
           </div>
         </div>

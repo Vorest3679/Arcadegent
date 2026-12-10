@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { ArcadeDetailHero } from "./ArcadeDetailHero";
 import { ArcadeDetailMapCard } from "./ArcadeDetailMapCard";
 import { ArcadeMachineListCard } from "./ArcadeMachineListCard";
+import { ArcadeShareCardDialog } from "./ArcadeShareCardDialog";
 import { ArcadeVisitInfoSection } from "./ArcadeVisitInfoSection";
 import { useArcadeDetailController } from "./useArcadeDetailController";
 
@@ -50,6 +51,7 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [mapMaxHeight, setMapMaxHeight] = useState<number | null>(null);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
 
   // Size the map card so its bottom stays inside the first viewport on both
   // desktop and mobile, instead of always using a fixed canvas height.
@@ -133,6 +135,7 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
               primaryNavAction={ctrl.primaryNavAction}
               detailError={ctrl.detailError}
               onAskAgentRoute={ctrl.handleAskAgentRoute}
+              onShareCard={() => setShareCardOpen(true)}
               onRetryDetail={(id) => void ctrl.loadDetail(id)}
             />
 
@@ -174,6 +177,24 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
                 />
               </div>
             </div>
+
+            <ArcadeShareCardDialog
+              open={shareCardOpen}
+              onOpenChange={setShareCardOpen}
+              shopId={shopId}
+              name={ctrl.selectedArcade.name}
+              regionLabel={ctrl.selectedRegionLabel}
+              address={ctrl.selectedArcade.address ?? null}
+              kindCount={ctrl.selectedDetail
+                ? ctrl.selectedDetail.arcades.length
+                : ctrl.selectedArcade.arcade_count}
+              totalMachines={ctrl.totalMachines}
+              priceText={ctrl.priceText}
+              openingHours={ctrl.openingHours}
+              titles={ctrl.overviewTitles}
+              mapped={ctrl.mapped}
+              updatedDate={ctrl.updatedDate}
+            />
           </>
         ) : null}
       </div>

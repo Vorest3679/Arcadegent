@@ -739,3 +739,36 @@ test("ArcadeDetailPage keeps the map card inside the first viewport", async ({ p
     expect(actionBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(24.5);
   }
 });
+
+test("ArcadeDetailPage renders a share card preview and downloads the PNG", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  await page.goto("/arcade/101");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+
+  await page.getByTestId("arcade-detail-share-card").click();
+
+  const dialog = page.getByTestId("arcade-share-card-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "分享机厅卡片" })).toBeVisible();
+
+  const preview = page.getByTestId("arcade-share-card-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("width", "1080");
+  await expect(preview).toHaveAttribute("height", "1080");
+  await expect
+    .poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(1080);
+  await expect(dialog).toContainText("1080 × 1080");
+  await expect(dialog).toContainText("已生成");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("arcade-share-card-download").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("arcadegent-101.png");
+  await expect(page.getByTestId("arcade-share-card-feedback")).toContainText("已保存图片");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
