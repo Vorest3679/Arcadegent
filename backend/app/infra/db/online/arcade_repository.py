@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from copy import deepcopy
+import threading
+import time
 from typing import Any, Literal
 
 import httpx
@@ -68,6 +72,7 @@ class SupabaseArcadeRepository:
         config: SupabaseRepositoryConfig,
         *,
         client: httpx.Client | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         base_url = config.url.rstrip("/")
         if not base_url:
@@ -77,6 +82,10 @@ class SupabaseArcadeRepository:
         self._base_url = base_url
         self._key = config.key
         self._client = client or httpx.Client(timeout=config.timeout_seconds)
+        self._region_cache_ttl = max(0.0, float(config.region_cache_ttl_seconds))
+        self._clock = clock
+        self._region_cache_lock = threading.Lock()
+        self._region_cache: dict[tuple[str, str | None], tuple[float, list[dict[str, Any]]]] = {}
 
     def health(self) -> dict[str, Any]:
         payload = self._rpc("arcadegent_data_health", {})
@@ -190,6 +199,9 @@ class SupabaseArcadeRepository:
         return _with_shop_id(payload)
 
     def list_countries(self) -> list[dict[str, Any]]:
+        return self._cached_regions(("country", None), self._fetch_countries)
+
+    def _fetch_countries(self) -> list[dict[str, Any]]:
         try:
             payload = self._rpc(
                 "arcadegent_list_regions",
@@ -220,7 +232,10 @@ class SupabaseArcadeRepository:
 
     def list_provinces(self, country_code: str | None = None) -> list[dict[str, Any]]:
         parent = country_code.strip().upper() if country_code and country_code.strip() else None
-        return self._list_regions(level="province", parent_code=parent)
+        return self._cached_regions(
+            ("province", parent),
+            lambda: self._list_regions(level="province", parent_code=parent),
+        )
 
     def list_cities(
         self,
@@ -229,18 +244,49 @@ class SupabaseArcadeRepository:
         country_code: str | None = None,
     ) -> list[dict[str, Any]]:
         if province_code:
-            return self._list_regions(level="city", parent_code=province_code)
+            return self._cached_regions(
+                ("city", province_code),
+                lambda: self._list_regions(level="city", parent_code=province_code),
+            )
         if country_code and country_code.strip():
-            try:
-                return self._list_regions(level="country_cities", parent_code=country_code.strip().upper())
-            except _SupabaseRpcError as exc:
-                if _is_unsupported_region_level_error(exc):
-                    return []
-                raise
+            normalized = country_code.strip().upper()
+            return self._cached_regions(
+                ("country_cities", normalized),
+                lambda: self._fetch_country_cities(normalized),
+            )
         return []
 
+    def _fetch_country_cities(self, country_code: str) -> list[dict[str, Any]]:
+        try:
+            return self._list_regions(level="country_cities", parent_code=country_code)
+        except _SupabaseRpcError as exc:
+            if _is_unsupported_region_level_error(exc):
+                return []
+            raise
+
     def list_counties(self, city_code: str) -> list[dict[str, Any]]:
-        return self._list_regions(level="county", parent_code=city_code)
+        return self._cached_regions(
+            ("county", city_code),
+            lambda: self._list_regions(level="county", parent_code=city_code),
+        )
+
+    def _cached_regions(
+        self,
+        cache_key: tuple[str, str | None],
+        loader: Callable[[], list[dict[str, Any]]],
+    ) -> list[dict[str, Any]]:
+        if self._region_cache_ttl <= 0:
+            return loader()
+        now = self._clock()
+        with self._region_cache_lock:
+            cached = self._region_cache.get(cache_key)
+            if cached is not None and cached[0] > now:
+                return deepcopy(cached[1])
+        rows = loader()
+        expires_at = self._clock() + self._region_cache_ttl
+        with self._region_cache_lock:
+            self._region_cache[cache_key] = (expires_at, deepcopy(rows))
+        return rows
 
     def _list_regions(self, *, level: str, parent_code: str | None) -> list[dict[str, Any]]:
         payload = self._rpc(

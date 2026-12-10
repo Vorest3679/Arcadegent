@@ -22,6 +22,24 @@ class LoadStats:
     bad_lines: int
 
 
+@dataclass(frozen=True)
+class _ShopSearchIndex:
+    """Precomputed normalized fields for one shop row without mutating row payloads."""
+
+    row: dict[str, Any]
+    country_code_norm: str
+    province_code: str
+    city_code: str
+    county_code: str
+    province_name_norm: str
+    city_name_norm: str
+    county_name_norm: str
+    arcade_count: int
+    search_blob: str
+    shop_name_blob: str
+    title_quantities: dict[str, int]
+
+
 def _as_int(value: Any) -> int | None:
     if value is None:
         return None
@@ -447,11 +465,36 @@ class LocalArcadeStore:
         self._shops = shops
         self._stats = stats
         self._by_id: dict[int, dict[str, Any]] = {}
+        self._search_index: list[_ShopSearchIndex] = []
         for item in shops:
             shop_id = int(item["id"])
             if shop_id in self._by_id:
                 raise ValueError(f"duplicate arcade id: {shop_id}")
             self._by_id[shop_id] = item
+            title_quantities: dict[str, int] = {}
+            for arcade in item.get("arcades") or []:
+                if not isinstance(arcade, dict):
+                    continue
+                norm = _normalize_title_name(arcade.get("title_name"))
+                if not norm:
+                    continue
+                title_quantities[norm] = title_quantities.get(norm, 0) + int(_as_int(arcade.get("quantity")) or 0)
+            self._search_index.append(
+                _ShopSearchIndex(
+                    row=item,
+                    country_code_norm=_normalize_country_code(item.get("country_code")),
+                    province_code=str(item.get("province_code") or ""),
+                    city_code=str(item.get("city_code") or ""),
+                    county_code=str(item.get("county_code") or ""),
+                    province_name_norm=_normalize_region_name(str(item.get("province_name") or "")),
+                    city_name_norm=_normalize_region_name(str(item.get("city_name") or "")),
+                    county_name_norm=_normalize_region_name(str(item.get("county_name") or "")),
+                    arcade_count=int(item.get("arcade_count") or 0),
+                    search_blob=str(item.get("_search_blob") or _build_search_blob(item)),
+                    shop_name_blob=_build_shop_name_search_blob(item),
+                    title_quantities=title_quantities,
+                )
+            )
         self._countries = self._build_country_index(shops)
         self._provinces_by_country = self._build_province_index(shops)
         self._cities_by_province = self._build_city_index(shops)
@@ -769,40 +812,32 @@ class LocalArcadeStore:
         province_name_norm = _normalize_region_name(province_name)
         city_name_norm = _normalize_region_name(city_name)
         county_name_norm = _normalize_region_name(county_name)
-        for row in self._shops:
-            if country_code_norm and _normalize_country_code(row.get("country_code")) != country_code_norm:
+        for entry in self._search_index:
+            if country_code_norm and entry.country_code_norm != country_code_norm:
                 continue
-            if province_code and str(row.get("province_code") or "") != province_code:
+            if province_code and entry.province_code != province_code:
                 continue
-            if city_code and str(row.get("city_code") or "") != city_code:
+            if city_code and entry.city_code != city_code:
                 continue
-            if county_code and str(row.get("county_code") or "") != county_code:
+            if county_code and entry.county_code != county_code:
                 continue
-            if province_name_norm and province_name_norm != _normalize_region_name(
-                str(row.get("province_name") or "")
-            ):
+            if province_name_norm and province_name_norm != entry.province_name_norm:
                 continue
-            if city_name_norm and city_name_norm != _normalize_region_name(
-                str(row.get("city_name") or "")
-            ):
+            if city_name_norm and city_name_norm != entry.city_name_norm:
                 continue
-            if county_name_norm and county_name_norm != _normalize_region_name(
-                str(row.get("county_name") or "")
-            ):
+            if county_name_norm and county_name_norm != entry.county_name_norm:
                 continue
-            if has_arcades is True and row.get("arcade_count", 0) <= 0:
+            if has_arcades is True and entry.arcade_count <= 0:
                 continue
-            if has_arcades is False and row.get("arcade_count", 0) > 0:
+            if has_arcades is False and entry.arcade_count > 0:
                 continue
-            search_blob = str(row.get("_search_blob") or "")
-            if terms and not all(term in search_blob for term in terms):
+            if terms and not all(term in entry.search_blob for term in terms):
                 continue
-            shop_name_blob = _build_shop_name_search_blob(row)
-            if shop_name_terms and not all(term in shop_name_blob for term in shop_name_terms):
+            if shop_name_terms and not all(term in entry.shop_name_blob for term in shop_name_terms):
                 continue
-            if title_name_norm and not _has_title(row, title_name_norm):
+            if title_name_norm and title_name_norm not in entry.title_quantities:
                 continue
-            items.append(row)
+            items.append(entry.row)
 
         items = _sort_shops(
             items,

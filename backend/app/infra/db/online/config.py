@@ -12,3 +12,4 @@ class SupabaseRepositoryConfig:
     url: str
     key: str
     timeout_seconds: float = 8.0
+    region_cache_ttl_seconds: float = 300.0
