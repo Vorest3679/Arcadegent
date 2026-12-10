@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import { DEFAULT_COUNTRY_CODE, orderCountriesChinaFirst } from "../lib/arcadeRegions";
+import { DEFAULT_COUNTRY_CODE, orderCountriesChinaFirst } from "../lib/arcade/regions";
 import {
   clearRecentArcadeSearches,
   loadRecentArcadeSearches,
   removeRecentArcadeSearch,
   saveRecentArcadeSearch
-} from "../lib/arcadeSearchHistory";
-import { loadCachedClientLocation } from "../lib/clientLocation";
+} from "../lib/arcade/searchHistory";
+import { loadCachedClientLocation } from "../lib/map/clientLocation";
 import type {
   ArcadeDetail,
   ArcadeSortBy,

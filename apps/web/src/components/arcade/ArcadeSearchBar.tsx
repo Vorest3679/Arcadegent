@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
   matchCountries,
   matchDestinationShortcuts
-} from "@/lib/arcadeRegions";
+} from "@/lib/arcade/regions";
 import { cn } from "@/lib/utils";
 import type { ClientLocationContext, CountryItem } from "@/types";
 import { ArcadeDestinationPicker } from "./ArcadeDestinationPicker";

@@ -1,4 +1,4 @@
-import type { ArcadeSummary } from "../types";
+import type { ArcadeSummary } from "../../types";
 
 type ShopIdentity = Pick<ArcadeSummary, "id"> & { source_id?: number | null };
 

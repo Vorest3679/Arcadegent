@@ -7,10 +7,10 @@ import {
   listCountryCities,
   listProvinces
 } from "../api/arcadeApi";
-import { isOverseasCountry } from "../lib/arcadeRegions";
-import { warmupClientLocationCache } from "../lib/clientLocation";
+import { isOverseasCountry } from "../lib/arcade/regions";
+import { warmupClientLocationCache } from "../lib/map/clientLocation";
 import { toUserErrorText } from "../lib/errorText";
-import { shopIdOf } from "../lib/shopId";
+import { shopIdOf } from "../lib/arcade/shopId";
 import { useAppStore } from "../stores/appStore";
 import { type ArcadeFilterDraft, useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
 import type { ArcadeSummary } from "../types";

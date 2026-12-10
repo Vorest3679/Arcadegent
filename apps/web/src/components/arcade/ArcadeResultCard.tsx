@@ -1,9 +1,9 @@
 import { ChevronRight, Clock, Compass, Gamepad2, MapPin, RotateCcw, SearchX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatShopLocationLabel } from "@/lib/arcadeRegions";
+import { formatShopLocationLabel } from "@/lib/arcade/regions";
 import { getArcadeAnyPoint } from "@/lib/map/coords";
-import { shopIdOf } from "@/lib/shopId";
+import { shopIdOf } from "@/lib/arcade/shopId";
 import { cn } from "@/lib/utils";
 import { arcadeDetailPath, isPlainLeftClick } from "@/lib/viewMode";
 import type { ArcadeSummary, CountryItem } from "@/types";
@@ -13,7 +13,7 @@ import {
   formatOpeningHours,
   formatSourceLabel,
   getTotalMachineCount
-} from "@/lib/arcadeBrowserUtils";
+} from "@/lib/arcade/browserUtils";
 import { POPULAR_ARCADE_TITLES } from "./titleOptions";
 
 type ArcadeResultCardProps = {

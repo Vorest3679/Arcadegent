@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import type { MapItem } from "@/lib/chatFeed";
-import { mapSummary } from "@/lib/mapArtifacts";
-import { shopIdOf } from "@/lib/shopId";
+import type { MapItem } from "@/lib/session/feed";
+import { mapSummary } from "@/lib/session/mapArtifacts";
+import { shopIdOf } from "@/lib/arcade/shopId";
 import { useAppStore } from "@/stores/appStore";
 import { useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
 import { useChatFeedStore } from "@/stores/chatFeedStore";

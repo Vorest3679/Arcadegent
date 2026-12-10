@@ -1,4 +1,4 @@
-import type { ArcadeDetail, ArcadeSortBy, ArcadeSummary, ArcadeTitleSummary, GeoPoint, SortOrder } from "../types";
+import type { ArcadeDetail, ArcadeSortBy, ArcadeSummary, ArcadeTitleSummary, GeoPoint, SortOrder } from "../../types";
 
 const KNOWN_REGION_CENTERS: Record<string, [number, number]> = {
   北京市: [116.4074, 39.9042],

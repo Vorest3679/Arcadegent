@@ -1,4 +1,4 @@
-import type { ChatSessionSummary } from "../types";
+import type { ChatSessionSummary } from "../../types";
 
 function pinnedTime(session: ChatSessionSummary): number {
   if (!session.pinned_at) {

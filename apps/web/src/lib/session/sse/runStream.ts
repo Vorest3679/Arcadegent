@@ -1,5 +1,5 @@
-import type { ChatRunStatus, ChatStreamEnvelope } from "../../types";
-import { isStreamEnvelope } from "../sessionSchema";
+import type { ChatRunStatus, ChatStreamEnvelope } from "../../../types";
+import { isStreamEnvelope } from "../schema";
 
 // Subscribes to the event stream of one run. Owns the transport concerns:
 // envelope checks, cursor de-duplication, bounded reconnects and assembling

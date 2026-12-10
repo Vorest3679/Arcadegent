@@ -18,7 +18,7 @@ import {
   getCountryContinent,
   getCountryDisplayName,
   matchCountries
-} from "@/lib/arcadeRegions";
+} from "@/lib/arcade/regions";
 import { cn } from "@/lib/utils";
 import type { ClientLocationContext, CountryItem } from "@/types";
 

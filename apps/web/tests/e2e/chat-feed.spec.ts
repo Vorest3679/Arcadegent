@@ -10,8 +10,8 @@ import {
   sealOutput,
   withoutOpenRound,
   type ChatFeed
-} from "../../src/lib/chatFeed";
-import { assertChatSessionDetail, isStreamEnvelope } from "../../src/lib/sessionSchema";
+} from "../../src/lib/session/feed";
+import { assertChatSessionDetail, isStreamEnvelope } from "../../src/lib/session/schema";
 import type { ChatHistoryTurn, ChatStreamEnvelope } from "../../src/types";
 
 const user = (at: string, steps: ChatHistoryTurn["steps"] = []): ChatHistoryTurn => ({

@@ -1,6 +1,6 @@
 import { RotateCcw, X } from "lucide-react";
 import type { ArcadeSortBy, SortOrder } from "@/types";
-import { formatSortSummary } from "@/lib/arcadeBrowserUtils";
+import { formatSortSummary } from "@/lib/arcade/browserUtils";
 
 export type ActiveFilterChip = {
   key: string;

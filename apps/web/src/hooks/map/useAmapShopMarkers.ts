@@ -9,7 +9,7 @@ import type { AmapRuntime } from "../../lib/map/runtime";
 import type { ArcadeSummary, GeoPoint } from "../../types";
 import { getArcadeGcjPoint, toLngLatTuple } from "../../lib/amap/coords";
 import { buildAmapShopMarkerHtml } from "../../lib/map/markers";
-import { shopIdOf } from "../../lib/shopId";
+import { shopIdOf } from "../../lib/arcade/shopId";
 
 type UseAmapShopMarkersOptions = {
   runtime: AmapRuntime | null;

@@ -7,7 +7,7 @@ import {
   type ChatSessionStatus,
   type ChatStreamEnvelope,
   type ChatTurnStep
-} from "../types";
+} from "../../types";
 
 // Hand-written guards for the session payloads the UI depends on. They check
 // the structure the UI reads, not every nested field (map data is mapped

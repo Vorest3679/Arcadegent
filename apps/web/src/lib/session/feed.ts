@@ -1,7 +1,7 @@
-import type { ChatHistoryTurn, ChatMapArtifacts, ChatSessionDetail, ChatStreamEnvelope } from "../types";
+import type { ChatHistoryTurn, ChatMapArtifacts, ChatSessionDetail, ChatStreamEnvelope } from "../../types";
 import { hasMapContent } from "./mapArtifacts";
 import { mapArtifactsForEvent } from "./sse/chatStream";
-import { turnsFromDetail } from "./sessionDetail";
+import { turnsFromDetail } from "./detail";
 
 // The chat view is one flat, ordered list of items. History (session detail)
 // and the live run (SSE) are folded into the same list; stream events are

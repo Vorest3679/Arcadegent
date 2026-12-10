@@ -10,9 +10,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { formatTimeLabel } from "@/lib/sse/chatStream";
-import { filterSessionsByKeyword } from "@/lib/sessionSearch";
-import { orderSessionsByPins } from "@/lib/sessionPins";
+import { formatTimeLabel } from "@/lib/session/sse/chatStream";
+import { filterSessionsByKeyword } from "@/lib/session/search";
+import { orderSessionsByPins } from "@/lib/session/pins";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { useSessionStore } from "@/stores/sessionStore";

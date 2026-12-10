@@ -23,14 +23,14 @@
 ## 侧栏：会话搜索
 
 - “历史会话”右侧是搜索入口；点击后入口向右展开为输入框，图标随左边界左移，右侧出现取消按钮。取消或按 Escape 清空关键词并恢复历史列表。
-- 搜索状态只存在于 `AppSidebar`（`searchOpen`、`inputValue`、`keyword`、`searchResults`）。`inputValue` 跟随输入框实时变化；`keyword` 是已提交的检索词。关键词变化触发 `useEffect`，用 `lib/sessionSearch.ts` 过滤当前会话列表；会话列表因发送、删除或后台刷新变化时，同一 effect 重新计算。
+- 搜索状态只存在于 `AppSidebar`（`searchOpen`、`inputValue`、`keyword`、`searchResults`）。`inputValue` 跟随输入框实时变化；`keyword` 是已提交的检索词。关键词变化触发 `useEffect`，用 `lib/session/search.ts` 过滤当前会话列表；会话列表因发送、删除或后台刷新变化时，同一 effect 重新计算。
 - 键盘拼音/中文输入法组合期间只更新 `inputValue`，不提交 `keyword`；等 `compositionend`（失焦作为移动端兜底）后再提交，避免 `xingji` 这类未转换拼音串提前触发过滤。直接以英文模式输入的拼音仍会即时检索。
 - 命中范围是标题、预览和 `ChatSessionSummary.artifact_shops`。机厅名称按普通文本匹配；带拼音的机厅再走一个独立分支，先去掉 `-`、空格等分隔符，再比较 `name_pinyin`，因此 `yin-he`、`yinhe` 都能命中“银河电玩城”。
 - 搜索结果沿用普通会话行样式，不另做反色区分；选中后该行使用普通激活样式。无论输入框是否有关键词，选中会话都会退出搜索模式并收起输入框。没有命中时显示“没有匹配的会话”。
 
 ## 信息流条目
 
-定义在 `lib/chatFeed.ts`：
+定义在 `lib/session/feed.ts`：
 
 ```ts
 type FeedItem =
@@ -61,7 +61,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 
 ## SSE 折叠规则
 
-传输层 `lib/sse/runStream.ts` 负责信封校验、按游标去重、有限次重连，并按 `output_id` 组装 `assistant.token`。`hooks/useRunStream.ts` 把回调转成对信息流的纯函数更新：
+传输层 `lib/session/sse/runStream.ts` 负责信封校验、按游标去重、有限次重连，并按 `output_id` 组装 `assistant.token`。`hooks/useRunStream.ts` 把回调转成对信息流的纯函数更新：
 
 | 输入 | 处理 |
 | --- | --- |
@@ -97,7 +97,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 
 ## 工具白名单
 
-`lib/sse/chatStream.ts` 的 `TOOL_LABEL` 是白名单：白名单工具显示中文别名，并在名称前显示对应的 lucide 图标（`FeedItems.tsx` 的 `TOOL_ICON`）。运行中图标高亮并带脉冲动画，结束后变为静态。非白名单工具（如 MCP 工具）照常列出，显示原名、不带图标。行尾状态图标都带 `role="img"` 和中文 `aria-label`（执行中/已完成/失败/已取消）。
+`lib/session/sse/chatStream.ts` 的 `TOOL_LABEL` 是白名单：白名单工具显示中文别名，并在名称前显示对应的 lucide 图标（`FeedItems.tsx` 的 `TOOL_ICON`）。运行中图标高亮并带脉冲动画，结束后变为静态。非白名单工具（如 MCP 工具）照常列出，显示原名、不带图标。行尾状态图标都带 `role="img"` 和中文 `aria-label`（执行中/已完成/失败/已取消）。
 
 新增内建工具时，在 `TOOL_LABEL` 和 `TOOL_ICON` 中同时登记。
 

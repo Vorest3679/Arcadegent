@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { FeedItem, MapItem, ToolItem } from "@/lib/chatFeed";
+import type { FeedItem, MapItem, ToolItem } from "@/lib/session/feed";
 import { useChatFeedStore } from "@/stores/chatFeedStore";
 import { useRunStore } from "@/stores/runStore";
 import { useSessionStore } from "@/stores/sessionStore";

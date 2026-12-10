@@ -1,4 +1,4 @@
-import type { ChatMapArtifacts } from "../types";
+import type { ChatMapArtifacts } from "../../types";
 
 // Whether the artifacts give the map card something to draw. A destination
 // alone is not drawn: it always comes with a route or shops.

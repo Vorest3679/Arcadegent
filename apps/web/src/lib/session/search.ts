@@ -1,4 +1,4 @@
-import type { ChatSessionSummary } from "../types";
+import type { ChatSessionSummary } from "../../types";
 
 function normalizeText(value: string): string {
   return value.trim().toLocaleLowerCase();

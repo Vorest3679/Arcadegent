@@ -3,7 +3,7 @@ import type { ArcadeSummary, GeoPoint, MapEngine } from "../../types";
 import type { MapLibreRuntime } from "../../lib/map/runtime";
 import { getArcadePointForEngine } from "../../lib/map/coords";
 import { createMapLibreShopMarkerElement } from "../../lib/map/markers";
-import { shopIdOf } from "../../lib/shopId";
+import { shopIdOf } from "../../lib/arcade/shopId";
 
 type UseMapLibreShopMarkersOptions = {
   runtime: MapLibreRuntime | null;

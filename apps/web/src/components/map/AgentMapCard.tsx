@@ -16,8 +16,8 @@ import {
   buildGoogleMapsNavigationUri
 } from "../../lib/map/uri";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../../lib/amap/uri";
-import { hasMapContent } from "../../lib/mapArtifacts";
-import { shopIdOf } from "../../lib/shopId";
+import { hasMapContent } from "../../lib/session/mapArtifacts";
+import { shopIdOf } from "../../lib/arcade/shopId";
 import { arcadeDetailPath, isPlainLeftClick } from "../../lib/viewMode";
 import type {
   AgentMapScene,

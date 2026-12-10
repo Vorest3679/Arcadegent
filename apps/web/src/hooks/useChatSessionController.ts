@@ -11,15 +11,15 @@ import {
   loadCachedClientLocation,
   resolveClientLocationForSessionStart,
   warmupClientLocationCache
-} from "../lib/clientLocation";
+} from "../lib/map/clientLocation";
 import {
   getChatClientId,
   readStoredActiveSessionId,
   writeStoredActiveSessionId
-} from "../lib/chatSessionStorage";
-import { appendError, appendUser, feedFromDetail, mergeOpenRound, withoutOpenRound } from "../lib/chatFeed";
+} from "../lib/session/storage";
+import { appendError, appendUser, feedFromDetail, mergeOpenRound, withoutOpenRound } from "../lib/session/feed";
 import { toUserErrorText } from "../lib/errorText";
-import { isRunActive, makeSessionId } from "../lib/sessionDetail";
+import { isRunActive, makeSessionId } from "../lib/session/detail";
 import { useAppStore } from "../stores/appStore";
 import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";

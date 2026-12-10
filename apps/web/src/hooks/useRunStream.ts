@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { buildChatStreamUrl } from "../api/sessionApi";
 import { preloadAmapSdk } from "../lib/amap/loader";
-import { applyOutputText, applyRunEvent, finishRun, sealOutput } from "../lib/chatFeed";
-import { isTerminalRunStatus, openRunStream, type RunStream } from "../lib/sse/runStream";
+import { applyOutputText, applyRunEvent, finishRun, sealOutput } from "../lib/session/feed";
+import { isTerminalRunStatus, openRunStream, type RunStream } from "../lib/session/sse/runStream";
 import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";
 import { useSessionStore } from "../stores/sessionStore";

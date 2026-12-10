@@ -3,7 +3,7 @@ import { getArcadeDetail } from "@/api/arcadeApi";
 import { convertClientLocationToGcj02, geocodeAddressToGcj02 } from "@/lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "@/lib/amap/uri";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { warmupClientLocationCache } from "@/lib/clientLocation";
+import { warmupClientLocationCache } from "@/lib/map/clientLocation";
 import { toUserErrorText } from "@/lib/errorText";
 import { arcadeMapEngine, getArcadePointForEngine, normalizePointForEngine } from "@/lib/map/coords";
 import type { AmapRuntime } from "@/lib/map/runtime";
@@ -12,8 +12,8 @@ import {
   buildGoogleMapsMarkerUri,
   buildGoogleMapsNavigationUri
 } from "@/lib/map/uri";
-import { sanitizeArcadeCommentHtml } from "@/lib/sanitizeArcadeComment";
-import { shopIdOf } from "@/lib/shopId";
+import { sanitizeArcadeCommentHtml } from "@/lib/arcade/sanitizeComment";
+import { shopIdOf } from "@/lib/arcade/shopId";
 import { isPlainLeftClick } from "@/lib/viewMode";
 import { useAppStore } from "@/stores/appStore";
 import { useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
@@ -31,7 +31,7 @@ import {
   getSafeExternalUrl,
   getTotalMachineCount,
   isArcadeDetail
-} from "@/lib/arcadeBrowserUtils";
+} from "@/lib/arcade/browserUtils";
 
 type SelectedRegionPoint = {
   shopId: number;

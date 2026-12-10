@@ -10,7 +10,7 @@ import {
   getAdminLevelLabels,
   isOverseasCountry,
   shouldHideOverseasProvinceCascade
-} from "@/lib/arcadeRegions";
+} from "@/lib/arcade/regions";
 import { cn } from "@/lib/utils";
 import type { ArcadeFilterDraft } from "@/stores/arcadeBrowserStore";
 import type { CountryItem, RegionItem } from "@/types";

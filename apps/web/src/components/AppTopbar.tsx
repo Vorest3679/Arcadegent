@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, Menu, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getArcadeRegionParts } from "@/lib/arcadeBrowserUtils";
+import { getArcadeRegionParts } from "@/lib/arcade/browserUtils";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { shopIdOf } from "@/lib/shopId";
-import { formatTimeLabel } from "@/lib/sse/chatStream";
+import { shopIdOf } from "@/lib/arcade/shopId";
+import { formatTimeLabel } from "@/lib/session/sse/chatStream";
 import { useAppStore } from "@/stores/appStore";
 import { useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
 import { useSessionStore } from "@/stores/sessionStore";

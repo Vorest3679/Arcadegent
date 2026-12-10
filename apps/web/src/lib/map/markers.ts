@@ -4,7 +4,7 @@ origin/destination markers), used by both AMap and MapLibre hooks so both
 engines share one consistent visual language.
 */
 import type { ArcadeSummary } from "../../types";
-import { shopIdOf } from "../shopId";
+import { shopIdOf } from "../arcade/shopId";
 
 let svgUidCounter = 0;
 

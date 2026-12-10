@@ -1,5 +1,5 @@
-import { reverseGeocodeLocation } from "../api/arcadeApi";
-import type { ClientLocationContext, ReverseGeocodeResponse } from "../types";
+import { reverseGeocodeLocation } from "../../api/arcadeApi";
+import type { ClientLocationContext, ReverseGeocodeResponse } from "../../types";
 
 const LOCATION_CACHE_KEY = "arcadegent.client_location.v1";
 const LOCATION_EQUALITY_METERS = 30;

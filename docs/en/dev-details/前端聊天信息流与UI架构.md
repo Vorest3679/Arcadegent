@@ -23,14 +23,14 @@ This note explains the Web chat view's data structures (a single feed array plus
 ## Sidebar: Session Search
 
 - A search entry sits to the right of "Historical sessions"; clicking expands the entry into an input to the right, moves the icon toward the left edge, and shows a cancel button on the right. Canceling or pressing Escape clears the keyword and restores the history list.
-- Search state exists only in `AppSidebar` (`searchOpen`, `inputValue`, `keyword`, `searchResults`). `inputValue` follows the input in real time; `keyword` is the committed search term. A keyword change triggers a `useEffect` that filters the current session list with `lib/sessionSearch.ts`; when the session list changes because of sending, deletion, or a background refresh, the same effect recomputes.
+- Search state exists only in `AppSidebar` (`searchOpen`, `inputValue`, `keyword`, `searchResults`). `inputValue` follows the input in real time; `keyword` is the committed search term. A keyword change triggers a `useEffect` that filters the current session list with `lib/session/search.ts`; when the session list changes because of sending, deletion, or a background refresh, the same effect recomputes.
 - During a keyboard pinyin/Chinese IME composition, only `inputValue` updates and `keyword` is not committed; it is committed after `compositionend` (with blur as a mobile fallback), so an unconverted pinyin string such as `xingji` does not trigger filtering early. Pinyin typed directly in English mode is still searched immediately.
 - Hits cover the title, preview, and `ChatSessionSummary.artifact_shops`. Arcade names match as plain text; arcades with pinyin go through a separate branch that first removes separators such as `-` and spaces, then compares `name_pinyin`, so both `yin-he` and `yinhe` match "银河电玩城".
 - Search results reuse the normal session-row styling rather than a separate inverted style; the selected row uses the normal active style. Whether or not the input has a keyword, selecting a session exits search mode and collapses the input. When nothing matches, "No matching sessions" is shown.
 
 ## Feed Items
 
-Defined in `lib/chatFeed.ts`:
+Defined in `lib/session/feed.ts`:
 
 ```ts
 type FeedItem =
@@ -61,7 +61,7 @@ At handoff, history replaces the live feed, and React reuses existing nodes by k
 
 ## SSE Folding Rules
 
-The transport layer `lib/sse/runStream.ts` validates envelopes, deduplicates by cursor, reconnects a limited number of times, and assembles `assistant.token` by `output_id`. `hooks/useRunStream.ts` turns callbacks into pure updates of the feed:
+The transport layer `lib/session/sse/runStream.ts` validates envelopes, deduplicates by cursor, reconnects a limited number of times, and assembles `assistant.token` by `output_id`. `hooks/useRunStream.ts` turns callbacks into pure updates of the feed:
 
 | Input | Handling |
 | --- | --- |
@@ -97,7 +97,7 @@ As soon as the map card has drawable content (candidate arcades from `domain.arc
 
 ## Tool Allowlist
 
-`TOOL_LABEL` in `lib/sse/chatStream.ts` is an allowlist: allowlisted tools show a Chinese alias and the corresponding lucide icon before the name (`TOOL_ICON` in `FeedItems.tsx`). While running, the icon is highlighted with a pulse animation and becomes static when finished. Non-allowlisted tools (such as MCP tools) are still listed, showing their original name without an icon. Status icons at the end of the row all have `role="img"` and a Chinese `aria-label` (running/completed/failed/cancelled).
+`TOOL_LABEL` in `lib/session/sse/chatStream.ts` is an allowlist: allowlisted tools show a Chinese alias and the corresponding lucide icon before the name (`TOOL_ICON` in `FeedItems.tsx`). While running, the icon is highlighted with a pulse animation and becomes static when finished. Non-allowlisted tools (such as MCP tools) are still listed, showing their original name without an icon. Status icons at the end of the row all have `role="img"` and a Chinese `aria-label` (running/completed/failed/cancelled).
 
 When adding a built-in tool, register it in both `TOOL_LABEL` and `TOOL_ICON`.
 
