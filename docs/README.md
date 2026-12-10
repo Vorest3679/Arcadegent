@@ -31,6 +31,7 @@
 | [浏览器定位与逆地理编码](./dev-details/浏览器定位与逆地理编码.md) | 定位、逆地理与 Agent 上下文注入 |
 | [会话运行生命周期与 SSE](./dev-details/会话运行生命周期与SSE.md) | run 的接受、取消、收尾与 SSE 回放/结束条件 |
 | [会话加载性能优化](./dev-details/会话加载性能优化.md) | 会话列表/详情/删除的加载态、摘要搜索字段与数据库 select 投影 |
+| [机厅查询 SQL 与检索性能优化](./dev-details/机厅查询SQL与检索性能优化.md) | 机厅目录生成列/触发器/复合与 trigram/GiST 索引、动态 SQL RPC 改写、地区 TTL 缓存与基准验证 |
 | [ReAct 运行时核心逻辑](./dev-details/ReAct运行时核心逻辑.md) | 从 ReAct 出发讲解运行时：工具调用、artifact、多 agent、生命周期与领域注入、并发、SSE 事件 |
 | [智能体上下文载荷设计](./dev-details/智能体上下文载荷设计.md) | Agent 上下文 payload 结构与约束 |
 | [动态工具注册实现说明](./dev-details/动态工具注册实现.md) | 代码注册、`LocalToolProvider`、插件装配与内建/MCP 工具注册链路 |
