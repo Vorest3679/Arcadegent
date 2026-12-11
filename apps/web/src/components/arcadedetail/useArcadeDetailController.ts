@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getArcadeDetail } from "@/api/arcadeApi";
+import { useChatActions } from "@/contexts/ChatActionsContext";
 import { convertClientLocationToGcj02, geocodeAddressToGcj02 } from "@/lib/amap/coords";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "@/lib/amap/uri";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -46,6 +47,7 @@ type ArcadeMapStatus = {
 };
 
 export function useArcadeDetailController(shopId: number | null) {
+  const { prefillNewSession } = useChatActions();
   const storedDetail = useArcadeBrowserStore((state) => state.detail);
   const previewArcade = useArcadeBrowserStore((state) => state.previewArcade);
   const pagedItems = useArcadeBrowserStore((state) => state.paged.items);
@@ -244,11 +246,10 @@ export function useArcadeDetailController(shopId: number | null) {
       return;
     }
     const regionPrefix = selectedRegionParts.length > 0 ? `（${selectedRegionParts.join(" ")}）` : "";
-    useAppStore.getState().setInputValue(
+    prefillNewSession(
       `请帮我规划前往「${selectedArcade.name}」${regionPrefix}的路线，并介绍一下这家机厅的机台和游玩建议。`
     );
-    useAppStore.getState().setViewMode("chat");
-  }, [selectedArcade, selectedRegionParts]);
+  }, [selectedArcade, selectedRegionParts, prefillNewSession]);
 
   const actions = useMemo<MapAction[]>(() => {
     if (!selectedPoint || !selectedArcade) {

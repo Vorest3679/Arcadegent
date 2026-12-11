@@ -25,6 +25,7 @@
 - 聊天视图的路由由 `lib/viewMode.ts` 统一解析和写入：选中会话时 URL 为 `/session?session_id=<id>`，新建会话回到 `/`。
 - `useChatSessionController` 在加载/切换会话、首次发送创建会话、删除当前会话以及浏览器前进后退时同步 URL。直接打开 `/session?session_id=<id>` 会优先加载该会话，即使它不在最近 60 条的侧栏列表里。
 - 会话 URL 只在聊天视图生效；机厅列表和详情继续使用 `/arcades`、`/arcade/:id`，后台会话刷新不会改写这些视图的 URL。
+- 机厅详情的“问 AI 路线”通过 `ChatActionsContext` 调用 `prefillNewSession`，新建会话并预填提示词，不会把提示词填进后台恢复的最近会话。
 
 ## 侧栏：会话搜索
 

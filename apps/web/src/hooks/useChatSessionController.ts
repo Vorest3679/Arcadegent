@@ -418,6 +418,13 @@ export function useChatSessionController() {
     app.setSidebarOpen(false);
   }
 
+  // Entries outside the chat view (e.g. an arcade detail) must not drop their
+  // prompt into whichever session happened to be active; start clean.
+  function prefillNewSession(prompt: string): void {
+    startNewSession();
+    appState().setInputValue(prompt);
+  }
+
   async function removeSession(sessionId: string): Promise<void> {
     const currentState = sessionState();
     if (currentState.deletingSessionId || currentState.sending) {
@@ -528,6 +535,7 @@ export function useChatSessionController() {
     startNewSession,
     submitChat,
     quickAsk,
+    prefillNewSession,
     removeSession,
     selectSession,
     toggleSessionPin,

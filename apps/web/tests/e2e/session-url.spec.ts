@@ -124,6 +124,23 @@ test("selecting a session writes the URL and browser back restores it", async ({
   await expect(page.getByText("今天想查哪家机厅？")).toBeVisible();
 });
 
+test("Ask AI from an arcade detail starts a clean session", async ({ page }) => {
+  await installApiMocks(page);
+  await installSessionUrlMocks(page);
+
+  await page.goto("/arcade/101");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
+  // The recent session was restored in the background while the detail is open.
+  await expect(page.getByTestId("session-row")).toHaveCount(SESSIONS.length);
+
+  await page.getByTestId("arcade-detail-ask-agent").click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("textarea")).toHaveValue(/Arcade One/);
+  await expect(page.getByText("今天想查哪家机厅？")).toBeVisible();
+  await expect(page.getByText("回复：s_a")).toHaveCount(0);
+});
+
 test("the first message names the new session in the URL", async ({ page }) => {
   await installStreamMock(page);
   await installChatApiMocks(page);
