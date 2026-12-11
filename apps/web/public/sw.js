@@ -1,5 +1,5 @@
-const APP_CACHE = "arcadegent-app-v1.1";
-const RUNTIME_CACHE = "arcadegent-runtime-v1.1";
+const APP_CACHE = "arcadegent-app-v1.2";
+const RUNTIME_CACHE = "arcadegent-runtime-v1.2";
 const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",
