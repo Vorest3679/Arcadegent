@@ -257,10 +257,11 @@ export function ChatComposer({ busy, sending, onSubmit }: {
           <Button
             type="submit"
             size="icon"
+            variant="primaryIcon"
             aria-label={label}
             title={label}
             disabled={busy || voiceInProgress || inputValue.trim().length === 0}
-            className="size-11 shrink-0 rounded-xl"
+            className="size-11 shrink-0"
           >
             {busy ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
           </Button>

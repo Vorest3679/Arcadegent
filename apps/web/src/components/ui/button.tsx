@@ -9,6 +9,8 @@ const buttonBase =
 const buttonVariantClasses = {
   default:
     "border border-primary bg-secondary text-secondary-foreground font-semibold shadow-[0_2px_0_var(--sage)] hover:bg-accent hover:-translate-y-px hover:shadow-[0_3px_0_var(--sage)] active:translate-y-0.5 active:shadow-none disabled:translate-y-0 disabled:shadow-none",
+  primaryIcon:
+    "border border-primary bg-secondary text-secondary-foreground font-semibold shadow-[0_3px_0_var(--sage)] hover:bg-accent hover:-translate-y-px hover:shadow-[0_4px_0_var(--sage)] active:translate-y-[3px] active:shadow-none disabled:translate-y-0 disabled:shadow-none",
   destructive:
     "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
   outline:
