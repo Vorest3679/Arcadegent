@@ -268,3 +268,32 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
             ),
             plugin_configs=plugins,
         )
+
+
+def test_in_memory_session_repository_lru_eviction() -> None:
+    from app.agent.runtime.session_state import AgentSessionState
+    from app.infra.db.local import InMemorySessionStateRepository
+
+    with pytest.raises(ValueError, match="max_sessions"):
+        InMemorySessionStateRepository(max_sessions=0)
+
+    repo = InMemorySessionStateRepository(max_sessions=2)
+    repo.save_session(AgentSessionState(session_id="s1", client_id="c1"))
+    repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
+    repo.set_session_pinned("s2", pinned=True, client_id="c1")
+
+    # Touch s1 so s2 becomes the least-recently-used entry.
+    assert repo.get_session("s1", client_id="c1") is not None
+
+    # Adding s3 evicts s2 (and clears s2's pin).
+    repo.save_session(AgentSessionState(session_id="s3", client_id="c1"))
+    assert repo.get_session("s2", client_id="c1") is None
+    assert repo.get_session("s1", client_id="c1") is not None
+    assert repo.get_session("s3", client_id="c1") is not None
+    assert repo.health()["rows"] == 2
+    assert repo.health()["max_sessions"] == 2
+
+    # Re-adding s2 must not resurrect the evicted pin.
+    repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
+    summaries = {item.session_id: item for item in repo.list_session_summaries(client_id="c1")}
+    assert summaries["s2"].pinned_at is None

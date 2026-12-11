@@ -11,8 +11,8 @@ import httpx
 
 from app.agent.runtime.session_state import (
     AgentSessionState,
-    _client_can_access,
-    _client_matches_list_scope,
+    client_can_access,
+    client_matches_list_scope,
 )
 from app.infra.db.online.config import SupabaseRepositoryConfig
 from app.infra.db.protocols import SessionStateRepository
@@ -101,7 +101,7 @@ class SupabaseSessionStateRepository:
         state = self._fetch_by_id(session_id)
         if state is None:
             return None
-        if not _client_can_access(state.client_id, client_id):
+        if not client_can_access(state.client_id, client_id):
             return None
         return deepcopy(state)
 
@@ -118,7 +118,7 @@ class SupabaseSessionStateRepository:
             },
         )
         states = self._parse_state_list(response.json())
-        if not states or not _client_can_access(states[0].client_id, client_id):
+        if not states or not client_can_access(states[0].client_id, client_id):
             return None
         return states[0]
 
@@ -143,7 +143,7 @@ class SupabaseSessionStateRepository:
         rows = [
             row
             for row in rows
-            if isinstance(row, dict) and _client_matches_list_scope(row.get("client_id"), client_id)
+            if isinstance(row, dict) and client_matches_list_scope(row.get("client_id"), client_id)
         ]
         pinned_by_id = self._fetch_pinned_at([row["session_id"] for row in rows])
         # Rows saved before the summary columns existed: summarize them from turns.
@@ -196,7 +196,7 @@ class SupabaseSessionStateRepository:
         rows = ownership.json()
         if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
             return None
-        if not _client_can_access(rows[0].get("client_id"), client_id):
+        if not client_can_access(rows[0].get("client_id"), client_id):
             return None
 
         pinned_at = _utc_now_iso() if pinned else None
@@ -224,7 +224,7 @@ class SupabaseSessionStateRepository:
         rows = response.json()
         if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
             return False
-        if not _client_can_access(rows[0].get("client_id"), client_id):
+        if not client_can_access(rows[0].get("client_id"), client_id):
             return False
         self._http_delete(f"/chat_sessions?session_id=eq.{quote(session_id, safe='')}")
         return True

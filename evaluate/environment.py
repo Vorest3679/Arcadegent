@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.llm.streaming import StreamDone
-from app.agent.runtime.session_state import AgentSessionState, _client_can_access, _client_matches_list_scope
+from app.agent.runtime.session_state import AgentSessionState, client_can_access, client_matches_list_scope
 from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.core.config import Settings
 from app.core.container import build_container
@@ -32,7 +32,7 @@ class MemorySessions:
 
     def get_session(self, session_id, *, client_id=None):
         state = self.states.get(session_id)
-        return deepcopy(state) if state and _client_can_access(state.client_id, client_id) else None
+        return deepcopy(state) if state and client_can_access(state.client_id, client_id) else None
 
     def save_session(self, state):
         self.states[state.session_id] = deepcopy(state)
@@ -41,7 +41,7 @@ class MemorySessions:
         return self.get_session(session_id, client_id=client_id)
 
     def list_session_summaries(self, *, limit=50, client_id=None):
-        states = sorted([s for s in self.states.values() if _client_matches_list_scope(s.client_id, client_id)],
+        states = sorted([s for s in self.states.values() if client_matches_list_scope(s.client_id, client_id)],
                         key=lambda s: s.updated_at, reverse=True)[:limit]
         return [summary_record_from_state(s) for s in states]
 

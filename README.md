@@ -47,7 +47,7 @@ pnpm dev
 ### 默认能力与无 Key / 无高德说明
 
 - **0 必填项可启动**：不填任何密钥也可以直接启动并浏览全部 7,543 家机厅（含关键词、国家/省市区、游戏种类筛选、距离排序与详情页）；未配置 `LLM_API_KEY` 时 AI 对话会返回可理解的错误提示，不会出现 500。
-- **临时内存会话**：未配置 Supabase 时，`SESSION_STORAGE=auto` 会自动使用进程内 `memory` 存储会话（重启后端后会话会清空，启动日志与 `/health` 的 `session_store` 字段会明确标出）。需要持久化请参考 [部署与数据导入指南](docs/guidings/部署与数据导入指南.md#1-一键初始化-supabase-并导入公开数据集)。
+- **临时内存会话（仅适合本地快速体验）**：未配置 Supabase 时，`SESSION_STORAGE=auto` 会自动使用带容量上限（LRU，默认 256 条）的进程内 `memory` 存储会话，重启后端后清空（启动日志与 `/health` 的 `session_store` 字段会明确标出）。公网或长期运行部署请改用 Supabase，见 [部署与数据导入指南](docs/guidings/部署与数据导入指南.md#1-一键初始化-supabase-并导入公开数据集)。
 - **不配高德 key 的能力与限制**：未配置 `AMAP_API_KEY` / `VITE_AMAP_WEB_KEY` 时，中国大陆机厅列表、距离排序与高德 Web/App 跳转链接仍可用，但内嵌高德地图与大陆路线规划不可用；港澳台及海外地图默认使用 MapLibre + OpenFreeMap，无需额外 key 即可渲染底图与点位。
 
 ### 必填环境变量优化前后对比（Issue #9）
