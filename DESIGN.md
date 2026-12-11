@@ -1,6 +1,6 @@
 # Arcadegent 前端设计规范
 
-> 版本：v0.3 · 状态：已确认
+> 版本：v0.3.1 · 状态：已确认
 > 适用：`apps/web/` 全部界面，包括地图、抽屉、弹层与对话界面
 > 来源：基于 [Frontend Rules That Get AI to Build Clean Interfaces](https://zacharyzhang.com/blog/ai-frontend-design-rules) 的五个模块，结合本项目最终确认的 paper + sage + 暖色点缀方案调整。
 
@@ -41,8 +41,8 @@
 | --- | --- | --- | --- | --- |
 | `paper` | `#F6F3DE` | 页面背景 | `--background` | 全站唯一页面底色，**纯色、不渐变** |
 | `paperLight` | `#FCFAF0` | 卡片、面板、输入框、浮层 | `--card` / `--popover` | 最亮表面；大面积不使用纯白 `#FFFFFF` |
-| `ink` | `#1F2F2B` | 标题、强文本、链接、焦点、1px 描边 | `--heading` / `--ring` | 深色只用于文字、图标和细线，不用于大面积填充 |
-| `muted` | `#5B6F68` | 正文、次要文字、默认图标 | `--foreground` / `--muted-foreground` | 全站正文色；对 paper / paperLight 均达到 AA |
+| `ink` | `#121A18` | 标题、强文本、链接、焦点、1px 描边 | `--foreground` / `--heading` / `--ring` | 深色只用于文字、图标和细线，不用于大面积填充；对 sage 约 9.4:1 |
+| `muted` | `#5B6F68` | 正文、次要文字、默认图标 | `--body` / `--muted-foreground` | 全站正文色；对 paper / paperLight 均达到 AA |
 | `sage` | `#A9C68C` | 主按钮底部阴影、图表、进度、装饰 | `--sage` | 不承载文字，不用于关键操作 |
 | `sageSoft` | `#DCE8CA` | 边框、输入框、选中背景、主按钮 hover | `--border` / `--input` / `--accent` | 浅色结构色 |
 | `sageGhost` | `#EAF1DD` | 主按钮底色、hover 背景、浅表面 | `--sage-ghost` / `--muted` | 低强度交互底色 |
@@ -52,7 +52,7 @@
 
 补充约束：
 
-- 不使用纯黑 `#000000`、近黑 `#181818` 及深灰、深蓝、深紫、深棕、深青色块或文字；`ink #1F2F2B` 是唯一允许的深色文字/描边色，且不用于大面积填充。不使用纯白 `#FFFFFF` 做大面积背景。
+- 不使用纯黑 `#000000`、中性近黑 `#181818` 及深灰、深蓝、深紫、深棕、深青色块或文字；`ink #121A18` 是唯一允许的深色文字/描边色（带绿色底调），且不用于大面积填充。不使用纯白 `#FFFFFF` 做大面积背景。
 - 正文 `muted` 选用 `#5B6F68`：对 `paper` 约 4.8:1、对 `paperLight` 约 5.1:1，满足 WCAG AA；`#6E7C69` 在同样背景下只有约 4.0–4.2:1，未采用。
 - `highlight #DC9B2C` 是暖色**结构色**，不直接作为文字色；暖色文字只用 `highlightForeground #8A6426`。
 - 不新增语义不明的颜色。删除、错误等状态暂时用 `ink` 文字 + 图标 + 明确文案表达，独立语义色待评审。
@@ -66,10 +66,10 @@
 - **禁止深色大面积填充**：没有深色导航、页脚、表头、卡片、弹层、代码块或深色填充按钮；主按钮也不使用深色底。
 - **阴影**：卡片/列表可使用极浅的 sage 色调阴影（如 `0 8px 24px rgb(98 139 76 / 0.08)`，仅作低透明度派生色，不视为色板色）；主按钮使用 `0 4px 0 var(--sage)` 的底部硬阴影；禁止黑色或深色阴影。
 - **文字对比度**：
-  - `ink` 对 `paper` 约 12.5:1；
+  - `ink` 对 `paper` 约 15.8:1、对 `sage` 约 9.4:1；
   - `muted` 对 `paper` 约 4.8:1、对 `paperLight` 约 5.1:1，达到 WCAG AA 4.5:1；
   - `highlightForeground` 对 `highlightSoft` 约 4.9:1，可用于暖色标签文字；
-  - `ink` 对 `sageGhost` 约 12:1，主按钮文字清晰；
+  - `ink` 对 `sageGhost` 约 15.3:1，主按钮文字清晰；
   - `highlight #DC9B2C` 对 `paper` 约 2.1:1，**永远不用于文字**。
 
 ### 2.3 留白
@@ -85,7 +85,7 @@
 ## 3. 字体、网格与图标
 
 - **字体**：沿用 `--font-sans`（PingFang SC / 系统字体栈），不引入 Geist 或额外的网络字体，保证中文渲染与零字体请求。代码使用 `--font-mono`。
-- **文字颜色**：页面标题、区块标题、卡片标题使用 `ink`；正文与次要信息使用 `muted`；关键数据与状态标签文字使用 `highlightForeground`。不使用纯黑、深灰或降低不透明度制造灰字。
+- **文字颜色**：页面标题、区块标题、卡片标题、会话列表的会话概要标题使用 `ink`；聊天 Markdown 的 `strong` / `b` 标记也使用 `ink` 并加粗到 700。正文与次要信息使用 `muted`；关键数据与状态标签文字使用 `highlightForeground`。不使用纯黑、深灰或降低不透明度制造灰字。
 - **字号与字重**：
   - 页面标题：24–28px / 700（移动端可 22–24px）；
   - 区块标题：18px / 700；
@@ -96,7 +96,7 @@
   - 关键数据：14–16px / 600，行内强调，不加背景和容器。
 - **行高**：标题 1.25–1.35，正文 1.5–1.75。
 - **4px 网格**：所有间距、尺寸、圆角半径必须是 4px 的整数倍。禁止 7px、13px 之类任意值，也禁止用 `[13px]` 绕过网格（图标内部 SVG 坐标除外）。
-- **圆角**：按层级取 8 / 12 / 16 / 24px（或现有 `rounded-md/lg/xl` token），同一页面不超过三档；主按钮 12px，按钮内暖色图标 8px；胶囊形仅用于状态标签、筛选 chip 和头像。
+- **圆角**：按层级取 8 / 12 / 16px；大型浮层或特殊展示可用 24px。同一页面不超过三档；主按钮 12px，按钮内暖色图标 8px；胶囊形仅用于状态标签、筛选 chip 和头像。
 - **图标**：统一使用 `lucide-react`，不混用第二套图标库，不用 emoji 充当图标。
   - 默认色 `muted`，激活态 `ink`；
   - 字形默认 18px，`strokeWidth={1.5}`；
@@ -126,10 +126,10 @@
   gap: 8px;
   min-height: 48px;
   padding: 12px 20px;
-  border: 1px solid #1F2F2B;
+  border: 1px solid #121A18;
   border-radius: 12px;
   background: #EAF1DD;
-  color: #1F2F2B;
+  color: #121A18;
   font-size: 16px;
   font-weight: 600;
   box-shadow: 0 4px 0 #A9C68C;
@@ -149,7 +149,7 @@
 }
 
 .button-primary:focus-visible {
-  outline: 2px solid #1F2F2B;
+  outline: 2px solid #121A18;
   outline-offset: 3px;
 }
 
@@ -170,6 +170,7 @@
 - 状态标签（如“营业中”）是**无边框暖色胶囊**，不是按钮。
 - `highlightSoft` 底色 + `highlightForeground` 文字，12px / 500，999px 圆角。
 - 不使用边框、阴影、hover/active 状态；不可点击的状态标签不应表现得像按钮。
+- 例外：图标右下角数量徽标使用 `highlightSoft` 底 + 1px `highlight` 边框 + `highlightForeground` 文字，并保留 `ring-card` 外圈，避免被复杂图标背景吞掉。
 
 ```css
 .tag-warm {
@@ -265,23 +266,24 @@
 
 ```css
 --background: #F6F3DE;        /* paper */
---foreground: #5B6F68;        /* muted：正文 */
---heading: #1F2F2B;           /* ink：标题/强文本 */
+--foreground: #121A18;        /* ink：标题/强文本 */
+--heading: #121A18;           /* ink：标题/强文本 */
+--body: #5B6F68;              /* muted：正文 */
 --card: #FCFAF0;              /* paperLight */
---card-foreground: #1F2F2B;
+--card-foreground: #121A18;
 --popover: #FCFAF0;
---popover-foreground: #1F2F2B;
---primary: #1F2F2B;           /* 链接/焦点/描边；不用于深色填充按钮 */
+--popover-foreground: #121A18;
+--primary: #121A18;           /* 链接/焦点/描边；不用于深色填充按钮 */
 --primary-foreground: #FCFAF0;
 --secondary: #EAF1DD;         /* sageGhost */
---secondary-foreground: #1F2F2B;
+--secondary-foreground: #121A18;
 --muted: #EAF1DD;             /* 注意：shadcn 的 muted 是表面色 */
 --muted-foreground: #5B6F68;  /* 色板中的 muted 映射到这里 */
 --accent: #DCE8CA;            /* sageSoft */
---accent-foreground: #1F2F2B;
+--accent-foreground: #121A18;
 --border: #DCE8CA;
 --input: #DCE8CA;
---ring: #1F2F2B;
+--ring: #121A18;
 --sage: #A9C68C;
 --sage-soft: #DCE8CA;
 --sage-ghost: #EAF1DD;
@@ -289,20 +291,23 @@
 --highlight-soft: #FFF4DD;
 --highlight-foreground: #8A6426;
 --button-primary-bg: #EAF1DD;
---button-primary-border: #1F2F2B;
+--button-primary-border: #121A18;
 --button-primary-shadow: #A9C68C;
 --code-block: #EAF1DD;
---code-block-foreground: #1F2F2B;
+--code-block-foreground: #121A18;
 ```
 
 - 同时删除 `--background-end`；不要引入 `--title-shadow` 或 `sageDeep` token；移除 `body` 上的径向/线性渐变，改为：
 
 ```css
 body {
-  background: #F6F3DE; /* paper */
+  color: #5B6F68;         /* muted：正文 */
+  background: #F6F3DE;    /* paper */
 }
 ```
 
+- `--foreground` 现在表示 ink 强文本；正文使用 `--body`。组件里的 `text-foreground` 用于标题/强文本，正文继承 `body` 颜色，次要文字使用 `text-muted-foreground`。
+- PWA 配置：`manifest.webmanifest` 的 `background_color` 使用 `paper #F6F3DE`，`theme_color` 使用 `sage #A9C68C`；`index.html` 的 `theme-color` 保持一致。修改 manifest 时同步递增 `sw.js` 的缓存版本，避免旧客户端继续使用旧配置。
 - `--primary` 不再代表“深色填充主按钮”。现有使用 `bg-primary` 的填充按钮，迁移时改为第 4.1 节的 `.button-primary` 配方；不要把 `--primary` 当作大面积背景。
 - 现有 `--destructive` 深红与新方案冲突，初版先不用于新界面；待确认破坏性语义的表达方式后再定。
 - 优先复用 `components/ui/` 与 Radix primitives；新增基础组件前先确认现有组件能否覆盖。
@@ -319,10 +324,13 @@ body {
 - [ ] 页面背景为 `paper #F6F3DE` 纯色，无渐变、无径向光晕
 - [ ] 卡片/面板为 `paperLight`，没有大面积纯白
 - [ ] 标题 `ink`、正文 `muted`，无纯黑文字
+- [ ] 会话列表的会话概要标题使用 `ink`，时间等辅助信息保持 `muted`
+- [ ] 聊天 Markdown 的 `strong` / `b` 标记使用 `ink` 700，正文保持 `muted`
 - [ ] 没有深色大面积填充；`ink` 只用于文字、图标和 1px 描边
 - [ ] 主按钮为 12px 圆角、1px ink 边框、sageGhost 底、底部 4px sage 硬阴影
 - [ ] 主按钮 hover 上抬、active 下压，按压反馈真实可见
 - [ ] “营业中”类状态标签为无边框暖色胶囊
+- [ ] 图标数量徽标为暖色浅底 + 1px highlight 边框 + ring-card 外圈
 - [ ] “3 台空闲”类关键数据为行内 strong，没有胶囊、底色或按钮感
 - [ ] `highlight #DC9B2C` 只作装饰/边框，暖色文字统一用 `#8A6426`
 - [ ] sage 与暖色均来自色板，面积约 10%

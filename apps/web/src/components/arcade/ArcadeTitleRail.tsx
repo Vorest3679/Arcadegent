@@ -32,7 +32,7 @@ export function ArcadeTitleRail({
           "inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-all",
           "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
           selectedTitle === ""
-            ? "border-primary bg-primary text-primary-foreground shadow-xs"
+            ? "border-primary/30 bg-accent text-accent-foreground shadow-xs"
             : "bg-card/90 text-foreground hover:border-primary/40 hover:bg-accent/50"
         )}
       >
@@ -50,7 +50,7 @@ export function ArcadeTitleRail({
             disabled={disabled}
             aria-pressed
             onClick={() => onSelectTitle("")}
-            className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border border-primary bg-primary pr-3 pl-2 text-xs font-medium whitespace-nowrap text-primary-foreground shadow-xs transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-accent pr-3 pl-2 text-xs font-medium whitespace-nowrap text-accent-foreground shadow-xs transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <ArcadeTitleIcon titleName={selectedTitle} size="xs" fallbackStyle="tile" />
             <span>{selectedTitle}</span>
@@ -70,7 +70,7 @@ export function ArcadeTitleRail({
                 "inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-2 text-xs font-medium whitespace-nowrap transition-all",
                 "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
                 active
-                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  ? "border-primary/30 bg-accent text-accent-foreground shadow-xs"
                   : "bg-card/90 text-foreground hover:border-primary/40 hover:bg-accent/50"
               )}
             >

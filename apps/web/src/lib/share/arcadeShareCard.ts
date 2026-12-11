@@ -24,8 +24,8 @@ const SANS_STACK =
 const COLORS = {
   paper: "#F6F3DE",
   paperLight: "#FCFAF0",
-  ink: "#25392C",
-  muted: "#6E7C69",
+  ink: "#121A18",
+  muted: "#5B6F68",
   sage: "#A9C68C",
   sageDeep: "#628B4C",
   sageSoft: "#DCE8CA",

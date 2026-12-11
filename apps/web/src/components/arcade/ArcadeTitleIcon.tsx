@@ -91,7 +91,7 @@ export function ArcadeTitleIcon({
       >
         {titleMonogram(label)}
         {showQuantityBadge && hasQty ? (
-          <span className="absolute -right-1 -bottom-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground ring-2 ring-card">
+          <span className="absolute -right-1 -bottom-1 flex min-w-4 items-center justify-center rounded-full border border-highlight bg-highlight-soft px-1 text-[10px] leading-4 font-semibold text-highlight-foreground ring-2 ring-card">
             {quantity}
           </span>
         ) : null}
@@ -109,7 +109,7 @@ export function ArcadeTitleIcon({
     >
       <span
         className={cn(
-          "size-full overflow-hidden rounded-lg border bg-white shadow-xs",
+          "size-full overflow-hidden rounded-lg border bg-card shadow-xs",
           highlighted ? "border-primary ring-2 ring-primary/30" : "border-border/80"
         )}
       >
@@ -125,7 +125,7 @@ export function ArcadeTitleIcon({
         />
       </span>
       {showQuantityBadge && hasQty ? (
-        <span className="absolute -right-1 -bottom-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground ring-2 ring-card">
+        <span className="absolute -right-1 -bottom-1 flex min-w-4 items-center justify-center rounded-full border border-highlight bg-highlight-soft px-1 text-[10px] leading-4 font-semibold text-highlight-foreground ring-2 ring-card">
           {quantity}
         </span>
       ) : null}

@@ -179,7 +179,7 @@ function DestinationPickerBody({
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
                     continent === tab.key
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-accent text-accent-foreground ring-1 ring-primary/30"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
                 >

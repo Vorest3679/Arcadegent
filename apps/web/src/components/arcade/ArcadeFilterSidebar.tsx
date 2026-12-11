@@ -216,7 +216,7 @@ export function ArcadeFilterSidebar({
                         className={cn(
                           "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
                           active
-                            ? "border-primary bg-primary text-primary-foreground"
+                            ? "border-primary/30 bg-accent text-accent-foreground"
                             : "bg-background/60 text-foreground hover:border-primary/40 hover:bg-accent/60"
                         )}
                       >
