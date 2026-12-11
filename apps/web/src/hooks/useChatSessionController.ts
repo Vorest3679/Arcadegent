@@ -24,7 +24,7 @@ import { useAppStore } from "../stores/appStore";
 import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";
 import { useSessionStore } from "../stores/sessionStore";
-import type { ChatSessionDetail } from "../types";
+import type { AppRoute, ChatSessionDetail } from "../types";
 import { useRunStream } from "./useRunStream";
 
 // Current snapshots; callbacks and async code must read fresh state, not a captured render.
@@ -32,6 +32,20 @@ const appState = () => useAppStore.getState();
 const sessionState = () => useSessionStore.getState();
 const runState = () => useRunStore.getState();
 const feedState = () => useChatFeedStore.getState();
+
+function readChatSessionId(route: AppRoute): string | null {
+  return route.view === "chat" ? route.sessionId ?? null : null;
+}
+
+// While the chat view is open, the URL names its session. Other views own the
+// URL, so background session reloads must not rewrite them.
+function syncChatUrl(sessionId: string | null, options: { replace?: boolean } = {}): void {
+  const app = appState();
+  if (app.route.view !== "chat" || readChatSessionId(app.route) === sessionId) {
+    return;
+  }
+  app.navigate({ view: "chat", sessionId }, { replace: options.replace });
+}
 
 // Errors are part of the chat feed, after whatever the user was looking at.
 function pushError(message: string): void {
@@ -51,6 +65,9 @@ export function useChatSessionController() {
   const pinRequestsRef = useRef(new Set<string>());
   // Last loaded detail per session: shown at once on switching while the fresh one loads.
   const detailCacheRef = useRef(new Map<string, ChatSessionDetail>());
+  // StrictMode runs mount effects twice; bootstrapping twice would race the
+  // URL session against the list's fallback selection.
+  const bootstrappedRef = useRef(false);
   const clientIdRef = useRef("");
   if (!clientIdRef.current) {
     clientIdRef.current = getChatClientId();
@@ -76,10 +93,29 @@ export function useChatSessionController() {
     });
 
   useEffect(() => {
-    void loadSessionList(readStoredActiveSessionId() || undefined);
+    if (bootstrappedRef.current) {
+      return;
+    }
+    bootstrappedRef.current = true;
+    const initialSessionId = readChatSessionId(appState().route);
+    if (initialSessionId) {
+      void openInitialSession(initialSessionId);
+    } else {
+      void loadSessionList(readStoredActiveSessionId() || undefined);
+    }
     void warmupClientLocationCache().then(setClientLocation);
   }, []);
 
+  // A direct link to /session names the session to open, even when it is older
+  // than the sidebar's recent list.
+  async function openInitialSession(sessionId: string): Promise<void> {
+    const detail = await loadSession(sessionId);
+    if (detail) {
+      void loadSessionList(sessionId, { keepActive: true });
+      return;
+    }
+    void loadSessionList();
+  }
 
   async function giveUpRun(sessionId: string, runId: string): Promise<void> {
     pushError("实时连接中断，已尝试重连 3 次；正在停止本次请求。");
@@ -123,6 +159,7 @@ export function useChatSessionController() {
 
     store.setActiveSessionId(sessionId);
     writeStoredActiveSessionId(sessionId);
+    syncChatUrl(sessionId, { replace: true });
     const run = detail.current_run ?? null;
     const runActive = isRunActive(detail);
 
@@ -157,7 +194,7 @@ export function useChatSessionController() {
 
   async function loadSessionList(
     preferredSessionId?: string,
-    options?: { preserveStreamState?: boolean }
+    options?: { preserveStreamState?: boolean; keepActive?: boolean }
   ): Promise<void> {
     const preserveStreamState = options?.preserveStreamState ?? false;
     const store = sessionState();
@@ -178,9 +215,15 @@ export function useChatSessionController() {
       latestStore.setSessions(nextRows);
 
       if (!nextRows.length) {
+        // A URL-selected session may exist even when the recent list is empty
+        // (or inconsistent); keep what the explicit link already loaded.
+        if (options?.keepActive && latestStore.activeSessionId) {
+          return;
+        }
         writeStoredActiveSessionId(null);
         latestStore.setActiveSessionId(null);
         latestStore.setActiveSessionStatus(null);
+        syncChatUrl(null, { replace: true });
         feedState().resetFeed();
         // A background reload leaves the stream to whoever started it.
         if (preserveStreamState) {
@@ -201,9 +244,11 @@ export function useChatSessionController() {
         ? preferredSessionId
         : hasActive
           ? currentActiveSessionId
-          : currentActiveSessionId && currentActiveStatus === "running"
+          : options?.keepActive && currentActiveSessionId
             ? null
-            : nextRows[0].session_id;
+            : currentActiveSessionId && currentActiveStatus === "running"
+              ? null
+              : nextRows[0].session_id;
 
       if (targetId && targetId !== currentActiveSessionId) {
         await loadSession(targetId, { preserveStreamState, reconnectStream: true });
@@ -256,7 +301,7 @@ export function useChatSessionController() {
 
   function openChatView(): void {
     const app = appState();
-    app.setViewMode("chat");
+    app.navigate({ view: "chat", sessionId: sessionState().activeSessionId });
     app.setSidebarOpen(false);
   }
 
@@ -266,11 +311,14 @@ export function useChatSessionController() {
     app.setSidebarOpen(false);
   }
 
-  function startNewSession(): void {
+  function startNewSession(options: { replace?: boolean; syncUrl?: boolean } = {}): void {
     sessionGenerationRef.current += 1;
     resetRunView();
     const app = appState();
-    app.setViewMode("chat");
+    app.navigate(
+      { view: "chat", sessionId: null },
+      { replace: options.replace, syncUrl: options.syncUrl }
+    );
     app.setInputValue("");
     app.setSidebarOpen(false);
     const store = sessionState();
@@ -329,6 +377,7 @@ export function useChatSessionController() {
       appState().setInputValue("");
       store.setActiveSessionId(sessionId);
       writeStoredActiveSessionId(sessionId);
+      syncChatUrl(sessionId, { replace: true });
       store.setActiveSessionStatus("running");
 
       const dispatched = await dispatchChatSession({
@@ -341,6 +390,7 @@ export function useChatSessionController() {
       const latestStore = sessionState();
       latestStore.setActiveSessionId(dispatched.session_id);
       writeStoredActiveSessionId(dispatched.session_id);
+      syncChatUrl(dispatched.session_id, { replace: true });
       latestStore.setActiveSessionStatus(dispatched.status);
       startStream(dispatched.session_id, dispatched.run_id);
       await loadSessionList(dispatched.session_id, { preserveStreamState: true });
@@ -349,6 +399,7 @@ export function useChatSessionController() {
       appState().setInputValue(message);
       store.setActiveSessionId(previousSessionId);
       writeStoredActiveSessionId(previousSessionId);
+      syncChatUrl(previousSessionId, { replace: true });
       store.setActiveSessionStatus(previousSessionStatus);
       store.setSessions(previousSessions);
       resetRunView();
@@ -362,8 +413,8 @@ export function useChatSessionController() {
 
   function quickAsk(prompt: string): void {
     const app = appState();
+    app.navigate({ view: "chat", sessionId: sessionState().activeSessionId });
     app.setInputValue(prompt);
-    app.setViewMode("chat");
     app.setSidebarOpen(false);
   }
 
@@ -382,7 +433,7 @@ export function useChatSessionController() {
     // Deleting the open session: show the start panel right away, not after the request.
     const wasActive = currentState.activeSessionId === sessionId;
     if (wasActive) {
-      startNewSession();
+      startNewSession({ replace: true });
     }
 
     try {
@@ -432,10 +483,10 @@ export function useChatSessionController() {
     }
   }
 
-  function selectSession(sessionId: string): void {
+  function selectSession(sessionId: string, options: { syncUrl?: boolean } = {}): void {
     sessionGenerationRef.current += 1;
     const app = appState();
-    app.setViewMode("chat");
+    app.navigate({ view: "chat", sessionId }, { syncUrl: options.syncUrl });
     app.setSidebarOpen(false);
     const store = sessionState();
     const cached = detailCacheRef.current.get(sessionId);
@@ -452,6 +503,24 @@ export function useChatSessionController() {
     void loadSession(sessionId);
   }
 
+  // Browser back/forward changes the route without going through the actions
+  // above; make the chat state follow the URL again.
+  function applyRouteFromUrl(route: AppRoute): void {
+    if (route.view !== "chat") {
+      return;
+    }
+    const sessionId = route.sessionId ?? null;
+    if (!sessionId) {
+      if (sessionState().activeSessionId) {
+        startNewSession({ syncUrl: false });
+      }
+      return;
+    }
+    if (sessionState().activeSessionId !== sessionId) {
+      selectSession(sessionId, { syncUrl: false });
+    }
+  }
+
   return {
     currentCity: clientLocation?.city?.trim() || "南京",
     openChatView,
@@ -461,6 +530,7 @@ export function useChatSessionController() {
     quickAsk,
     removeSession,
     selectSession,
-    toggleSessionPin
+    toggleSessionPin,
+    applyRouteFromUrl
   };
 }

@@ -14,7 +14,7 @@ export type RegionItem = {
 export type ViewMode = "chat" | "arcades";
 
 export type AppRoute =
-  | { view: "chat" }
+  | { view: "chat"; sessionId?: string | null }
   | { view: "arcades" }
   | { view: "arcade_detail"; shopId: number | null; rawShopId: string };
 

@@ -20,6 +20,12 @@
 | `stores/sessionStore.ts` | 会话列表、当前会话 id/状态、加载与发送标记 |
 | `stores/appStore.ts` | 视图模式、侧边栏、输入框内容 |
 
+## 会话 URL
+
+- 聊天视图的路由由 `lib/viewMode.ts` 统一解析和写入：选中会话时 URL 为 `/session?session_id=<id>`，新建会话回到 `/`。
+- `useChatSessionController` 在加载/切换会话、首次发送创建会话、删除当前会话以及浏览器前进后退时同步 URL。直接打开 `/session?session_id=<id>` 会优先加载该会话，即使它不在最近 60 条的侧栏列表里。
+- 会话 URL 只在聊天视图生效；机厅列表和详情继续使用 `/arcades`、`/arcade/:id`，后台会话刷新不会改写这些视图的 URL。
+
 ## 侧栏：会话搜索
 
 - “历史会话”右侧是搜索入口；点击后入口向右展开为输入框，图标随左边界左移，右侧出现取消按钮。取消或按 Escape 清空关键词并恢复历史列表。

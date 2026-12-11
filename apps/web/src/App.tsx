@@ -14,7 +14,9 @@ export function App() {
 
   useEffect(() => {
     function handlePopState() {
-      useAppStore.getState().navigate(readInitialRoute(), { syncUrl: false });
+      const nextRoute = readInitialRoute();
+      useAppStore.getState().navigate(nextRoute, { syncUrl: false });
+      chat.applyRouteFromUrl(nextRoute);
     }
 
     window.addEventListener("popstate", handlePopState);
@@ -24,7 +26,7 @@ export function App() {
   return (
     <div className="flex h-dvh overflow-hidden pt-[var(--safe-top)] pr-[var(--safe-right)] pl-[var(--safe-left)]">
       <AppSidebar
-        onStartNewSession={chat.startNewSession}
+        onStartNewSession={() => chat.startNewSession()}
         onOpenChatView={chat.openChatView}
         onOpenArcadesView={chat.openArcadesView}
         onSelectSession={chat.selectSession}
