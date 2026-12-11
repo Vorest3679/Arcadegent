@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
@@ -50,13 +49,6 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
       reject(new Error("图片编码失败，请重试"));
     }, "image/png");
   });
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -249,23 +241,23 @@ export function ArcadeShareCardDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[92dvh] max-w-[min(96vw,64rem)] gap-0 overflow-y-auto p-0 sm:max-w-[min(92vw,58rem)]"
+        className="max-h-[92dvh] w-[calc(100%-2rem)] max-w-md gap-0 overflow-y-auto p-0"
         data-testid="arcade-share-card-dialog"
       >
-        <div className="grid gap-0 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <div className="flex items-center justify-center bg-[#EAE1CE] p-3 sm:p-6">
-            <div className="w-full max-w-[21rem]">
+        <div className="flex flex-col">
+          <div className="flex items-center justify-center bg-[#EAE1CE] p-4">
+            <div className="w-full max-w-[24rem]">
               {preview.status === "ready" ? (
                 <img
                   src={preview.url}
                   alt={`${name} 分享卡片预览`}
                   width={SHARE_CARD_WIDTH}
                   height={SHARE_CARD_HEIGHT}
-                  className="mx-auto h-auto max-h-[38dvh] w-auto rounded-xl border shadow-md sm:max-h-none sm:w-full"
+                  className="mx-auto h-auto w-full rounded-xl border shadow-md"
                   data-testid="arcade-share-card-preview"
                 />
               ) : preview.status === "error" ? (
-                <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-3 rounded-xl border bg-card p-6 text-center">
+                <div className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border bg-card p-6 text-center">
                   <p className="text-sm font-medium text-destructive">卡片渲染失败</p>
                   <p className="text-xs text-muted-foreground">{preview.message}</p>
                   <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>
@@ -274,7 +266,7 @@ export function ArcadeShareCardDialog({
                 </div>
               ) : (
                 <div
-                  className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-3 rounded-xl border bg-card"
+                  className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border bg-card"
                   aria-busy="true"
                   data-testid="arcade-share-card-rendering"
                 >
@@ -285,105 +277,70 @@ export function ArcadeShareCardDialog({
             </div>
           </div>
 
-          <div className="flex flex-col gap-4 p-4 sm:gap-5 sm:p-6">
-            <DialogHeader className="pr-8">
-              <DialogTitle>分享机厅卡片</DialogTitle>
-              <DialogDescription>
-                一张 {SHARE_CARD_WIDTH} × {SHARE_CARD_HEIGHT} 的方形卡片，保存后可直接发到聊天或社交平台。
-              </DialogDescription>
+          <div className="flex flex-col gap-3 p-4">
+            <DialogHeader className="pr-6">
+              <DialogTitle className="text-base">分享机厅卡片</DialogTitle>
             </DialogHeader>
-
-            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border/60 text-xs">
-              <div className="bg-[#FBF6EA] px-3 py-2">
-                <dt className="text-muted-foreground">尺寸</dt>
-                <dd className="mt-0.5 font-medium text-foreground">
-                  {SHARE_CARD_WIDTH} × {SHARE_CARD_HEIGHT}
-                </dd>
-              </div>
-              <div className="bg-[#FBF6EA] px-3 py-2">
-                <dt className="text-muted-foreground">格式</dt>
-                <dd className="mt-0.5 font-medium text-foreground">PNG</dd>
-              </div>
-              <div className="bg-[#FBF6EA] px-3 py-2">
-                <dt className="text-muted-foreground">渲染状态</dt>
-                <dd className="mt-0.5 font-medium text-foreground">
-                  {preview.status === "ready" ? "已生成" : preview.status === "error" ? "失败" : "渲染中…"}
-                </dd>
-              </div>
-              <div className="bg-[#FBF6EA] px-3 py-2">
-                <dt className="text-muted-foreground">文件大小</dt>
-                <dd className="mt-0.5 font-medium text-foreground">
-                  {preview.status === "ready" ? formatBytes(preview.bytes) : "—"}
-                </dd>
-              </div>
-            </dl>
-
-            <p className="hidden text-xs leading-5 text-muted-foreground sm:block">
-              卡片包含机厅名称、地区与地址、机台数量、参考币价和主打机台，右下角附带 Arcadegent 唱片标记。
+            <p
+              className="min-h-4 text-center text-xs text-muted-foreground"
+              aria-live="polite"
+              data-testid="arcade-share-card-feedback"
+            >
+              {feedback ? (
+                <span className={feedback.tone === "error" ? "text-destructive" : "inline-flex items-center gap-1 text-primary"}>
+                  {feedback.tone === "success" ? <Check className="size-3" aria-hidden="true" /> : null}
+                  {feedback.text}
+                </span>
+              ) : null}
             </p>
-
-            <div className="mt-auto grid gap-2">
-              <p
-                className="min-h-4 text-center text-xs text-muted-foreground"
-                aria-live="polite"
-                data-testid="arcade-share-card-feedback"
-              >
-                {feedback ? (
-                  <span className={feedback.tone === "error" ? "text-destructive" : "inline-flex items-center gap-1 text-primary"}>
-                    {feedback.tone === "success" ? <Check className="size-3" aria-hidden="true" /> : null}
-                    {feedback.text}
-                  </span>
-                ) : null}
-              </p>
+            <Button
+              type="button"
+              className="w-full rounded-xl"
+              disabled={!readyPreview}
+              onClick={handleDownload}
+              data-testid="arcade-share-card-download"
+            >
+              {busy ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Download aria-hidden="true" />
+              )}
+              {busy ? "正在生成…" : "保存图片"}
+            </Button>
+            <div className="grid grid-cols-2 gap-2">
               <Button
                 type="button"
-                className="w-full rounded-xl"
+                variant="outline"
+                className="rounded-xl bg-card"
                 disabled={!readyPreview}
-                onClick={handleDownload}
-                data-testid="arcade-share-card-download"
+                onClick={() => void handleCopyImage()}
+                data-testid="arcade-share-card-copy-image"
               >
-                {busy ? (
-                  <LoaderCircle className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download aria-hidden="true" />
-                )}
-                {busy ? "正在生成…" : "保存图片"}
+                <ImageDown aria-hidden="true" />
+                复制图片
               </Button>
-              <div className="grid grid-cols-2 gap-2">
+              {canNativeShare ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-xl bg-card"
+                  onClick={() => void handleNativeShare()}
+                >
+                  <Share2 aria-hidden="true" />
+                  系统分享
+                </Button>
+              ) : (
                 <Button
                   type="button"
                   variant="outline"
                   className="rounded-xl bg-card"
                   disabled={!readyPreview}
-                  onClick={() => void handleCopyImage()}
-                  data-testid="arcade-share-card-copy-image"
+                  onClick={() => void handleCopyLink()}
                 >
-                  <ImageDown aria-hidden="true" />
-                  复制图片
+                  <Link2 aria-hidden="true" />
+                  复制链接
                 </Button>
-                {canNativeShare ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="rounded-xl bg-card"
-                    onClick={() => void handleNativeShare()}
-                  >
-                    <Share2 aria-hidden="true" />
-                    系统分享
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="rounded-xl bg-card"
-                    disabled={!readyPreview}
-                    onClick={() => void handleCopyLink()}
-                  >
-                    <Link2 aria-hidden="true" />
-                    复制链接
-                  </Button>
-                )}
-              </div>
+              )}
             </div>
           </div>
         </div>

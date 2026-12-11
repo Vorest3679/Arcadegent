@@ -760,8 +760,6 @@ test("ArcadeDetailPage renders a share card preview and downloads the PNG", asyn
   await expect
     .poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
     .toBe(1080);
-  await expect(dialog).toContainText("1080 × 1080");
-  await expect(dialog).toContainText("已生成");
 
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("arcade-share-card-download").click();
