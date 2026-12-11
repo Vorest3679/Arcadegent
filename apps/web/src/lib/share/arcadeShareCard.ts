@@ -24,21 +24,13 @@ const SANS_STACK =
 const COLORS = {
   paper: "#F6F3DE",
   paperLight: "#FCFAF0",
-  hudBg: "#EBE8D0",          // slightly darker cream for HUD panels
-  hudBorder: "#C8C4A4",
-  hudAccent: "#628B4C",      // sage-green HUD highlight (healthy)
-  hudCrit: "#D4832A",        // amber for CRIT/score highlight
   ink: "#25392C",
   muted: "#6E7C69",
   sage: "#A9C68C",
   sageDeep: "#628B4C",
   sageSoft: "#DCE8CA",
   sageGhost: "#EAF1DD",
-  titleShadow: "#D2E2BC",
-  mapGrid: "#C8C4A4",
-  mapBg: "#DDDAB8",
-  mapRoad: "#F0EDD0",
-  mapRoadBig: "#E8E4C4",
+  titleShadow: "#D2E2BC"
 } as const;
 
 // Lane colours mirror the logo rainbow, used for notes and machine list accents.
@@ -100,9 +92,6 @@ const SPARKLE: readonly string[] = ["00100", "00100", "11011", "00100", "00100"]
 const PIN: readonly string[] = ["0111110","1111111","1100011","1100011","1111111","0111110","0011100","0001000"];
 const CLOCK: readonly string[] = ["0111110","1100011","1001001","1001111","1000001","1100011","0111110"];
 const NOTE: readonly string[] = ["001100","001010","001001","001000","001000","111000","111000","011000"];
-const PLAY: readonly string[] = ["1000","1100","1110","1111","1110","1100","1000"];
-const MAP_ICON: readonly string[] = ["01110","10001","10101","10001","01110","00100","00100"];
-const HEART: readonly string[] = ["01010","11111","11111","01110","00100"];
 
 export type ArcadeShareCardData = {
   shopId: number | null;
@@ -230,6 +219,21 @@ function wrapText(ctx: Ctx, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const token of tokenizeText(text.trim())) {
+    // A single unbroken token wider than the line (long English names with
+    // underscores/hyphens, URLs) must be split at character level.
+    if (!line && ctx.measureText(token).width > maxWidth) {
+      let chunk = "";
+      for (const char of Array.from(token)) {
+        if (chunk && ctx.measureText(chunk + char).width > maxWidth) {
+          lines.push(chunk);
+          chunk = char;
+        } else {
+          chunk += char;
+        }
+      }
+      line = chunk;
+      continue;
+    }
     const candidate = line + token;
     if (line && ctx.measureText(candidate).width > maxWidth) {
       lines.push(line.trimEnd());
@@ -244,9 +248,13 @@ function wrapText(ctx: Ctx, text: string, maxWidth: number): string[] {
 
 function ellipsize(ctx: Ctx, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
-  let result = text;
-  while (result.length > 1 && ctx.measureText(`${result}…`).width > maxWidth) result = result.slice(0, -1);
-  return `${result}…`;
+  // Code-point safe truncation keeps surrogate pairs (emoji, rare CJK) intact.
+  const chars = Array.from(text);
+  let end = chars.length;
+  while (end > 0 && ctx.measureText(`${chars.slice(0, end).join("")}…`).width > maxWidth) {
+    end -= 1;
+  }
+  return `${chars.slice(0, end).join("")}…`;
 }
 
 function fitTitle(ctx: Ctx, text: string, maxWidth: number): { size: number; lines: string[] } {
@@ -254,12 +262,22 @@ function fitTitle(ctx: Ctx, text: string, maxWidth: number): { size: number; lin
   for (let size = 92; size >= 56; size -= 2) {
     ctx.font = font(size, 700);
     const lines = wrapText(ctx, source, maxWidth);
-    if (lines.length <= 2) return { size, lines };
+    if (lines.length <= 2 && lines.every((line) => ctx.measureText(line).width <= maxWidth)) {
+      return { size, lines };
+    }
   }
   ctx.font = font(56, 700);
-  const lines = wrapText(ctx, source, maxWidth).slice(0, 2);
-  if (lines.length > 0) lines[lines.length - 1] = ellipsize(ctx, lines[lines.length - 1], maxWidth);
-  return { size: 56, lines };
+  const wrapped = wrapText(ctx, source, maxWidth);
+  if (wrapped.length > 2) {
+    // Keep the cut visible: the last line always ends with an ellipsis.
+    const lines = wrapped.slice(0, 2);
+    lines[1] = ellipsize(ctx, `${lines[1]}…`, maxWidth);
+    return { size: 56, lines };
+  }
+  return {
+    size: 56,
+    lines: wrapped.map((line) => ellipsize(ctx, line, maxWidth))
+  };
 }
 
 function hashString(text: string): number {
@@ -332,16 +350,8 @@ function drawHeader(ctx: Ctx, data: ArcadeShareCardData, logo: HTMLImageElement 
 }
 
 // ---------------------------------------------------------------------------
-// Hero: rhythm-game play-field HUD with machine-info overlay
+// Watermark helpers
 // ---------------------------------------------------------------------------
-
-function drawNote(ctx: Ctx, x: number, y: number, w: number, h: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = "rgba(255,255,255,0.40)";
-  ctx.fillRect(x, y, w, Math.min(3, h));
-  if (h >= 10) { ctx.fillStyle = "rgba(37,57,44,0.14)"; ctx.fillRect(x, y + h - 3, w, 3); }
-}
 
 function mixHex(color: string, target: string, amount: number): string {
   const from = Number.parseInt(color.slice(1), 16);
@@ -457,7 +467,7 @@ function drawMeta(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Stats panel: TITLES | MACHINES | LOCATION
+// Stats panel: TITLES | MACHINES | CREDIT
 // ---------------------------------------------------------------------------
 
 function drawStats(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
@@ -507,7 +517,8 @@ function drawStats(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
   drawPixelText(ctx, "CREDIT", c2x, top + 22, 3, COLORS.sageDeep);
   const v2 = data.priceText?.trim() || "--";
   const c2Max = colW - 68;
-  if (canDrawPixelText(v2)) {
+  const fitsPixel = canDrawPixelText(v2) && pixelTextWidth(v2, 4) <= c2Max;
+  if (fitsPixel) {
     const count = Array.from(v2).length;
     const px = Math.max(4, Math.min(8, Math.floor(c2Max / (count * 6 - 1))));
     const so = Math.max(2, Math.round(px / 2));
@@ -536,7 +547,7 @@ function drawMachines(ctx: Ctx, data: ArcadeShareCardData, icons: Array<HTMLImag
   drawPixelText(ctx, "LINE-UP", Math.round(MARGIN + hw + 14), top + 6, 3, COLORS.sageDeep);
   if (data.titles.length > 0) {
     ctx.textAlign = "right"; ctx.font = font(17, 500); ctx.fillStyle = COLORS.muted;
-    ctx.fillText(`共 ${data.titles.length} 种`, W - MARGIN, top + 22); ctx.textAlign = "left";
+    ctx.fillText(`共 ${data.kindCount} 种`, W - MARGIN, top + 22); ctx.textAlign = "left";
   }
   pixelDotsH(ctx, MARGIN, W - MARGIN, top + 36, 4, 6, COLORS.sage);
 
@@ -597,11 +608,22 @@ async function drawFooter(ctx: Ctx, data: ArcadeShareCardData) {
   const qrSize = 100;
   const qrX = W - MARGIN - qrSize;
   const qrY = top + 18;
-  const qrUrl = data.sourceUrl?.trim() || `https://arcadegent.app/arcade/${data.shopId ?? ""}`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const qrUrl = data.sourceUrl?.trim()
+    || (origin ? `${origin}/arcade/${data.shopId ?? ""}` : "");
+  if (!qrUrl) {
+    return;
+  }
   drawPixelPanel(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, {
     step: 4, border: 3, borderColor: COLORS.sageDeep, fill: COLORS.paperLight,
   });
-  await drawQrOnCanvas(ctx, qrUrl, qrX, qrY, qrSize, { dark: COLORS.ink, light: COLORS.paperLight, quietZone: 1 });
+  const drawn = await drawQrOnCanvas(ctx, qrUrl, qrX, qrY, qrSize, {
+    dark: COLORS.ink, light: COLORS.paperLight, quietZone: 1,
+  });
+  if (!drawn) {
+    // Never fake a QR block: leave the panel blank and drop the hint.
+    return;
+  }
   // Hint sits left of the code so the QR stays clear of the frame edge.
   ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.font = font(13, 600); ctx.fillStyle = COLORS.sageDeep;
   ctx.fillText("扫码查看", qrX - 18, qrY + qrSize / 2 - 10);

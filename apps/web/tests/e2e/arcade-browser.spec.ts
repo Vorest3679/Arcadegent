@@ -741,6 +741,7 @@ test("ArcadeDetailPage keeps the map card inside the first viewport", async ({ p
 });
 
 test("ArcadeDetailPage renders a share card preview and downloads the PNG", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await installAmapMock(page);
   await installApiMocks(page);
 
@@ -761,12 +762,49 @@ test("ArcadeDetailPage renders a share card preview and downloads the PNG", asyn
     .poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
     .toBe(1080);
 
+  // The close button must sit in the header row, clear of the preview bitmap.
+  const closeBox = await dialog.getByRole("button", { name: "关闭" }).boundingBox();
+  const previewBox = await preview.boundingBox();
+  expect(closeBox && previewBox).toBeTruthy();
+  expect(closeBox!.y + closeBox!.height).toBeLessThanOrEqual(previewBox!.y + 1);
+
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("arcade-share-card-download").click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("arcadegent-101.png");
   await expect(page.getByTestId("arcade-share-card-feedback")).toContainText("已保存图片");
 
+  // Desktop Chromium has no Web Share API, so the link fallback must work even
+  // before/without a share target.
+  const hasShare = await page.evaluate(() => typeof (navigator as Navigator & { share?: unknown }).share === "function");
+  if (!hasShare) {
+    await page.getByRole("button", { name: "复制链接" }).click();
+    await expect(page.getByTestId("arcade-share-card-feedback")).toContainText("机厅链接已复制");
+  }
+
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+test("Share card keeps long arcade names inside the canvas", async ({ page }) => {
+  await installAmapMock(page);
+  await installApiMocks(page);
+  const longName = "SilverCity CrossIron Mills Cinemas & Xscape Entertainment Centre";
+  const detail = { ...DETAILS["101"], name: longName };
+  await page.route("**/api/arcades/101", async (route) => {
+    await route.fulfill({ json: detail });
+  });
+
+  await page.goto("/arcade/101");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText(longName);
+  await page.getByTestId("arcade-detail-share-card").click();
+
+  const dialog = page.getByTestId("arcade-share-card-dialog");
+  const preview = page.getByTestId("arcade-share-card-preview");
+  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1080);
+  const metrics = await dialog.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
 });

@@ -2,6 +2,10 @@
  * QR helper backed by the `qrcode` package (MIT).
  * The encoder is imported lazily so the dependency stays out of the first-load
  * bundle; it is only fetched when someone opens the share card.
+ *
+ * The drawing helper scales the offscreen canvas to the requested box instead
+ * of trusting the encoder's internal scale, and reports failure to the caller
+ * so the footer can hide the "scan me" hint instead of drawing a dead block.
  */
 
 export type QrDrawOptions = {
@@ -17,8 +21,11 @@ export async function drawQrOnCanvas(
   y: number,
   size: number,
   options: QrDrawOptions = {}
-): Promise<void> {
+): Promise<boolean> {
   const { dark = "#000000", light = "#ffffff", quietZone = 1 } = options;
+  if (!text) {
+    return false;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -30,12 +37,12 @@ export async function drawQrOnCanvas(
       width: size,
       color: { dark, light }
     });
-    ctx.drawImage(canvas, x, y);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(canvas, x, y, size, size);
+    ctx.restore();
+    return true;
   } catch {
-    // A failed encode should not break the whole card.
-    ctx.fillStyle = light;
-    ctx.fillRect(x, y, size, size);
-    ctx.fillStyle = dark;
-    ctx.fillRect(x, y, size, size);
+    return false;
   }
 }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, ImageDown, Link2, LoaderCircle, Share2 } from "lucide-react";
+import { Check, Download, ImageDown, Link2, LoaderCircle, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
@@ -34,7 +35,7 @@ type ArcadeShareCardDialogProps = {
 
 type PreviewState =
   | { status: "rendering" }
-  | { status: "ready"; url: string; blob: Blob; bytes: number }
+  | { status: "ready"; url: string; blob: Blob }
   | { status: "error"; message: string };
 
 type Feedback = { tone: "success" | "error"; text: string } | null;
@@ -92,6 +93,7 @@ export function ArcadeShareCardDialog({
   const [preview, setPreview] = useState<PreviewState>({ status: "rendering" });
   const [feedback, setFeedback] = useState<Feedback>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
 
   const filename = `arcadegent-${shopId ?? "arcade"}.png`;
   const shareUrl = typeof window !== "undefined" ? window.location.href : "";
@@ -125,7 +127,6 @@ export function ArcadeShareCardDialog({
     }
 
     let cancelled = false;
-    let objectUrl: string | null = null;
     setPreview({ status: "rendering" });
     setFeedback(null);
 
@@ -138,8 +139,15 @@ export function ArcadeShareCardDialog({
         if (cancelled) {
           return;
         }
-        objectUrl = URL.createObjectURL(blob);
-        setPreview({ status: "ready", url: objectUrl, blob, bytes: blob.size });
+        const url = URL.createObjectURL(blob);
+        // Replace (and release) the previous bitmap only after the new one is
+        // ready, so the closing dialog keeps a valid image during its exit
+        // animation instead of pointing at a revoked URL.
+        if (objectUrlRef.current) {
+          URL.revokeObjectURL(objectUrlRef.current);
+        }
+        objectUrlRef.current = url;
+        setPreview({ status: "ready", url, blob });
       } catch (err) {
         if (!cancelled) {
           setPreview({
@@ -153,13 +161,13 @@ export function ArcadeShareCardDialog({
     void render();
     return () => {
       cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
     };
   }, [cardDataKey, open]);
 
   useEffect(() => () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
     }
@@ -181,7 +189,11 @@ export function ArcadeShareCardDialog({
     return new File([readyPreview.blob], filename, { type: "image/png" });
   }, [filename, readyPreview]);
 
-  const canNativeShare = useMemo(() => {
+  // Keep the button label stable: decide by API presence, not by whether the
+  // bitmap finished rendering (which would flash "copy link" -> "system share").
+  const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  const canShareFiles = useMemo(() => {
     if (!shareFile || typeof navigator === "undefined" || typeof navigator.canShare !== "function") {
       return false;
     }
@@ -213,12 +225,19 @@ export function ArcadeShareCardDialog({
   }, [readyPreview, showFeedback]);
 
   const handleNativeShare = useCallback(async () => {
-    if (!shareFile) {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
       return;
     }
     try {
+      if (shareFile && canShareFiles) {
+        await navigator.share({
+          files: [shareFile],
+          title: `${name} · Arcadegent 分享卡片`,
+          text: shareUrl
+        });
+        return;
+      }
       await navigator.share({
-        files: [shareFile],
         title: `${name} · Arcadegent 分享卡片`,
         text: shareUrl
       });
@@ -227,7 +246,7 @@ export function ArcadeShareCardDialog({
         showFeedback({ tone: "error", text: "系统分享不可用，请保存图片后手动分享" });
       }
     }
-  }, [name, shareFile, shareUrl, showFeedback]);
+  }, [canShareFiles, name, shareFile, shareUrl, showFeedback]);
 
   const handleCopyLink = useCallback(async () => {
     const ok = await copyTextToClipboard(shareUrl);
@@ -245,6 +264,10 @@ export function ArcadeShareCardDialog({
         data-testid="arcade-share-card-dialog"
       >
         <div className="flex flex-col">
+          <DialogHeader className="px-4 pt-4 pb-4 pr-12">
+            <DialogTitle className="text-base">分享机厅卡片</DialogTitle>
+            <DialogDescription className="sr-only">生成并分享机厅卡片图片</DialogDescription>
+          </DialogHeader>
           <div className="flex items-center justify-center bg-[#EAE1CE] p-4">
             <div className="w-full max-w-[24rem]">
               {preview.status === "ready" ? (
@@ -278,9 +301,6 @@ export function ArcadeShareCardDialog({
           </div>
 
           <div className="flex flex-col gap-3 p-4">
-            <DialogHeader className="pr-6">
-              <DialogTitle className="text-base">分享机厅卡片</DialogTitle>
-            </DialogHeader>
             <p
               className="min-h-4 text-center text-xs text-muted-foreground"
               aria-live="polite"
@@ -334,7 +354,6 @@ export function ArcadeShareCardDialog({
                   type="button"
                   variant="outline"
                   className="rounded-xl bg-card"
-                  disabled={!readyPreview}
                   onClick={() => void handleCopyLink()}
                 >
                   <Link2 aria-hidden="true" />
