@@ -53,9 +53,10 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     logger.info(
-        "CORS configured: origin_count=%s arcade_data_source=%s supabase_configured=%s",
+        "CORS configured: origin_count=%s arcade_data_source=%s session_storage=%s supabase_configured=%s",
         len([origin for origin in settings.cors_allow_origins.split(",") if origin.strip()]),
         settings.arcade_data_source,
+        container.session_storage_backend,
         bool(settings.supabase_url),
     )
 

@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const srcDir = fileURLToPath(new URL("./src", import.meta.url));
+const backendProxyTarget = process.env.BACKEND_PROXY_TARGET || "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -18,11 +19,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:8000",
+        target: backendProxyTarget,
         changeOrigin: true
       },
       "/health": {
-        target: "http://127.0.0.1:8000",
+        target: backendProxyTarget,
         changeOrigin: true
       },
       "/map-tiles": {

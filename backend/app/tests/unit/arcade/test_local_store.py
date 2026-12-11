@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from app.infra.db.local import LocalArcadeStore
 from app.services.geo.coordinate_transform import wgs84_to_gcj02 as _wgs84_to_gcj02
 
@@ -489,3 +491,63 @@ def test_cross_language_title_normalization_and_country_cities(tmp_path: Path) -
     # Countries and country-level cities are ordered by shop count descending.
     assert [(c["code"], c["count"]) for c in store.list_countries()] == [("JP", 2), ("US", 1)]
     assert store.list_cities(country_code="JP") == [{"code": "JP:64500", "name": "东京", "count": 2}]
+
+
+def test_single_pair_coordinates_map_gcj02_wgs84_and_missing(tmp_path: Path) -> None:
+    data_path = tmp_path / "public_dataset_coords.jsonl"
+    rows = [
+        {
+            "source": "bemanicn",
+            "id": 1,
+            "name": "Shanghai GCJ02",
+            "country_code": "CN",
+            "province_code": "310000000000",
+            "coord_system": "gcj02",
+            "longitude": 121.455458,
+            "latitude": 31.22933,
+            "arcades": [{"title_name": "maimai DX", "quantity": 2}],
+        },
+        {
+            "source": "nearcade",
+            "id": 10000010,
+            "name": "Tokyo WGS84",
+            "country_code": "JP",
+            "coord_system": "wgs84",
+            "longitude": 139.77,
+            "latitude": 35.7,
+            "arcades": [{"title_name": "maimai DX", "quantity": 2}],
+        },
+        {
+            "source": "nearcade",
+            "id": 10000011,
+            "name": "Unknown Location",
+            "country_code": "CN",
+            "arcades": [{"title_name": "maimai DX", "quantity": 1}],
+        },
+    ]
+    data_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+    store = LocalArcadeStore.from_jsonl(data_path)
+    shanghai = store.get_shop(1)
+    assert shanghai is not None
+    assert (shanghai["longitude_gcj02"], shanghai["latitude_gcj02"]) == (121.455458, 31.22933)
+    assert shanghai["longitude_wgs84"] is None and shanghai["latitude_wgs84"] is None
+
+    tokyo = store.get_shop(10000010)
+    assert tokyo is not None
+    assert (tokyo["longitude_wgs84"], tokyo["latitude_wgs84"]) == (139.77, 35.7)
+    assert tokyo["longitude_gcj02"] is None and tokyo["latitude_gcj02"] is None
+
+    unknown = store.get_shop(10000011)
+    assert unknown is not None
+    assert unknown["longitude_gcj02"] is None and unknown["latitude_gcj02"] is None
+    assert unknown["longitude_wgs84"] is None and unknown["latitude_wgs84"] is None
+
+
+def test_missing_jsonl_file_error_includes_remediation_hint(tmp_path: Path) -> None:
+    missing = tmp_path / "does_not_exist.jsonl"
+    with pytest.raises(FileNotFoundError) as exc_info:
+        LocalArcadeStore.from_jsonl(missing)
+    message = str(exc_info.value)
+    assert "ARCADE_DATA_JSONL" in message
+    assert "ARCADE_DATA_SOURCE=supabase" in message

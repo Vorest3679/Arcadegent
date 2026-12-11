@@ -11,7 +11,8 @@ __pycache__/
 .env
 .playwright-cli/
 
-# Frontend
+# Frontend / Root scripts
+/node_modules/
 apps/web/node_modules/
 apps/web/dist/
 apps/web/.env.local
@@ -37,6 +38,8 @@ supabase/.temp/
 
 # Private/local-only workspaces
 backend/scripts/
+scripts/scrape_bemanicn.py
+scripts/add_title_icons.py
 docs/instruction/
 docs/issues/
 docs/others/

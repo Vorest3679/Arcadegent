@@ -36,7 +36,7 @@ from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
 from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
-from app.infra.db.local import LocalArcadeStore
+from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
 from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
 from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
@@ -78,6 +78,7 @@ class AppContainer:
     react_runtime: ReactRuntime
     chat_runs: ChatRunService
     speech_asr: DeepSeekAsrClient
+    session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
     speech_rate_limiter: SpeechRateLimiter = field(default_factory=SpeechRateLimiter)
 
@@ -134,6 +135,9 @@ def build_container(
             )
         )
     session_store = session_store if session_store is not None else _build_session_repository(settings)
+    session_storage_backend = (
+        "memory" if isinstance(session_store, InMemorySessionStateRepository) else "supabase"
+    )
     artifact_sink = ArtifactSink()
 
     plugins: dict[str, Plugin] = {
@@ -210,6 +214,7 @@ def build_container(
         react_runtime=react_runtime,
         chat_runs=chat_runs,
         speech_asr=speech_asr,
+        session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
     )
 
@@ -228,9 +233,16 @@ def _resolve_plugin_configs(
 
 
 def _build_session_repository(settings: Settings) -> SessionStateRepository:
-    if not settings.supabase_url or not settings.supabase_service_role_key:
+    mode = settings.session_storage
+    if mode == "memory":
+        return InMemorySessionStateRepository()
+    has_supabase = bool(settings.supabase_url and settings.supabase_service_role_key)
+    if mode == "auto" and not has_supabase:
+        return InMemorySessionStateRepository()
+    if not has_supabase:
         raise ValueError(
-            "supabase_session_store_config_required: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
+            "supabase_session_store_config_required: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY "
+            "when SESSION_STORAGE=supabase (or set SESSION_STORAGE=memory for ephemeral local sessions)"
         )
     return build_supabase_session_repository(
         SupabaseRepositoryConfig(

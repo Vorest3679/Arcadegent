@@ -28,6 +28,16 @@ async def on_startup(container: AppContainer) -> None:
             if type(value) is int:
                 counts[key] = value
     logger.info("Data store loaded: counts=%s", counts)
+    session_backend = getattr(container, "session_storage_backend", None)
+    if session_backend == "memory":
+        logger.warning(
+            "Session storage is running in memory mode (ephemeral): "
+            "chat sessions will be lost when the backend restarts. "
+            "Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY or set "
+            "SESSION_STORAGE=supabase for persistence."
+        )
+    elif isinstance(session_backend, str) and session_backend:
+        logger.info("Session storage configured: backend=%s", session_backend)
     logger.info("Tool provider status: provider_count=%s", len(providers))
     install_shutdown_drain(container)
 

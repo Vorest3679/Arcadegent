@@ -67,3 +67,16 @@ def test_etl_coordinates_preserve_datum_outside_mainland() -> None:
     assert (mainland_wgs["longitude_wgs84"], mainland_wgs["latitude_wgs84"]) == (121.455458, 31.22933)
     assert mainland_wgs["longitude_gcj02"] != 121.455458
     assert mainland_wgs["latitude_gcj02"] != 31.22933
+
+    no_coords = extract_shop_coordinates(
+        {
+            "country_code": "CN",
+            "province_code": "310000000000",
+        }
+    )
+    assert no_coords == {
+        "longitude_gcj02": None,
+        "latitude_gcj02": None,
+        "longitude_wgs84": None,
+        "latitude_wgs84": None,
+    }

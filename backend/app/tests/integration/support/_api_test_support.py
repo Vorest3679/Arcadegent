@@ -8,21 +8,14 @@ import os
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.agent.llm.provider_adapter import ModelResponse
-from app.agent.runtime.session_state import (
-    AgentSessionState,
-    _client_can_access,
-    _client_matches_list_scope,
-    state_from_dict,
-)
+from app.agent.runtime.session_state import AgentSessionState, state_from_dict
+from app.infra.db.local.session_store import InMemorySessionStateRepository
 from app.infra.db.protocols import SessionStateRepository
-from app.protocol.session_dto import ChatSessionSummaryRecord
-from app.services.chat.chat_session_summary import summary_record_from_state
 from app.services.chat.chat_rate_limit import ChatRateLimiter
 
 
@@ -39,87 +32,6 @@ def _stub_provider_adapter(client: TestClient, reply: str = "stubbed model reply
         )
 
     adapter.complete = fake_complete  # type: ignore[method-assign]
-
-
-class InMemorySessionStateRepository:
-    """Test-only in-memory implementation of SessionStateRepository."""
-
-    def __init__(self) -> None:
-        self._states: dict[str, AgentSessionState] = {}
-        self._pins: dict[str, str] = {}
-
-    def health(self) -> dict[str, object]:
-        return {"backend": "memory", "rows": len(self._states)}
-
-    def get_or_create_session(self, session_id: str) -> AgentSessionState:
-        from copy import deepcopy
-
-        state = self._states.get(session_id)
-        if state is None:
-            state = AgentSessionState(session_id=session_id)
-            self._states[session_id] = state
-        return deepcopy(state)
-
-    def get_session(self, session_id: str, *, client_id: str | None = None) -> AgentSessionState | None:
-        from copy import deepcopy
-
-        state = self._states.get(session_id)
-        if state is None:
-            return None
-        if not _client_can_access(state.client_id, client_id):
-            return None
-        return deepcopy(state)
-
-    def get_session_for_display(self, session_id: str, *, client_id: str | None = None) -> AgentSessionState | None:
-        return self.get_session(session_id, client_id=client_id)
-
-    def list_session_summaries(
-        self,
-        *,
-        limit: int = 50,
-        client_id: str | None = None,
-    ) -> list[ChatSessionSummaryRecord]:
-        states = [state for state in self._states.values() if _client_matches_list_scope(state.client_id, client_id)]
-        states.sort(key=lambda s: s.updated_at, reverse=True)
-        return [
-            summary_record_from_state(state).model_copy(update={"pinned_at": self._pins.get(state.session_id)})
-            for state in states[:limit]
-        ]
-
-    def delete_session(self, session_id: str, *, client_id: str | None = None) -> bool:
-        state = self._states.get(session_id)
-        if state is None:
-            return False
-        if not _client_can_access(state.client_id, client_id):
-            return False
-        del self._states[session_id]
-        self._pins.pop(session_id, None)
-        return True
-
-    def set_session_pinned(
-        self, session_id: str, *, pinned: bool, client_id: str | None = None
-    ) -> ChatSessionSummaryRecord | None:
-        state = self._states.get(session_id)
-        if state is None:
-            return None
-        if not _client_can_access(state.client_id, client_id):
-            return None
-        pinned_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z") if pinned else None
-        if pinned_at is None:
-            self._pins.pop(session_id, None)
-        else:
-            self._pins[session_id] = pinned_at
-        return summary_record_from_state(state).model_copy(update={"pinned_at": pinned_at})
-
-    def save_session(self, state: AgentSessionState) -> None:
-        from copy import deepcopy
-
-        self._states[state.session_id] = deepcopy(state)
-
-    def seed(self, state: AgentSessionState) -> None:
-        from copy import deepcopy
-
-        self._states[state.session_id] = deepcopy(state)
 
 
 def _seed_data(path: Path) -> None:

@@ -27,12 +27,15 @@ def _headers(key: str, *, prefer: str = "return=minimal") -> dict[str, str]:
 def _schema_missing_message(*, table: str, raw_error: str) -> str:
     return (
         f"supabase_schema_missing: public.{table} is not available through PostgREST.\n"
-        "Apply migrations to the same Supabase project configured by SUPABASE_URL, in order:\n"
+        "Apply migrations under supabase/migrations/ (recommended: `pnpm run supabase:init` or "
+        "`supabase db push`), including in order:\n"
         "  1. supabase/migrations/20260220_000001_init_arcade_schema.sql\n"
         "  2. supabase/migrations/20260416_000001_arcade_runtime_rpc.sql\n"
         "  3. supabase/migrations/20261129_000001_arcade_merged_catalog.sql\n"
         "  4. supabase/migrations/20261130_000001_fix_merged_catalog_search.sql\n"
         "  5. supabase/migrations/20261201_000001_widen_arcade_region_codes.sql\n"
+        "  6. supabase/migrations/20261204_000001_global_regions_and_titles.sql\n"
+        "  7. supabase/migrations/20261210_000001_optimize_arcade_search_indexes_and_rpc.sql\n"
         "Then wait a few seconds for Supabase/PostgREST to refresh its schema cache and rerun sync.\n"
         f"Original Supabase error: {raw_error}"
     )

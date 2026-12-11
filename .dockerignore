@@ -11,6 +11,7 @@
 **/*.pyc
 
 .env
+/node_modules/
 apps/web/.env.local
 apps/web/node_modules/
 apps/web/dist/

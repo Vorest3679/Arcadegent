@@ -17,6 +17,8 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [配置参考指南](./guidings/配置参考指南.md) | 后端 `.env`、前端 `.env.local`、`SESSION_STORAGE`、地图/语音密钥、插件与 MCP 完整配置参考 |
+| [部署与数据导入指南](./guidings/部署与数据导入指南.md) | `pnpm run supabase:init` 一键建表导入（云端/本地）、Docker Compose 与服务器部署、nearcade 公开数据更新 |
 | [本地工具编写与注册指南](./guidings/内建工具清单编写指南.md) | 本地工具的代码注册、manifest、services、executor 与 `input_schema` 写法 |
 | [插件编写与装配指南](./guidings/插件编写与装配指南.md) | 按插件协议编写业务插件的目录边界、配置/密钥规范、工具/资源写法与宿主接入 |
 | [技能配置与扩展指南](./guidings/技能配置与扩展指南.md) | 技能格式、目录发现、按需读取与上下文隔离 |

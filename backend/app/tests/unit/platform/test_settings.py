@@ -181,3 +181,90 @@ def test_settings_rejects_unknown_arcade_data_source(monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="invalid_arcade_data_source:sqlite"):
         Settings.from_env()
+
+
+def test_settings_defaults_to_public_dataset_and_auto_session_storage(monkeypatch) -> None:
+    monkeypatch.delenv("ARCADE_DATA_JSONL", raising=False)
+    monkeypatch.delenv("SESSION_STORAGE", raising=False)
+
+    assert Settings.data_jsonl_path == Path("datasets/arcades/arcades.jsonl")
+    assert Settings.session_storage == "auto"
+
+    monkeypatch.setenv("SESSION_STORAGE", "memory")
+    assert Settings.from_env().session_storage == "memory"
+
+    monkeypatch.setenv("SESSION_STORAGE", "redis")
+    with pytest.raises(ValueError, match="invalid_session_storage:redis"):
+        Settings.from_env()
+
+
+def test_container_session_storage_modes(tmp_path: Path) -> None:
+    import json
+    from app.agent.plugins import CoreConfig
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+    from app.infra.db.local import InMemorySessionStateRepository
+    from app.infra.db.online import SupabaseSessionStateRepository
+
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(
+        json.dumps({"source": "bemanicn", "id": 1, "name": "Alpha"}) + "\n",
+        encoding="utf-8",
+    )
+    mcp_dir = tmp_path / "mcp_empty"
+    mcp_dir.mkdir(exist_ok=True)
+    plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
+
+    # auto without Supabase -> memory
+    auto_mem = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo1.json",
+            session_storage="auto",
+            supabase_url="",
+            supabase_service_role_key="",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(auto_mem.session_store, InMemorySessionStateRepository)
+    assert auto_mem.session_storage_backend == "memory"
+
+    # auto with Supabase -> supabase
+    auto_supa = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo2.json",
+            session_storage="auto",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(auto_supa.session_store, SupabaseSessionStateRepository)
+    assert auto_supa.session_storage_backend == "supabase"
+
+    # explicit memory overrides Supabase credentials
+    explicit_mem = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo3.json",
+            session_storage="memory",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(explicit_mem.session_store, InMemorySessionStateRepository)
+
+    # explicit supabase fails fast when credentials are missing
+    with pytest.raises(ValueError, match="supabase_session_store_config_required"):
+        build_container(
+            Settings(
+                data_jsonl_path=data_path,
+                arcade_geo_cache_path=tmp_path / "geo4.json",
+                session_storage="supabase",
+                supabase_url="https://example.supabase.co",
+                supabase_service_role_key="",
+            ),
+            plugin_configs=plugins,
+        )

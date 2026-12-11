@@ -504,7 +504,12 @@ class LocalArcadeStore:
     @classmethod
     def from_jsonl(cls, path: Path) -> "LocalArcadeStore":
         if not path.exists():
-            raise FileNotFoundError(f"Arcade data file not found: {path}")
+            raise FileNotFoundError(
+                f"Arcade data file not found: {path}. "
+                "Set ARCADE_DATA_JSONL to an existing JSONL file "
+                "(default: datasets/arcades/arcades.jsonl), "
+                "or set ARCADE_DATA_SOURCE=supabase with SUPABASE_URL and SUPABASE_ANON_KEY."
+            )
 
         shops: list[dict[str, Any]] = []
         bad_lines = 0

@@ -24,6 +24,9 @@ def test_health_arcades_and_chat(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+    assert health.json()["session_store"]["backend"] == "memory"
+    assert health.json()["session_store"]["ephemeral"] is True
+    assert health.json()["session_store"]["persistent"] is False
     assert health.json()["mcp"]["enabled"] is False
     plugins = health.json()["plugins"]
     assert [(plugin["name"], plugin["trusted"]) for plugin in plugins] == [("core", True), ("arcade", False)]
@@ -339,3 +342,89 @@ def test_arcade_list_returns_aggregated_title_summaries(tmp_path: Path) -> None:
         {"title_name": "maimai DX", "quantity": 3},
         {"title_name": "炸弹少女", "quantity": 1},
     ]
+
+
+def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+    from app.api.http.arcades import router as arcades_router
+    from app.api.http.chat import router as chat_router
+    from app.api.http.health import router as health_router
+    from app.api.http.location import router as location_router
+    from app.api.http.regions import router as regions_router
+    from app.api.http.speech import router as speech_router
+    from app.agent.plugins import CoreConfig
+    from app.core.config import Settings
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+
+    data_path = tmp_path / "public_sample.jsonl"
+    data_path.write_text(
+        json.dumps(
+            {
+                "source": "bemanicn",
+                "id": 1,
+                "name": "街机烈火",
+                "country_code": "CN",
+                "province_code": "310000000000",
+                "province_name": "上海市",
+                "coord_system": "gcj02",
+                "longitude": 121.455458,
+                "latitude": 31.22933,
+                "arcades": [{"title_name": "maimai DX", "quantity": 2}],
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    mcp_dir = tmp_path / "empty_mcp"
+    mcp_dir.mkdir(exist_ok=True)
+    settings = Settings(
+        data_jsonl_path=data_path,
+        arcade_geo_cache_path=tmp_path / "geo_cache.json",
+        llm_api_key="",
+        asr_api_key="",
+        amap_api_key="",
+        tomtom_api_key="",
+        geoapify_api_key="",
+        supabase_url="",
+        supabase_anon_key="",
+        supabase_service_role_key="",
+    )
+    container = build_container(
+        settings,
+        plugin_configs={"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)},
+    )
+    app = FastAPI()
+    app.state.settings = settings
+    app.state.container = container
+    for router in (health_router, arcades_router, regions_router, location_router, speech_router, chat_router):
+        app.include_router(router)
+
+    client = TestClient(app)
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["session_store"]["backend"] == "memory"
+    assert health.json()["session_store"]["ephemeral"] is True
+
+    listing = client.get(
+        "/api/arcades",
+        params={"sort_by": "distance", "sort_order": "asc", "origin_lng": 121.455458, "origin_lat": 31.22933, "origin_coord_system": "gcj02"},
+    )
+    assert listing.status_code == 200
+    assert listing.json()["items"][0]["distance_m"] == 0
+
+    speech_cfg = client.get("/api/speech/config")
+    assert speech_cfg.status_code == 200
+    assert speech_cfg.json()["enabled"] is False
+
+    rev = client.post("/api/location/reverse-geocode", json={"lng": 121.455458, "lat": 31.22933, "coord_system": "gcj02"})
+    assert rev.status_code < 500
+
+    chat = client.post("/api/chat", json={"message": "上海有哪些机厅", "client_id": "zero-key-client"})
+    assert chat.status_code == 200
+    assert chat.json()["reply"]
+
+    sessions = client.get("/api/chat/sessions", params={"client_id": "zero-key-client"})
+    assert sessions.status_code == 200

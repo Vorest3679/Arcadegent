@@ -13,6 +13,8 @@ See the [project README](../../README.md) for installation, running, deployment,
 
 | Document | Description |
 | --- | --- |
+| [Configuration Reference Guide](guidings/配置参考指南.md) | Backend `.env`, frontend `.env.local`, `SESSION_STORAGE`, map/speech keys, plugins, and MCP servers |
+| [Deployment and Data Import Guide](guidings/部署与数据导入指南.md) | One-command `pnpm run supabase:init` (remote/local), Docker Compose and server deployment, and nearcade open seed updates |
 | [Local Tool Writing and Registration Guide](guidings/内建工具清单编写指南.md) | Code registration with `ToolSpec`, the manifest fallback, services, executors, and `input_schema` rules |
 | [Plugin Authoring and Assembly Guide](guidings/插件编写与装配指南.md) | Plugin protocol, directory boundaries, configuration and secret rules, tools/resources, and host integration |
 | [Skill Configuration and Extension Guide](guidings/技能配置与扩展指南.md) | Skill format, discovery, on-demand reading, and context isolation |

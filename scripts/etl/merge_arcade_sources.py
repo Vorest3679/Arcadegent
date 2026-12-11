@@ -846,8 +846,15 @@ def _max_iso(values: Iterable[Any]) -> str | None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Merge BEMANICN rows with the nearcade seed snapshot.")
-    parser.add_argument("--bemanicn", type=Path, required=True, help="BEMANICN shops JSONL.")
+    parser = argparse.ArgumentParser(
+        description="Build Arcadegent JSONL from the public nearcade GitHub seed snapshot (optionally merging a local compatible catalog)."
+    )
+    parser.add_argument(
+        "--bemanicn",
+        type=Path,
+        default=None,
+        help="Optional local BEMANICN-compatible shops JSONL to merge with the nearcade seed.",
+    )
     parser.add_argument("--nearcade-shops", type=Path, required=True, help="nearcade data/seed/shops.json.")
     parser.add_argument("--nearcade-regions", type=Path, required=True, help="nearcade data/seed/regions.json.")
     parser.add_argument("--seed-commit", required=True, help="nearcade commit the seed files were read from.")
@@ -869,7 +876,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    bemanicn_rows = read_jsonl(args.bemanicn)
+    bemanicn_rows = read_jsonl(args.bemanicn) if args.bemanicn is not None else []
     nearcade_shops = read_json_array(args.nearcade_shops)
     regions = RegionIndex(read_json_array(args.nearcade_regions))
 

@@ -107,7 +107,8 @@ class Settings:
     port: int = 8000
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     arcade_data_source: Literal["jsonl", "supabase"] = "jsonl"
-    data_jsonl_path: Path = Path("data/local/arcades.jsonl")
+    data_jsonl_path: Path = Path("datasets/arcades/arcades.jsonl")
+    session_storage: Literal["auto", "memory", "supabase"] = "auto"
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
@@ -206,7 +207,14 @@ class Settings:
             port=int(os.getenv("PORT", str(cls.port))),
             cors_allow_origins=os.getenv("CORS_ALLOW_ORIGINS", cls.cors_allow_origins),
             arcade_data_source=arcade_data_source,  # type: ignore[arg-type]
-            data_jsonl_path=_resolve_path(os.getenv("ARCADE_DATA_JSONL", str(cls.data_jsonl_path))),
+            data_jsonl_path=_resolve_path(
+                (os.getenv("ARCADE_DATA_JSONL") or "").strip() or str(cls.data_jsonl_path)
+            ),
+            session_storage=_choice(
+                "SESSION_STORAGE",
+                cls.session_storage,
+                {"auto", "memory", "supabase"},
+            ),  # type: ignore[arg-type]
             supabase_url=os.getenv("SUPABASE_URL", cls.supabase_url).strip(),
             supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", cls.supabase_anon_key).strip(),
             supabase_service_role_key=os.getenv(
