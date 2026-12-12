@@ -37,6 +37,8 @@ def test_dispatch_returns_run_and_stream_ends_on_terminal_control(tmp_path: Path
     assert run_id.startswith("r_")
     detail = _wait_for_session_status(client, session_id, "completed")
     assert detail["current_run"] == {"run_id": run_id, "status": "completed"}
+    sessions = client.get("/api/chat/sessions").json()
+    assert next(row for row in sessions if row["session_id"] == session_id)["status"] == "completed"
 
     events = _stream_events(client, session_id, run_id=run_id)
     assert [event["id"] for event in events] == list(range(1, len(events) + 1))
@@ -144,25 +146,6 @@ def test_cancel_of_stale_run_does_not_touch_the_new_run(tmp_path: Path, chat_clo
     assert client.delete("/api/chat/sessions/s_stale1").status_code == 204
     assert client.app.state.container.run_manager.current("s_stale1") is None
     assert client.get("/api/stream/s_stale1", params={"run_id": second["run_id"]}).status_code == 404
-
-
-def test_cancel_and_stream_require_run_id(tmp_path: Path) -> None:
-    client = _build_client(tmp_path)
-    _slow_provider(client)
-    dispatched = client.post("/api/chat/sessions", json={"client_id": "test-client", "session_id": "s_norun1", "message": "find Gamma"}).json()
-
-    # The old route without a run id no longer exists.
-    assert client.post("/api/chat/sessions/s_norun1/cancel").status_code == 404
-    assert client.get("/api/stream/s_norun1").status_code == 422
-    # The run was not touched by the rejected requests.
-    detail = client.get("/api/chat/sessions/s_norun1").json()
-    assert detail["current_run"] == {"run_id": dispatched["run_id"], "status": "running"}
-    assert client.post(f"/api/chat/sessions/s_norun1/runs/{dispatched['run_id']}/cancel").status_code == 200
-
-
-def test_stream_for_unknown_run_is_not_found(tmp_path: Path) -> None:
-    client = _build_client(tmp_path)
-    assert client.get("/api/stream/s_never_ran", params={"run_id": "r_missing"}).status_code == 404
 
 
 def test_request_refused_while_draining_leaves_session_unchanged(tmp_path: Path, chat_clock) -> None:

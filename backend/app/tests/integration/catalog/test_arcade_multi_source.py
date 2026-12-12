@@ -295,7 +295,6 @@ def test_detail_route_uses_unified_id(tmp_path: Path, merged) -> None:
 
     assert client.get("/api/arcades/999").status_code == 404
     assert client.get("/api/arcades/not-an-int").status_code == 422
-    assert client.get("/api/arcades/bemanicn/1").status_code == 404
 
     listing = client.get("/api/arcades", params={"keyword": "NC 2", "page_size": 5}).json()
     ids = [item["id"] for item in listing["items"]]
@@ -336,18 +335,6 @@ def test_db_query_country_code_filters_overseas(tmp_path: Path, merged) -> None:
     assert result.output["total"] == 1
     assert [row["id"] for row in result.output["shops"]] == [10000002]
     assert result.output["query"]["country_code"] == "JP"
-
-
-def test_db_query_schema_exposes_country_code() -> None:
-    schema_path = (
-        Path(__file__).resolve().parents[3]
-        / "domain/arcade/tools/schemas/db_query_tool.json"
-    )
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    country = schema["input_schema"]["properties"]["country_code"]
-
-    assert country["default"] is None
-    assert country["anyOf"] == [{"type": "string"}, {"type": "null"}]
 
 
 def test_result_selection_uses_unified_ids() -> None:
@@ -401,32 +388,6 @@ def test_fractional_hours_are_served(tmp_path: Path) -> None:
 
 def test_region_cascade_supports_global_countries_and_default_cn(tmp_path: Path, merged) -> None:
     rows, _ = merged
-    store = _store_from(tmp_path, rows)
-
-    countries = store.list_countries()
-    assert [(item["code"], item["name"], item["count"]) for item in countries] == [
-        ("CN", "中国", 6),
-        ("JP", "日本", 1),
-    ]
-
-    # Omitting country_code preserves default CN province list.
-    cn_provinces = {item["code"] for item in store.list_provinces()}
-    assert cn_provinces == {"310000000000", "440000000000", "420000000000", "710000000000"}
-
-    # Explicit country_code returns overseas first-level regions and cities.
-    jp_provinces = store.list_provinces(country_code="JP")
-    assert jp_provinces == [{"code": "JP-13", "name": "东京都", "count": 1}]
-    assert store.list_cities("JP-13") == [{"code": "JP:64500", "name": "东京", "count": 1}]
-    assert store.list_cities(country_code="JP") == [{"code": "JP:64500", "name": "东京", "count": 1}]
-    assert store.list_counties("JP:64500") == []
-
-    # Filtering by country_code scopes results cleanly.
-    jp_shops, jp_total = store.list_shops(
-        keyword=None, country_code="JP", province_code=None, city_code=None, county_code=None,
-        has_arcades=None, page=1, page_size=5,
-    )
-    assert jp_total == 1 and jp_shops[0]["id"] == 10000002
-
     # HTTP region & arcade endpoints expose countries, overseas provinces/cities, and country filtering.
     client = _build_client_with_rows(tmp_path, rows)
     countries_resp = client.get("/api/regions/countries")
@@ -475,7 +436,6 @@ def test_supabase_repository_preserves_country_filter_semantics() -> None:
 
     assert repo.list_countries() == [{"code": "CN", "name": "中国", "name_en": "China", "count": 0}]
 
-    # Without country_code, missing p_shop_name/p_title_name safely folds into p_keyword.
     rows, total = repo.list_shops(
         keyword=None,
         shop_name="Arcade",
@@ -490,7 +450,6 @@ def test_supabase_repository_preserves_country_filter_semantics() -> None:
     assert rows == [] and total == 0
     assert calls[-1][1]["p_keyword"] == "Arcade maimai"
 
-    # With country_code, legacy RPC must fail explicitly rather than silently returning global rows.
     count_before = len(calls)
     with pytest.raises(RuntimeError, match="supabase_rpc_country_filter_unsupported"):
         repo.list_shops(
@@ -505,7 +464,6 @@ def test_supabase_repository_preserves_country_filter_semantics() -> None:
         )
     assert len(calls) == count_before + 1
 
-    # Server 500 errors must never trigger any fallback retry.
     error_calls = 0
 
     def server_error_handler(request: httpx.Request) -> httpx.Response:

@@ -2,35 +2,14 @@
 
 from __future__ import annotations
 
-import struct
 from dataclasses import replace
 
 import httpx
 
 from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
 from app.services.speech.rate_limit import SpeechRateLimiter
-from app.tests.fixtures.audio_samples import make_mp4, make_webm
+from app.tests.fixtures.audio_samples import make_mp4, make_wav, make_webm
 from backend.app.tests.integration.support._api_test_support import _build_client
-
-
-def make_wav(*, seconds: float = 1.0, sample_rate: int = 16000) -> bytes:
-    channels = 1
-    bits_per_sample = 16
-    block_align = channels * bits_per_sample // 8
-    byte_rate = sample_rate * block_align
-    data_size = int(seconds * sample_rate) * block_align
-    fmt_chunk = struct.pack(
-        "<HHIIHH", 1, channels, sample_rate, byte_rate, block_align, bits_per_sample
-    )
-    body = (
-        b"fmt "
-        + struct.pack("<I", len(fmt_chunk))
-        + fmt_chunk
-        + b"data"
-        + struct.pack("<I", data_size)
-        + b"\x00" * data_size
-    )
-    return b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WAVE" + body
 
 
 def _install_client(client, handler) -> None:

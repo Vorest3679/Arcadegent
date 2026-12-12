@@ -551,3 +551,46 @@ def test_missing_jsonl_file_error_includes_remediation_hint(tmp_path: Path) -> N
     message = str(exc_info.value)
     assert "ARCADE_DATA_JSONL" in message
     assert "ARCADE_DATA_SOURCE=supabase" in message
+
+
+def test_filter_by_county_shop_name_has_arcades_false_and_pagination(tmp_path: Path) -> None:
+    data_path = tmp_path / "filters.jsonl"
+    rows = [
+        {
+            "source": "bemanicn",
+            "id": 1,
+            "name": "Alpha Arcade",
+            "city_name": "上海市",
+            "county_name": "黄浦区",
+            "arcades": [{"title_name": "maimai", "quantity": 2}],
+        },
+        {
+            "source": "bemanicn",
+            "id": 2,
+            "name": "Beta Arcade",
+            "city_name": "上海市",
+            "county_name": "徐汇区",
+            "arcades": [{"title_name": "maimai", "quantity": 4}],
+        },
+        {
+            "source": "bemanicn",
+            "id": 3,
+            "name": "Empty Venue",
+            "city_name": "上海市",
+            "county_name": "黄浦区",
+            "arcades": [],
+        },
+    ]
+    data_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    store = LocalArcadeStore.from_jsonl(data_path)
+    base = dict(keyword=None, province_code=None, city_code=None, county_code=None, has_arcades=None, page=1, page_size=10)
+
+    assert [s["id"] for s in store.list_shops(**{**base, "county_name": "黄浦区", "has_arcades": True})[0]] == [1]
+    assert [s["id"] for s in store.list_shops(**{**base, "city_name": "上海", "has_arcades": False})[0]] == [3]
+    assert [s["id"] for s in store.list_shops(**{**base, "shop_name": "Alpha Arcade"})[0]] == [1]
+
+    page1, total1 = store.list_shops(**{**base, "city_name": "上海", "title_name": "maimai", "page": 1, "page_size": 1})
+    page2, total2 = store.list_shops(**{**base, "city_name": "上海", "title_name": "maimai", "page": 2, "page_size": 1})
+    page3, total3 = store.list_shops(**{**base, "city_name": "上海", "title_name": "maimai", "page": 3, "page_size": 1})
+    assert (total1, total2, total3) == (2, 2, 2)
+    assert ([s["id"] for s in page1], [s["id"] for s in page2], page3) == ([1], [2], [])
