@@ -808,3 +808,159 @@ test("Share card keeps long arcade names inside the canvas", async ({ page }) =>
   }));
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
 });
+
+test("Share card renders all 6 titles for a 2-line overseas arcade without dropping rows", async ({ page }) => {
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    (window as unknown as { __SHARE_CARD_TEXTS__: string[] }).__SHARE_CARD_TEXTS__ = drawn;
+    const origFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text: string, x: number, y: number, maxWidth?: number) {
+      drawn.push(String(text));
+      return origFillText.call(this, text, x, y, maxWidth);
+    };
+  });
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  const uniqueTitles = [
+    { title_name: "beatmania IIDX", quantity: 3 },
+    { title_name: "CHUNITHM", quantity: 2 },
+    { title_name: "SOUND VOLTEX", quantity: 2 },
+    { title_name: "太鼓の達人", quantity: 3 },
+    { title_name: "GITADORA", quantity: 2 },
+    { title_name: "pop'n music", quantity: 1 }
+  ];
+  const detail = {
+    ...DETAILS["101"],
+    id: 10000012,
+    source: "nearcade",
+    country_code: "JP",
+    name: "HEY Taito (Hirose Entertainment Yard)",
+    province_name: "東京都",
+    city_name: "千代田区",
+    county_name: null,
+    address: "東京都千代田区外神田1-10-5 廣瀬本社ビル",
+    price: null,
+    opening_hours: [
+      { day: "mon", open: "10:00", close: "23:30" },
+      { day: "tue", open: "10:00", close: "23:30" }
+    ],
+    arcade_count: 7,
+    titles: uniqueTitles,
+    arcades: [
+      { title_id: 5, title_name: "beatmania IIDX", quantity: 3, version: "33 Sparkle Shower" },
+      { title_id: 3, title_name: "CHUNITHM", quantity: 2, version: "X-VERSE-X" },
+      { title_id: 4, title_name: "SOUND VOLTEX", quantity: 2, version: null },
+      { title_id: 31, title_name: "太鼓の達人", quantity: 3, version: null },
+      { title_id: 9, title_name: "GITADORA", quantity: 1, version: "DrumMania" },
+      { title_id: 9, title_name: "GITADORA", quantity: 1, version: "GuitarFreaks" },
+      { title_id: 12, title_name: "pop'n music", quantity: 1, version: "Jam&Fizz" }
+    ]
+  };
+  await page.route("**/api/arcades/10000012", async (route) => {
+    await route.fulfill({ json: detail });
+  });
+
+  await page.goto("/arcade/10000012");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText(detail.name);
+  await page.getByTestId("arcade-detail-share-card").click();
+
+  const preview = page.getByTestId("arcade-share-card-preview");
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1080);
+  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalHeight)).toBe(1080);
+
+  const drawnTexts = await page.evaluate(
+    () => (window as unknown as { __SHARE_CARD_TEXTS__: string[] }).__SHARE_CARD_TEXTS__
+  );
+  for (const item of uniqueTitles) {
+    expect(drawnTexts).toContain(item.title_name);
+  }
+  expect(drawnTexts).toContain("共 6 种");
+});
+
+test("Share card keeps 1080x1080 with 6 titles and ellipsis hint for large overseas arcades", async ({ page }) => {
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    (window as unknown as { __SHARE_CARD_TEXTS__: string[] }).__SHARE_CARD_TEXTS__ = drawn;
+    const origFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text: string, x: number, y: number, maxWidth?: number) {
+      drawn.push(String(text));
+      return origFillText.call(this, text, x, y, maxWidth);
+    };
+  });
+  await installAmapMock(page);
+  await installApiMocks(page);
+
+  const uniqueTitles = [
+    { title_name: "beatmania IIDX", quantity: 4 },
+    { title_name: "CHUNITHM", quantity: 6 },
+    { title_name: "maimai でらっくす", quantity: 4 },
+    { title_name: "SOUND VOLTEX", quantity: 4 },
+    { title_name: "オンゲキ", quantity: 4 },
+    { title_name: "太鼓の達人", quantity: 3 },
+    { title_name: "GITADORA", quantity: 2 },
+    { title_name: "pop'n music", quantity: 2 },
+    { title_name: "jubeat", quantity: 2 },
+    { title_name: "WACCA", quantity: 1 }
+  ];
+  const detail = {
+    ...DETAILS["101"],
+    id: 10020698,
+    source: "nearcade",
+    country_code: "JP",
+    name: "Taito Station Akihabara (タイトーステーション秋葉原店)",
+    province_name: "東京都",
+    city_name: "千代田区",
+    county_name: null,
+    address: "東京都千代田区外神田4-2-2 貴三ビル",
+    price: null,
+    opening_hours: [
+      { day: "mon", open: "10:00", close: "23:59" },
+      { day: "sun", open: "10:00", close: "23:59" }
+    ],
+    arcade_count: 12,
+    titles: uniqueTitles,
+    arcades: [
+      ...uniqueTitles.map((item, idx) => ({
+        title_id: idx + 1,
+        title_name: item.title_name,
+        quantity: item.quantity,
+        version: null
+      })),
+      { title_id: 7, title_name: "GITADORA", quantity: 1, version: "GuitarFreaks" },
+      { title_id: 2, title_name: "CHUNITHM", quantity: 2, version: "SILVER" }
+    ]
+  };
+  await page.route("**/api/arcades/10020698", async (route) => {
+    await route.fulfill({ json: detail });
+  });
+
+  await page.goto("/arcade/10020698");
+  await expect(page.getByTestId("browser-detail-title")).toHaveText(detail.name);
+  await page.getByTestId("arcade-detail-share-card").click();
+
+  const dialog = page.getByTestId("arcade-share-card-dialog");
+  const preview = page.getByTestId("arcade-share-card-preview");
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1080);
+  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalHeight)).toBe(1080);
+
+  const drawnTexts = await page.evaluate(
+    () => (window as unknown as { __SHARE_CARD_TEXTS__: string[] }).__SHARE_CARD_TEXTS__
+  );
+  for (const item of uniqueTitles.slice(0, 6)) {
+    expect(drawnTexts).toContain(item.title_name);
+  }
+  for (const item of uniqueTitles.slice(6)) {
+    expect(drawnTexts).not.toContain(item.title_name);
+  }
+  expect(drawnTexts).toContain("共 10 种");
+  expect(drawnTexts).toContain("... 还有 4 种");
+
+  const metrics = await dialog.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+});

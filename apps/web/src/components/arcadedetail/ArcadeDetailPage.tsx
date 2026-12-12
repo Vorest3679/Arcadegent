@@ -185,9 +185,11 @@ export function ArcadeDetailPage({ shopId, rawShopId }: ArcadeDetailPageProps) {
               name={ctrl.selectedArcade.name}
               regionLabel={ctrl.selectedRegionLabel}
               address={ctrl.selectedArcade.address ?? null}
-              kindCount={ctrl.selectedDetail
-                ? ctrl.selectedDetail.arcades.length
-                : ctrl.selectedArcade.arcade_count}
+              kindCount={ctrl.overviewTitles.length > 0
+                ? ctrl.overviewTitles.length
+                : ctrl.selectedDetail
+                  ? ctrl.selectedDetail.arcades.length
+                  : ctrl.selectedArcade.arcade_count}
               totalMachines={ctrl.totalMachines}
               priceText={ctrl.priceText}
               openingHours={ctrl.openingHours}

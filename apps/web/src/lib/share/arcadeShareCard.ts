@@ -438,8 +438,80 @@ function drawChips(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
 // Title + meta
 // ---------------------------------------------------------------------------
 
-function drawTitle(ctx: Ctx, name: string, top: number): number {
-  const { size, lines } = fitTitle(ctx, name, CONTENT_WIDTH - 8);
+type FittedTitle = { size: number; lines: string[] };
+type MetaRow = { icon: readonly string[]; iconColor: string; text: string; color: string; size: number };
+
+type CardLayout = {
+  title: FittedTitle;
+  chipsTop: number;
+  titleTop: number;
+  metaTop: number;
+  metaRows: MetaRow[];
+  statsTop: number;
+  machinesTop: number;
+  rowsTop: number;
+  rowHeight: number;
+  visibleTitles: ArcadeTitleSummary[];
+  overflowCount: number;
+};
+
+function buildMetaRows(data: ArcadeShareCardData): MetaRow[] {
+  const rows: MetaRow[] = [];
+  if (data.address?.trim()) {
+    rows.push({
+      icon: PIN,
+      iconColor: data.mapped ? COLORS.sageDeep : COLORS.muted,
+      text: data.address.trim(),
+      color: COLORS.ink,
+      size: 22
+    });
+  }
+  if (data.openingHours.length > 0) {
+    rows.push({
+      icon: CLOCK,
+      iconColor: COLORS.sageDeep,
+      text: data.openingHours.slice(0, 2).join("  ·  "),
+      color: COLORS.muted,
+      size: 20
+    });
+  }
+  return rows;
+}
+
+function computeCardLayout(ctx: Ctx, data: ArcadeShareCardData): CardLayout {
+  const chipsTop = 124;
+  const chipsBottom = chipsTop + 42;
+  const titleTop = chipsBottom + 22;
+  const title = fitTitle(ctx, data.name, CONTENT_WIDTH - 8);
+  const titleBottom = titleTop + Math.round(title.size * 1.12) * title.lines.length;
+  const metaTop = titleBottom + 10;
+  const metaRows = buildMetaRows(data);
+  const metaBottom = metaTop + metaRows.length * 36;
+  const statsTop = Math.max(492, metaBottom + 16);
+  const statsBottom = statsTop + 156;
+  const machinesTop = statsBottom + 22;
+  const rowsTop = machinesTop + 46;
+  const visibleTitles = data.titles.slice(0, MAX_TITLES);
+  const overflowCount = Math.max(0, data.titles.length - visibleTitles.length);
+  const rowHeight = overflowCount > 0 ? 49 : 52;
+
+  return {
+    title,
+    chipsTop,
+    titleTop,
+    metaTop,
+    metaRows,
+    statsTop,
+    machinesTop,
+    rowsTop,
+    rowHeight,
+    visibleTitles,
+    overflowCount
+  };
+}
+
+function drawTitle(ctx: Ctx, fitted: FittedTitle, top: number): number {
+  const { size, lines } = fitted;
   const lh = Math.round(size * 1.12);
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   let baseline = top + Math.round(size * 0.92);
@@ -451,17 +523,13 @@ function drawTitle(ctx: Ctx, name: string, top: number): number {
   return top + lh * lines.length;
 }
 
-function drawMeta(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
-  type MetaRow = { icon: readonly string[]; iconColor: string; text: string; color: string; size: number };
-  const rows: MetaRow[] = [];
-  if (data.address?.trim()) rows.push({ icon: PIN, iconColor: data.mapped ? COLORS.sageDeep : COLORS.muted, text: data.address.trim(), color: COLORS.ink, size: 22 });
-  if (data.openingHours.length > 0) rows.push({ icon: CLOCK, iconColor: COLORS.sageDeep, text: data.openingHours.slice(0, 2).join("  ·  "), color: COLORS.muted, size: 20 });
+function drawMeta(ctx: Ctx, rows: MetaRow[], top: number): number {
   let y = top;
   for (const row of rows) {
     drawBitmap(ctx, row.icon, MARGIN + 2, y + 6, 3, row.iconColor);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = font(row.size, 500); ctx.fillStyle = row.color;
     ctx.fillText(ellipsize(ctx, row.text, CONTENT_WIDTH - 40), MARGIN + 36, y + 26);
-    y += 38;
+    y += 36;
   }
   return y;
 }
@@ -540,7 +608,8 @@ function drawStats(ctx: Ctx, data: ArcadeShareCardData, top: number): number {
 // Machine list
 // ---------------------------------------------------------------------------
 
-function drawMachines(ctx: Ctx, data: ArcadeShareCardData, icons: Array<HTMLImageElement | null>, top: number, bottomLimit: number) {
+function drawMachines(ctx: Ctx, data: ArcadeShareCardData, icons: Array<HTMLImageElement | null>, layout: CardLayout) {
+  const top = layout.machinesTop;
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = font(22, 700); ctx.fillStyle = COLORS.ink;
   ctx.fillText("主打机台", MARGIN, top + 22);
   const hw = ctx.measureText("主打机台").width;
@@ -551,21 +620,23 @@ function drawMachines(ctx: Ctx, data: ArcadeShareCardData, icons: Array<HTMLImag
   }
   pixelDotsH(ctx, MARGIN, W - MARGIN, top + 36, 4, 6, COLORS.sage);
 
-  const rowsTop = top + 46, rowH = 52;
-  const rowCount = Math.max(1, Math.min(3, Math.floor((bottomLimit - rowsTop) / rowH)));
-  const items = data.titles.slice(0, Math.min(MAX_TITLES, rowCount * 2));
+  const rowsTop = layout.rowsTop;
+  const rowH = layout.rowHeight;
+  const items = layout.visibleTitles;
   if (items.length === 0) {
     ctx.font = font(19, 500); ctx.fillStyle = COLORS.muted; ctx.fillText("机台信息待补充", MARGIN, rowsTop + 26); return;
   }
-  const cellW = CONTENT_WIDTH / 2, iconSize = 40;
+  const colGap = 24;
+  const colW = (CONTENT_WIDTH - colGap) / 2;
+  const iconSize = 40;
   items.forEach((item, index) => {
     const col = index % 2, row = Math.floor(index / 2);
-    const ix = Math.round(MARGIN + col * cellW + (col === 1 ? 12 : 0));
+    const ix = Math.round(MARGIN + col * (colW + colGap));
     const iy = rowsTop + row * rowH;
     const color = LANE_COLORS[index % LANE_COLORS.length];
     const name = item.title_name?.trim() || "未知机台";
-    ctx.fillStyle = color; ctx.fillRect(ix, iy + 7, 6, 30);
-    const iconX = ix + 18, iconY = iy + 2;
+    ctx.fillStyle = color; ctx.fillRect(ix, iy + 6, 6, 30);
+    const iconX = ix + 18, iconY = iy + 1;
     fillPixelRect(ctx, iconX, iconY, iconSize, iconSize, 4, COLORS.sage);
     ctx.save();
     ctx.beginPath(); tracePixelRect(ctx, iconX + 3, iconY + 3, iconSize - 6, iconSize - 6, 4); ctx.clip();
@@ -580,12 +651,21 @@ function drawMachines(ctx: Ctx, data: ArcadeShareCardData, icons: Array<HTMLImag
     }
     ctx.restore();
     const textX = iconX + iconSize + 16;
+    const textMaxW = Math.max(40, ix + colW - textX - 8);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = font(20, 600); ctx.fillStyle = COLORS.ink;
-    ctx.fillText(ellipsize(ctx, name, ix + cellW - textX - 20), textX, iy + 21);
+    ctx.fillText(ellipsize(ctx, name, textMaxW), textX, iy + 20);
     if (typeof item.quantity === "number" && item.quantity > 0)
-      drawPixelText(ctx, `×${item.quantity}`, textX, iy + 30, 2, COLORS.muted);
-    pixelDotsH(ctx, ix, ix + cellW - 36, iy + rowH - 6, 3, 5, "rgba(98,139,76,0.32)");
+      drawPixelText(ctx, `×${item.quantity}`, textX, iy + 29, 2, COLORS.muted);
+    pixelDotsH(ctx, ix, ix + colW - 8, iy + rowH - 5, 3, 5, "rgba(98,139,76,0.32)");
   });
+
+  if (layout.overflowCount > 0) {
+    const noteY = Math.min(FOOTER_TOP - 14, rowsTop + Math.ceil(items.length / 2) * rowH + 22);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.font = font(16, 600); ctx.fillStyle = COLORS.muted;
+    ctx.fillText(`... 还有 ${layout.overflowCount} 种`, W / 2, noteY);
+    ctx.textAlign = "left";
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -640,9 +720,10 @@ export async function renderArcadeShareCard(canvas: HTMLCanvasElement, data: Arc
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("当前浏览器不支持 Canvas 2D");
 
+  const layout = computeCardLayout(ctx, data);
   const [logo, ...icons] = await Promise.all([
     loadImage(BRAND_ICON_URL),
-    ...data.titles.slice(0, MAX_TITLES).map((item) => loadImage(resolveTitleIconUrl(item.title_name)))
+    ...layout.visibleTitles.map((item) => loadImage(resolveTitleIconUrl(item.title_name)))
   ]);
 
   ctx.imageSmoothingEnabled = true;
@@ -651,10 +732,10 @@ export async function renderArcadeShareCard(canvas: HTMLCanvasElement, data: Arc
   drawBackground(ctx);
   drawWatermark(ctx, data);
   drawHeader(ctx, data, logo);
-  const chipsBottom = drawChips(ctx, data, 126);
-  const titleBottom = drawTitle(ctx, data.name, chipsBottom + 24);
-  const metaBottom = drawMeta(ctx, data, titleBottom + 12);
-  const statsBottom = drawStats(ctx, data, Math.max(500, metaBottom + 22));
-  drawMachines(ctx, data, icons, statsBottom + 24, FOOTER_TOP - 16);
+  drawChips(ctx, data, layout.chipsTop);
+  drawTitle(ctx, layout.title, layout.titleTop);
+  drawMeta(ctx, layout.metaRows, layout.metaTop);
+  drawStats(ctx, data, layout.statsTop);
+  drawMachines(ctx, data, icons, layout);
   await drawFooter(ctx, data);
 }
