@@ -132,7 +132,9 @@ def test_secret_plaintext_is_rejected_without_echoing_the_value(tmp_path: Path, 
     with pytest.raises(PluginConfigError, match=r"secret_requires_placeholder$") as error:
         _resolve(config, base_dir=tmp_path, environ={"API_KEY": "from-env"})
 
-    assert "plain-secret-value" not in str(error.value)
+    message = str(error.value)
+    assert "{{SECRET_ah3n3bdt}}" not in message
+    assert "from-env" not in message
 
 
 def test_secret_placeholders_are_accepted(tmp_path: Path) -> None:
@@ -217,7 +219,7 @@ def test_repository_plugins_yaml_matches_the_settings_defaults() -> None:
     assert arcade.mcp_servers_dir is None
 
 
-def test_agent_plugins_file_resolves_relative_paths_like_other_agent_files(monkeypatch, tmp_path: Path) -> None:
+def test_agent_plugins_file_resolves_relative_paths_like_other_agent_files(monkeypatch) -> None:
     from app.core.config import Settings
 
     expected = Settings().agent_plugins_file

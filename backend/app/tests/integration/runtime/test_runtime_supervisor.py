@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -164,7 +163,6 @@ class _SleepProvider:
 
 
 def _kernel(
-    tmp_path: Path,
     *,
     provider: Any,
     tools: _Tools,
@@ -194,7 +192,7 @@ def _turn(message: str = "go", *, session_id: str = "s_supervisor") -> TurnInput
     )
 
 
-def test_parallel_calls_overlap_and_turns_stay_in_model_order(tmp_path: Path) -> None:
+def test_parallel_calls_overlap_and_turns_stay_in_model_order() -> None:
     tools = _Tools()
     provider = _BatchProvider([
         ModelResponse(
@@ -205,7 +203,7 @@ def test_parallel_calls_overlap_and_turns_stay_in_model_order(tmp_path: Path) ->
         ),
         _text("done"),
     ])
-    kernel = _kernel(tmp_path, provider=provider, tools=tools)
+    kernel = _kernel(provider=provider, tools=tools)
     events = CollectingPublisher()
 
     result = asyncio.run(kernel.run_turn(_turn(), events=events))
@@ -219,7 +217,7 @@ def test_parallel_calls_overlap_and_turns_stay_in_model_order(tmp_path: Path) ->
     assert [turn.name for turn in result.state.turns if turn.role == "tool"] == ["slow", "fast"]
 
 
-def test_exclusive_call_is_a_barrier(tmp_path: Path) -> None:
+def test_exclusive_call_is_a_barrier() -> None:
     tools = _Tools()
     provider = _BatchProvider([
         ModelResponse(
@@ -231,7 +229,7 @@ def test_exclusive_call_is_a_barrier(tmp_path: Path) -> None:
         ),
         _text("done"),
     ])
-    kernel = _kernel(tmp_path, provider=provider, tools=tools)
+    kernel = _kernel(provider=provider, tools=tools)
 
     asyncio.run(kernel.run_turn(_turn(), events=CollectingPublisher()))
 
@@ -246,9 +244,7 @@ def test_exclusive_call_is_a_barrier(tmp_path: Path) -> None:
     ]
 
 
-def test_cancelling_a_parallel_batch_closes_spans_and_keeps_finished_evidence(
-    tmp_path: Path,
-) -> None:
+def test_cancelling_a_parallel_batch_closes_spans_and_keeps_finished_evidence() -> None:
     async def scenario() -> tuple[AgentSessionState, CollectingPublisher]:
         tools = _Tools()
         provider = _BatchProvider([
@@ -259,7 +255,7 @@ def test_cancelling_a_parallel_batch_closes_spans_and_keeps_finished_evidence(
                 ]
             ),
         ])
-        kernel = _kernel(tmp_path, provider=provider, tools=tools)
+        kernel = _kernel(provider=provider, tools=tools)
         events = CollectingPublisher()
         run = asyncio.create_task(kernel.run_turn(_turn(), events=events))
         await asyncio.wait_for(tools.block_started.wait(), timeout=5)
@@ -303,7 +299,7 @@ class _PassthroughHooks:
         return result
 
 
-def test_first_or_interval_returns_done_and_pending_and_cancels_cleanly(tmp_path: Path) -> None:
+def test_first_or_interval_returns_done_and_pending_and_cancels_cleanly() -> None:
     async def scenario() -> None:
         tools = _Tools()
         registry = ToolRegistry(
@@ -365,7 +361,7 @@ class _StuckCommitHooks(_PassthroughHooks):
         return result
 
 
-def test_second_cancellation_during_cancel_all_still_cancels_later_siblings(tmp_path: Path) -> None:
+def test_second_cancellation_during_cancel_all_still_cancels_later_siblings() -> None:
     async def scenario() -> None:
         tools = _Tools()
         registry = ToolRegistry(
@@ -405,7 +401,7 @@ def test_second_cancellation_during_cancel_all_still_cancels_later_siblings(tmp_
     asyncio.run(scenario())
 
 
-def test_non_cancel_error_finalizes_sibling_parallel_calls(tmp_path: Path, monkeypatch) -> None:
+def test_non_cancel_error_finalizes_sibling_parallel_calls(monkeypatch) -> None:
     async def scenario() -> _Tools:
         tools = _Tools()
 
@@ -421,7 +417,7 @@ def test_non_cancel_error_finalizes_sibling_parallel_calls(tmp_path: Path, monke
                 ]
             ),
         ])
-        kernel = _kernel(tmp_path, provider=provider, tools=tools)
+        kernel = _kernel(provider=provider, tools=tools)
         monkeypatch.setattr(LoopSupervisor, "wait", boom_wait)
         with pytest.raises(RuntimeError, match="supervisor boom"):
             await kernel.run_turn(_turn(), events=CollectingPublisher())
@@ -438,13 +434,13 @@ def test_non_cancel_error_finalizes_sibling_parallel_calls(tmp_path: Path, monke
     assert tools.max_running >= 1
 
 
-def test_execution_mode_collection_failure_falls_back_to_exclusive(tmp_path: Path) -> None:
+def test_execution_mode_collection_failure_falls_back_to_exclusive() -> None:
     tools = _Tools()
     provider = _BatchProvider([
         ModelResponse(tool_calls=[ModelToolCall("c1", "echo", {})]),
         _text("done"),
     ])
-    kernel = _kernel(tmp_path, provider=provider, tools=tools)
+    kernel = _kernel(provider=provider, tools=tools)
 
     async def broken_modes(_names):
         raise ValueError("descriptor source unavailable")
@@ -456,7 +452,7 @@ def test_execution_mode_collection_failure_falls_back_to_exclusive(tmp_path: Pat
     assert [turn.name for turn in result.state.turns if turn.role == "tool"] == ["echo"]
 
 
-def test_parallel_workers_overlap_and_restore_the_parent_agent(tmp_path: Path) -> None:
+def test_parallel_workers_overlap_and_restore_the_parent_agent() -> None:
     async def scenario() -> tuple[AgentSessionState, list[str], CollectingPublisher, _SleepProvider]:
         tools = _Tools()
         provider = _SleepProvider([
@@ -468,7 +464,7 @@ def test_parallel_workers_overlap_and_restore_the_parent_agent(tmp_path: Path) -
             ),
             _text("main done"),
         ])
-        kernel = _kernel(tmp_path, provider=provider, tools=tools)
+        kernel = _kernel(provider=provider, tools=tools)
         events = CollectingPublisher()
         result = await kernel.run_turn(_turn(), events=events)
         run_workers = [run["worker"] for run in result.state.working_memory["worker_runs"]]

@@ -137,7 +137,7 @@ class _Provider:
         return self.script.pop(0)
 
 
-def _run_turn(plugin_set, tmp_path):
+def _run_turn(plugin_set):
     provider = _Provider()
     registry = ToolRegistry(
         providers=dict(plugin_set.tool_providers),
@@ -161,7 +161,7 @@ def _run_turn(plugin_set, tmp_path):
     return result, events, provider, store, registry
 
 
-def test_fake_plugin_tool_hook_and_presenter_run_a_turn(tmp_path) -> None:
+def test_fake_plugin_tool_hook_and_presenter_run_a_turn() -> None:
     plugin = _FixturePlugin()
     plugin_set = install_plugins([PluginEntry(plugin=plugin)])
 
@@ -172,7 +172,7 @@ def test_fake_plugin_tool_hook_and_presenter_run_a_turn(tmp_path) -> None:
         "contributions": {"hooks": True, "tools": ["echo_tool"], "agents": []}, "secrets": {},
     }]
 
-    result, events, provider, store, registry = _run_turn(plugin_set, tmp_path)
+    result, events, provider, store, registry = _run_turn(plugin_set)
 
     assert result.response == {"reply": "done", "fixture": True}
     assert "tool.completed" in events.names()

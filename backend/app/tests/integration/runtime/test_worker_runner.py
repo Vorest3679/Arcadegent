@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -98,7 +97,7 @@ class _Tools:
         return {}
 
 
-def _kernel(tmp_path: Path, provider: _Provider, store: _Store, tools: _Tools) -> AgentKernel:
+def _kernel(provider: _Provider, store: _Store, tools: _Tools) -> AgentKernel:
     registry = ToolRegistry(
         providers={"worker_runner_test": tools},
         permission_checker=ToolPermissionChecker(),
@@ -125,7 +124,7 @@ def _turn(message: str = "go", *, session_id: str = "s_cancel") -> TurnInput:
     )
 
 
-def test_worker_cancelled_while_a_tool_runs_restores_the_parent(tmp_path: Path) -> None:
+def test_worker_cancelled_while_a_tool_runs_restores_the_parent() -> None:
     async def scenario() -> _Store:
         tools = _Tools()
         store = _Store()
@@ -134,7 +133,7 @@ def test_worker_cancelled_while_a_tool_runs_restores_the_parent(tmp_path: Path) 
             ("helper_worker", _call("echo", value=1)),
             ("helper_worker", _call("block")),
         ])
-        kernel = _kernel(tmp_path, provider, store, tools)
+        kernel = _kernel(provider, store, tools)
         run_task = asyncio.create_task(kernel.run_turn(_turn(), events=CollectingPublisher()))
         await asyncio.wait_for(tools.block_started.wait(), timeout=5)
 
@@ -175,7 +174,7 @@ def _new_context(scope: Any, phase: Any, *, session_id: str, **kwargs: Any) -> L
     )
 
 
-def test_worker_runner_keeps_the_parent_clean_until_commit(tmp_path: Path) -> None:
+def test_worker_runner_keeps_the_parent_clean_until_commit() -> None:
     async def scenario() -> None:
         store = _Store()
         parent = AgentSessionState(session_id="s_parent", turn_index=1)
@@ -238,7 +237,7 @@ def test_worker_runner_keeps_the_parent_clean_until_commit(tmp_path: Path) -> No
     asyncio.run(scenario())
 
 
-def test_parallel_worker_commits_keep_model_order_and_artifact_origin(tmp_path: Path) -> None:
+def test_parallel_worker_commits_keep_model_order_and_artifact_origin() -> None:
     async def scenario() -> None:
         store = _Store()
         parent = AgentSessionState(session_id="s_parallel", turn_index=1)
@@ -309,7 +308,7 @@ def test_parallel_worker_commits_keep_model_order_and_artifact_origin(tmp_path: 
     asyncio.run(scenario())
 
 
-def test_stale_worker_snapshot_does_not_overwrite_a_sibling_update(tmp_path: Path) -> None:
+def test_stale_worker_snapshot_does_not_overwrite_a_sibling_update() -> None:
     async def scenario() -> None:
         store = _Store()
         parent = AgentSessionState(session_id="s_stale", turn_index=1)
@@ -385,14 +384,14 @@ class _FailingPromotionSink(ArtifactSink):
         raise RuntimeError("promotion boom " + "x" * 500)
 
 
-def test_worker_dispatch_exception_becomes_a_failed_tool_result(tmp_path: Path) -> None:
+def test_worker_dispatch_exception_becomes_a_failed_tool_result() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("handled")),
     ])
-    kernel = _kernel(tmp_path, provider, store, _Tools())
+    kernel = _kernel(provider, store, _Tools())
     kernel._artifacts = _FailingPromotionSink()
 
     result, events = _run(kernel, "go")
@@ -414,7 +413,7 @@ def test_worker_dispatch_exception_becomes_a_failed_tool_result(tmp_path: Path) 
     assert saved.working_memory["last_error"]["type"] == "worker_dispatch_error"
 
 
-def test_session_saves_run_off_the_event_loop_and_skip_worker_start(tmp_path: Path) -> None:
+def test_session_saves_run_off_the_event_loop_and_skip_worker_start() -> None:
     """Blocking stores (Supabase over sync HTTP) must not stall the event loop."""
     import threading
 
@@ -439,7 +438,7 @@ def test_session_saves_run_off_the_event_loop_and_skip_worker_start(tmp_path: Pa
         ("main_agent", _text("main done")),
     ])
 
-    response, _events = _run(_runtime(tmp_path, provider, store), "go")
+    response, _events = _run(_runtime(provider, store), "go")
 
     assert response.text == "main done"
     assert store.saves, "the run must persist the session"

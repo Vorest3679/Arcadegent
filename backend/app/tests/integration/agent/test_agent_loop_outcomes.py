@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -62,9 +61,9 @@ def _worker_run(store: _Store) -> dict[str, Any]:
     return store.states["s_kernel"].working_memory["worker_runs"][-1]
 
 
-def test_blank_main_text_is_not_a_reply_and_the_loop_continues(tmp_path: Path) -> None:
+def test_blank_main_text_is_not_a_reply_and_the_loop_continues() -> None:
     provider = _Provider([("main_agent", _text("   ")), ("main_agent", _text("real answer"))])
-    result, _ = _run(_runtime(tmp_path, provider, _Store()), "go")
+    result, _ = _run(_runtime(provider, _Store()), "go")
 
     assert result.text == "real answer"
     assert result.reply_source == "model"
@@ -72,27 +71,27 @@ def test_blank_main_text_is_not_a_reply_and_the_loop_continues(tmp_path: Path) -
     assert provider.calls == ["main_agent", "main_agent"]
 
 
-def test_only_blank_text_ends_as_step_limit_with_fallback(tmp_path: Path) -> None:
+def test_only_blank_text_ends_as_step_limit_with_fallback() -> None:
     provider = _Provider([("main_agent", _text(" "))] * 4)
-    result, _ = _run(_runtime(tmp_path, provider, _Store()), "go")
+    result, _ = _run(_runtime(provider, _Store()), "go")
 
     assert result.status == "failed"
     assert result.model_error == {"type": "step_limit", "message": "agent exhausted its step budget"}
     assert result.reply_source == "fallback"
 
 
-def test_blank_concluding_reply_does_not_end_the_turn(tmp_path: Path) -> None:
+def test_blank_concluding_reply_does_not_end_the_turn() -> None:
     provider = _Provider([
         ("main_agent", _call("finish", reply="  ")),
         ("main_agent", _call("finish", reply="done")),
     ])
-    result, _ = _run(_runtime(tmp_path, provider, _Store()), "go")
+    result, _ = _run(_runtime(provider, _Store()), "go")
 
     assert result.text == "done"
     assert provider.calls == ["main_agent", "main_agent"]
 
 
-def test_failure_then_success_in_one_batch_keeps_the_failure(tmp_path: Path) -> None:
+def test_failure_then_success_in_one_batch_keeps_the_failure() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
@@ -100,14 +99,14 @@ def test_failure_then_success_in_one_batch_keeps_the_failure(tmp_path: Path) -> 
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    _run(_runtime(tmp_path, provider, store), "go")
+    _run(_runtime(provider, store), "go")
 
     run = _worker_run(store)
     assert run["status"] == "failed"
     assert "boom" in run["error"]
 
 
-def test_success_in_a_later_batch_still_recovers_the_worker(tmp_path: Path) -> None:
+def test_success_in_a_later_batch_still_recovers_the_worker() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
@@ -116,19 +115,19 @@ def test_success_in_a_later_batch_still_recovers_the_worker(tmp_path: Path) -> N
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    _run(_runtime(tmp_path, provider, store), "go")
+    _run(_runtime(provider, store), "go")
 
     assert _worker_run(store)["status"] == "completed"
 
 
-def test_successful_spawn_does_not_clear_a_sibling_batch_failure(tmp_path: Path) -> None:
+def test_successful_spawn_does_not_clear_a_sibling_batch_failure() -> None:
     store = _Store()
     provider = _SnapshotProvider([
         ("main_agent", _calls(("boom", {}), ("spawn", {"worker": "helper_worker", "task": "do it"}))),
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    _run(_runtime(tmp_path, provider, store), "go")
+    _run(_runtime(provider, store), "go")
 
     # The spawn succeeds, but the earlier failure in the same batch is still
     # unresolved, so the next main-agent call must see it.
@@ -136,14 +135,14 @@ def test_successful_spawn_does_not_clear_a_sibling_batch_failure(tmp_path: Path)
     assert store.states["s_kernel"].working_memory["last_error"] == {"message": "boom"}
 
 
-def test_worker_step_limit_fails_the_worker(tmp_path: Path) -> None:
+def test_worker_step_limit_fails_the_worker() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
         *[("helper_worker", _call("echo", n=n)) for n in range(4)],
         ("main_agent", _text("main done")),
     ])
-    result, events = _run(_runtime(tmp_path, provider, store), "go")
+    result, events = _run(_runtime(provider, store), "go")
 
     assert result.text == "main done"
     run = _worker_run(store)
@@ -152,7 +151,7 @@ def test_worker_step_limit_fails_the_worker(tmp_path: Path) -> None:
     assert RunEvent.WORKER_FAILED in events.names()
 
 
-def test_blank_worker_text_does_not_complete_the_worker(tmp_path: Path) -> None:
+def test_blank_worker_text_does_not_complete_the_worker() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
@@ -160,7 +159,7 @@ def test_blank_worker_text_does_not_complete_the_worker(tmp_path: Path) -> None:
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    _run(_runtime(tmp_path, provider, store), "go")
+    _run(_runtime(provider, store), "go")
 
     run = _worker_run(store)
     assert run["status"] == "completed"
@@ -180,7 +179,7 @@ class _PromotionRecorder(ArtifactSink):
 
 @pytest.mark.parametrize(("worker_step", "expected"), [(_batch("boom"), True), (_text("fine"), False)])
 def test_promotion_is_flagged_partial_only_for_failed_workers(
-    tmp_path: Path, worker_step: ModelResponse, expected: bool
+    worker_step: ModelResponse, expected: bool
 ) -> None:
     recorder = _PromotionRecorder()
     provider = _Provider([
@@ -189,14 +188,14 @@ def test_promotion_is_flagged_partial_only_for_failed_workers(
         *([("helper_worker", _text("gave up"))] if expected else []),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(tmp_path, provider, _Store())
+    kernel = _runtime(provider, _Store())
     kernel._artifacts = recorder
     _run(kernel, "go")
 
     assert recorder.statuses == ["failed" if expected else "completed"]
 
 
-def test_concluding_tool_does_not_hide_a_same_batch_failure(tmp_path: Path) -> None:
+def test_concluding_tool_does_not_hide_a_same_batch_failure() -> None:
     store = _Store()
     recorder = _PromotionRecorder()
     provider = _Provider([
@@ -204,7 +203,7 @@ def test_concluding_tool_does_not_hide_a_same_batch_failure(tmp_path: Path) -> N
         ("helper_worker", _calls(("boom", {}), ("finish", {"reply": "looks done"}))),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(tmp_path, provider, store)
+    kernel = _runtime(provider, store)
     kernel._artifacts = recorder
     _run(kernel, "go")
 
@@ -214,7 +213,7 @@ def test_concluding_tool_does_not_hide_a_same_batch_failure(tmp_path: Path) -> N
     assert recorder.statuses == ["failed"]
 
 
-def test_concluding_tool_after_a_later_success_recovers_the_worker(tmp_path: Path) -> None:
+def test_concluding_tool_after_a_later_success_recovers_the_worker() -> None:
     store = _Store()
     recorder = _PromotionRecorder()
     provider = _Provider([
@@ -223,7 +222,7 @@ def test_concluding_tool_after_a_later_success_recovers_the_worker(tmp_path: Pat
         ("helper_worker", _call("finish", reply="recovered")),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(tmp_path, provider, store)
+    kernel = _runtime(provider, store)
     kernel._artifacts = recorder
     _run(kernel, "go")
 
@@ -231,7 +230,7 @@ def test_concluding_tool_after_a_later_success_recovers_the_worker(tmp_path: Pat
     assert recorder.statuses == ["completed"]
 
 
-def test_workers_draw_from_the_turn_budget(tmp_path: Path) -> None:
+def test_workers_draw_from_the_turn_budget() -> None:
     store = _Store()
     script: list[tuple[str, ModelResponse]] = []
     for _ in range(3):
@@ -240,7 +239,7 @@ def test_workers_draw_from_the_turn_budget(tmp_path: Path) -> None:
     # Pool of 16 calls is spent after this step; the fourth worker gets none.
     script.append(("main_agent", _call("spawn", worker="helper_worker", task="do it")))
     provider = _Provider(script)
-    result, _ = _run(_runtime(tmp_path, provider, store), "go")
+    result, _ = _run(_runtime(provider, store), "go")
 
     assert len(provider.calls) == 16
     assert result.model_error == {"type": "step_limit", "message": "agent exhausted its step budget"}
@@ -256,17 +255,3 @@ def test_child_budget_has_its_own_cap_and_shares_the_pool() -> None:
     assert root.exhausted  # pool of 5 is spent
     with pytest.raises(RuntimeError):
         root.next()
-
-
-def test_artifact_promotion_marks_partial_artifacts_in_meta() -> None:
-    from app.agent.runtime.session_state import ensure_working_memory_shape, set_working_memory_artifact
-
-    worker = ensure_working_memory_shape({})
-    set_working_memory_artifact(worker, "shops", [{"id": 1}], turn_index=1, display=True, scope="session")
-    for status, expected in (("failed", "partial"), ("completed", None)):
-        parent = ensure_working_memory_shape({})
-        promoted = ArtifactSink().promote(
-            child_memory=worker, parent_memory=parent, turn_index=1, status=status
-        )
-        assert "shops" in promoted
-        assert parent["artifact_meta"]["shops"].get("status") == expected

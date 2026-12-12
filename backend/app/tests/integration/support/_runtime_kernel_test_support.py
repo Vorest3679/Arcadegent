@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 from copy import deepcopy
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
@@ -131,7 +130,7 @@ def _call(name: str, **arguments: Any) -> ModelResponse:
     )
 
 
-def _runtime(tmp_path: Path, provider: _Provider, store: _Store, domain: BaseTurnDomain | None = None) -> AgentKernel:
+def _runtime(provider: _Provider, store: _Store, domain: BaseTurnDomain | None = None) -> AgentKernel:
     registry = ToolRegistry(
         providers={"kernel_test": _Tools()},
         permission_checker=ToolPermissionChecker(),

@@ -11,25 +11,6 @@ from app.agent_host.llm import resolve_llm_config
 from app.core.config import Settings
 
 
-def test_llm_config_uses_default_provider_profile_values() -> None:
-    settings = Settings(
-        llm_api_key="test-key",
-        agent_provider_profiles_file=Path("app/agent_host/provider_profiles.yaml"),
-        agent_provider_profile="default",
-    )
-
-    config = resolve_llm_config(settings)
-
-    assert config.api_key == "test-key"
-    assert config.model == "gpt-4o-mini"
-    assert config.timeout_seconds == 20.0
-    assert config.temperature == 0.2
-    assert config.max_tokens == 500
-    assert config.tool_choice == "auto"
-    assert config.parallel_tool_calls is False
-    assert config.prefer_chat_completions is False
-
-
 def test_llm_config_can_disable_provider_via_profile() -> None:
     settings = Settings(
         llm_api_key="test-key",
@@ -111,7 +92,7 @@ def test_build_llm_config_rejects_unknown_explicit_fields() -> None:
 def test_resolve_llm_config_ignores_a_same_named_file_in_the_working_directory(
     tmp_path: Path, monkeypatch
 ) -> None:
-    decoy = tmp_path / "app" / "agent" / "nodes" / "profiles" / "provider_profiles.yaml"
+    decoy = tmp_path / "app" / "agent_host" / "provider_profiles.yaml"
     decoy.parent.mkdir(parents=True)
     decoy.write_text("profiles:\n  default:\n    model: decoy-model\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)

@@ -40,7 +40,7 @@ def _spec(name: str = "echo_tool", **overrides: Any) -> ToolSpec:
     return ToolSpec(**values)
 
 
-def _registry(tmp_path: Path, local: LocalToolProvider | None = None, **providers: Any) -> ToolRegistry:
+def _registry(local: LocalToolProvider | None = None, **providers: Any) -> ToolRegistry:
     return ToolRegistry(
         providers=providers,
         permission_checker=ToolPermissionChecker(),
@@ -140,8 +140,8 @@ def test_from_definition_reads_json_and_ignores_import_strings(tmp_path: Path) -
 # -- registry catalog management ---------------------------------------------
 
 
-def test_add_list_execute_and_delete_a_registered_tool(tmp_path: Path) -> None:
-    registry = _registry(tmp_path)
+def test_add_list_execute_and_delete_a_registered_tool() -> None:
+    registry = _registry()
 
     assert _run(registry.add_tools([_spec()])) == ["echo_tool"]
     listed = _run(registry.list_tools(provider="runtime"))
@@ -159,8 +159,8 @@ def test_add_list_execute_and_delete_a_registered_tool(tmp_path: Path) -> None:
     assert gone.status == "failed" and gone.error_message == "unknown_tool:echo_tool"
 
 
-def test_registration_does_not_grant_access(tmp_path: Path) -> None:
-    registry = _registry(tmp_path)
+def test_registration_does_not_grant_access() -> None:
+    registry = _registry()
     _run(registry.add_tools([_spec()]))
 
     assert _run(registry.tool_definitions(allowed_tools=["other_tool"])) == []
@@ -172,8 +172,8 @@ def test_registration_does_not_grant_access(tmp_path: Path) -> None:
     assert [item["function"]["name"] for item in definitions] == ["echo_tool"]
 
 
-def test_update_replaces_a_registered_tool_in_place(tmp_path: Path) -> None:
-    registry = _registry(tmp_path)
+def test_update_replaces_a_registered_tool_in_place() -> None:
+    registry = _registry()
     _run(registry.add_tools([_spec("first_tool"), _spec("second_tool")]))
 
     async def shout(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
@@ -189,8 +189,8 @@ def test_update_replaces_a_registered_tool_in_place(tmp_path: Path) -> None:
     assert result.output == {"echo": "HI"} and result.artifacts[0].key == "last_echo"
 
 
-def test_failed_batches_change_nothing(tmp_path: Path) -> None:
-    registry = _registry(tmp_path, remote=_RemoteProvider())
+def test_failed_batches_change_nothing() -> None:
+    registry = _registry(remote=_RemoteProvider())
     service = object()
     _run(registry.add_tools([_spec("kept_tool")], services={"store": service}))
     revision = registry.local_provider.revision
@@ -219,7 +219,7 @@ def test_update_and_delete_only_touch_registered_tools(tmp_path: Path) -> None:
         "executor": "app.agent.tools.builtin.executors.invoke_worker:execute", "input_schema": {"type": "object"},
     }), encoding="utf-8")
     (tmp_path / "manifest.json").write_text(json.dumps({"tools": ["manifest_tool.json"]}), encoding="utf-8")
-    registry = _registry(tmp_path, local=BuiltinToolProvider(manifest_path=tmp_path / "manifest.json"))
+    registry = _registry(local=BuiltinToolProvider(manifest_path=tmp_path / "manifest.json"))
     _run(registry.add_tools([_spec("registered_tool")]))
 
     with pytest.raises(ToolSpecError, match="immutable_tool:manifest_tool:plugin"):
@@ -240,7 +240,7 @@ def test_refresh_reloads_the_manifest_and_keeps_registered_tools(tmp_path: Path)
     (tmp_path / "manifest.json").write_text(json.dumps({"tools": ["manifest_tool.json"]}), encoding="utf-8")
     builtin = BuiltinToolProvider(manifest_path=tmp_path / "manifest.json")
     remote = _RemoteProvider()
-    registry = _registry(tmp_path, local=builtin, remote=remote)
+    registry = _registry(local=builtin, remote=remote)
     _run(registry.add_tools([_spec("registered_tool")]))
     before = _run(registry.get_tools())
 
@@ -258,7 +258,7 @@ def test_refresh_reloads_the_manifest_and_keeps_registered_tools(tmp_path: Path)
     assert before["manifest_tool"].description == "v1"
 
 
-def test_registered_executors_resolve_services_and_preparers(tmp_path: Path) -> None:
+def test_registered_executors_resolve_services_and_preparers() -> None:
     class Store:
         def lookup(self, key: str) -> str:
             return f"value-for-{key}"
@@ -269,7 +269,7 @@ def test_registered_executors_resolve_services_and_preparers(tmp_path: Path) -> 
     def prepare(args: dict[str, Any], memory: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         return {"text": args.get("text") or memory["last_key"]}, ["filled text from memory"]
 
-    registry = _registry(tmp_path)
+    registry = _registry()
     _run(registry.add_tools([_spec("read_tool", executor=read, argument_preparer=prepare)],
                             services={"store": Store()}))
 
@@ -282,32 +282,32 @@ def test_registered_executors_resolve_services_and_preparers(tmp_path: Path) -> 
     assert result.output == {"value": "value-for-k1", "missing": None}
 
 
-def test_registry_writes_to_the_explicit_local_provider(tmp_path: Path) -> None:
+def test_registry_writes_to_the_explicit_local_provider() -> None:
     builtin = BuiltinToolProvider()
     explicit = LocalToolProvider()
 
     # The catalog is passed in, never inferred from the providers mapping.
-    assert _registry(tmp_path, local=explicit).local_provider is explicit
-    assert _registry(tmp_path, local=builtin).local_provider is builtin
+    assert _registry(local=explicit).local_provider is explicit
+    assert _registry(local=builtin).local_provider is builtin
 
     # The manifest is trusted host configuration: it may declare reserved
     # capabilities that runtime registration rejects.
-    local = _registry(tmp_path, local=builtin).local_provider.entries()
+    local = _registry(local=builtin).local_provider.entries()
     assert local["invoke_worker"].origin == "plugin"
     assert "spawn_agent" in local["invoke_worker"].spec.capabilities
-    assert "invoke_worker" not in _registry(tmp_path).local_provider.entries()
+    assert "invoke_worker" not in _registry().local_provider.entries()
 
     # The catalog is aggregated once: under its own key if it is one of the
     # providers, otherwise under ``runtime``.
-    listed = _registry(tmp_path, local=builtin, core=builtin)
+    listed = _registry(local=builtin, core=builtin)
     assert list(listed.providers()) == ["core"]
     assert "invoke_worker" in _run(listed.get_tools())
     assert list(listed.provider_health()) == ["core"]
-    assert list(_registry(tmp_path, local=builtin).providers()) == ["runtime"]
+    assert list(_registry(local=builtin).providers()) == ["runtime"]
     with pytest.raises(ValueError, match="duplicate_provider:runtime"):
-        _registry(tmp_path, runtime=_RemoteProvider())
+        _registry(runtime=_RemoteProvider())
     with pytest.raises(ValueError, match="invalid_provider_name"):
-        _registry(tmp_path, **{" bad": _RemoteProvider()})
+        _registry(**{" bad": _RemoteProvider()})
 
 
 def test_locked_provider_rejects_runtime_writes_and_untrusted_reserved_reloads() -> None:

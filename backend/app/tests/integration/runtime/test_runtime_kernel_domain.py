@@ -8,7 +8,6 @@ the kernel invariants; a minimal non-arcade domain only overrides what it needs.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -41,14 +40,14 @@ from backend.app.tests.integration.support._runtime_kernel_test_support import (
 )
 
 
-def test_base_domain_runs_two_turns_without_stale_reply(tmp_path: Path) -> None:
+def test_base_domain_runs_two_turns_without_stale_reply() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("finish", reply="first reply")),
         ("main_agent", _call("echo", value=1)),
         ("main_agent", _text("second reply")),
     ])
-    runtime = _runtime(tmp_path, provider, store)
+    runtime = _runtime(provider, store)
 
     first, _ = _run(runtime, "one")
     second, events = _run(runtime, "two")
@@ -77,14 +76,14 @@ class _TurnArtifactDomain(BaseTurnDomain):
         )
 
 
-def test_base_domain_clears_turn_scoped_artifacts_before_the_next_turn(tmp_path: Path) -> None:
+def test_base_domain_clears_turn_scoped_artifacts_before_the_next_turn() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("echo", value=1)),
         ("main_agent", _text("first reply")),
         ("main_agent", _text("second reply")),
     ])
-    runtime = _runtime(tmp_path, provider, store, domain=_TurnArtifactDomain())
+    runtime = _runtime(provider, store, domain=_TurnArtifactDomain())
 
     _run(runtime, "one")
 
@@ -101,7 +100,7 @@ def test_base_domain_clears_turn_scoped_artifacts_before_the_next_turn(tmp_path:
     assert "turn_marker" not in provider.hints[-1]["memory"]["artifacts"]
 
 
-def test_base_domain_marks_worker_failed_after_tool_failure(tmp_path: Path) -> None:
+def test_base_domain_marks_worker_failed_after_tool_failure() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="do it")),
@@ -109,7 +108,7 @@ def test_base_domain_marks_worker_failed_after_tool_failure(tmp_path: Path) -> N
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    runtime = _runtime(tmp_path, provider, store)
+    runtime = _runtime(provider, store)
 
     response, events = _run(runtime, "go")
 
@@ -121,13 +120,13 @@ def test_base_domain_marks_worker_failed_after_tool_failure(tmp_path: Path) -> N
     assert store.states["s_kernel"].active_subagent == "main_agent"
 
 
-def test_unknown_worker_is_rejected_by_kernel(tmp_path: Path) -> None:
+def test_unknown_worker_is_rejected_by_kernel() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="ghost_worker", task="do it")),
         ("main_agent", _text("handled")),
     ])
-    runtime = _runtime(tmp_path, provider, store)
+    runtime = _runtime(provider, store)
 
     response, events = _run(runtime, "go")
 
@@ -150,13 +149,13 @@ class _CodingDomain(BaseTurnDomain):
         return {"session_id": session_id, "reply": final_text, "files": sorted(state.working_memory.get("files_read", {}))}
 
 
-def test_minimal_coding_domain_overrides_only_what_it_needs(tmp_path: Path) -> None:
+def test_minimal_coding_domain_overrides_only_what_it_needs() -> None:
     store = _Store()
     provider = _Provider([
         ("main_agent", _call("read_file", path="app/main.py")),
         ("main_agent", _text("main.py sets x")),
     ])
-    runtime = _runtime(tmp_path, provider, store, domain=_CodingDomain())
+    runtime = _runtime(provider, store, domain=_CodingDomain())
 
     response, events = _run(runtime, "what does main.py do?")
 
@@ -177,12 +176,12 @@ class _EventDomain(BaseTurnDomain):
         return ToolResultSignal(events=((FILE_READ, {"path": result.output["path"]}),))
 
 
-def test_domain_namespaced_event_is_published_before_tool_completed(tmp_path: Path) -> None:
+def test_domain_namespaced_event_is_published_before_tool_completed() -> None:
     provider = _Provider([
         ("main_agent", _call("read_file", path="app/main.py")),
         ("main_agent", _text("done")),
     ])
-    runtime = _runtime(tmp_path, provider, _Store(), domain=_EventDomain())
+    runtime = _runtime(provider, _Store(), domain=_EventDomain())
 
     _, events = _run(runtime, "read main.py")
 
@@ -250,10 +249,10 @@ class _RaisingProvider:
         raise self.error
 
 
-def test_lifecycle_order_text_turn(tmp_path: Path) -> None:
+def test_lifecycle_order_text_turn() -> None:
     domain = _RecordingDomain()
     provider = _Provider([("main_agent", _text("done"))])
-    runtime = _runtime(tmp_path, provider, _Store(), domain)
+    runtime = _runtime(provider, _Store(), domain)
 
     result, _events = _run(runtime, "hello")
 
@@ -272,14 +271,14 @@ def test_lifecycle_order_text_turn(tmp_path: Path) -> None:
     ]
 
 
-def test_lifecycle_tool_update_and_worker_scope(tmp_path: Path) -> None:
+def test_lifecycle_tool_update_and_worker_scope() -> None:
     domain = _RecordingDomain()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="work")),
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("main done")),
     ])
-    runtime = _runtime(tmp_path, provider, _Store(), domain)
+    runtime = _runtime(provider, _Store(), domain)
 
     result, _events = _run(runtime, "go")
 
@@ -289,9 +288,9 @@ def test_lifecycle_tool_update_and_worker_scope(tmp_path: Path) -> None:
     assert "step.update" in domain.calls
 
 
-def test_lifecycle_error_unmounts_turn_and_run_once(tmp_path: Path) -> None:
+def test_lifecycle_error_unmounts_turn_and_run_once() -> None:
     domain = _RecordingDomain()
-    runtime = _runtime(tmp_path, _RaisingProvider(RuntimeError("boom")), _Store(), domain)
+    runtime = _runtime(_RaisingProvider(RuntimeError("boom")), _Store(), domain)
 
     with pytest.raises(RuntimeError, match="boom"):
         _run(runtime, "explode")
@@ -304,9 +303,9 @@ def test_lifecycle_error_unmounts_turn_and_run_once(tmp_path: Path) -> None:
     assert domain.calls.count("run.unmounted") == 1
 
 
-def test_lifecycle_cancellation_unmounts_turn_and_run_once(tmp_path: Path) -> None:
+def test_lifecycle_cancellation_unmounts_turn_and_run_once() -> None:
     domain = _RecordingDomain()
-    runtime = _runtime(tmp_path, _RaisingProvider(asyncio.CancelledError()), _Store(), domain)
+    runtime = _runtime(_RaisingProvider(asyncio.CancelledError()), _Store(), domain)
 
     with pytest.raises(asyncio.CancelledError):
         _run(runtime, "cancel")
@@ -334,10 +333,10 @@ class _WorkerRaisingProvider:
         raise self.error
 
 
-def test_lifecycle_worker_exception_unmounts_worker_once(tmp_path: Path) -> None:
+def test_lifecycle_worker_exception_unmounts_worker_once() -> None:
     domain = _RecordingDomain()
     store = _Store()
-    runtime = _runtime(tmp_path, _WorkerRaisingProvider(RuntimeError("worker boom")), store, domain)
+    runtime = _runtime(_WorkerRaisingProvider(RuntimeError("worker boom")), store, domain)
 
     # A worker exception is a failed tool result; the main agent can recover.
     result, events = _run(runtime, "go")
@@ -389,7 +388,7 @@ class _WritableHooksDomain(BaseTurnDomain):
         self.observed["response"] = ctx.response
 
 
-def test_hooks_write_domain_memory_but_not_kernel_state(tmp_path: Path) -> None:
+def test_hooks_write_domain_memory_but_not_kernel_state() -> None:
     domain = _WritableHooksDomain()
     provider = _Provider([
         ("main_agent", _call("spawn", worker="helper_worker", task="work")),
@@ -399,7 +398,7 @@ def test_hooks_write_domain_memory_but_not_kernel_state(tmp_path: Path) -> None:
     ])
     store = _Store()
 
-    result, _events = _run(_runtime(tmp_path, provider, store, domain), "go")
+    result, _events = _run(_runtime(provider, store, domain), "go")
 
     assert result.response == {"reply": "main done"}
     # on_step_update writes the state that ran the tool: worker first, then main.
@@ -422,10 +421,10 @@ class _ReservedKeyDomain(BaseTurnDomain):
         ctx.memory["reply"] = "hijacked"
 
 
-def test_hook_writing_kernel_memory_is_rejected_and_restored(tmp_path: Path) -> None:
+def test_hook_writing_kernel_memory_is_rejected_and_restored() -> None:
     store = _Store()
     provider = _Provider([("main_agent", _call("echo", value=1))])
-    runtime = _runtime(tmp_path, provider, store, _ReservedKeyDomain())
+    runtime = _runtime(provider, store, _ReservedKeyDomain())
 
     with pytest.raises(LifecycleViolation):
         _run(runtime, "go")
@@ -450,9 +449,9 @@ class _WorkerCancelProvider:
         raise asyncio.CancelledError()
 
 
-def test_worker_cancellation_keeps_finished_evidence_once(tmp_path: Path) -> None:
+def test_worker_cancellation_keeps_finished_evidence_once() -> None:
     store = _Store()
-    runtime = _runtime(tmp_path, _WorkerCancelProvider(), store)
+    runtime = _runtime(_WorkerCancelProvider(), store)
 
     with pytest.raises(asyncio.CancelledError):
         _run(runtime, "go")
@@ -489,10 +488,10 @@ class _RaisingMutationDomain(BaseTurnDomain):
         raise RuntimeError("hook boom")
 
 
-def test_hook_exception_does_not_leave_kernel_memory_mutated(tmp_path: Path) -> None:
+def test_hook_exception_does_not_leave_kernel_memory_mutated() -> None:
     store = _Store()
     provider = _Provider([("main_agent", _call("echo", value=1))])
-    runtime = _runtime(tmp_path, provider, store, _RaisingMutationDomain())
+    runtime = _runtime(provider, store, _RaisingMutationDomain())
 
     with pytest.raises(RuntimeError, match="hook boom"):
         _run(runtime, "go")
@@ -526,7 +525,7 @@ def test_state_view_does_not_expose_mutable_kernel_objects(writable: bool) -> No
 @pytest.mark.parametrize("boundary", ["start", "context"])
 @pytest.mark.parametrize("error_type", [RuntimeError, asyncio.CancelledError])
 def test_step_cleanup_covers_start_and_context_failures(
-    tmp_path: Path, worker: bool, boundary: str, error_type: type[BaseException],
+    worker: bool, boundary: str, error_type: type[BaseException],
 ) -> None:
     error = error_type("step interrupted")
 
@@ -549,7 +548,7 @@ def test_step_cleanup_covers_start_and_context_failures(
         if error_type is RuntimeError:
             # The contained worker failure lets the main agent take another step.
             script.append(("main_agent", _text("main recovered")))
-    runtime = _runtime(tmp_path, _Provider(script), _Store(), domain)
+    runtime = _runtime(_Provider(script), _Store(), domain)
     runtime._context_builder = FailingContext()  # type: ignore[assignment]
 
     if worker and error_type is RuntimeError:
