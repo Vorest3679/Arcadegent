@@ -4,7 +4,7 @@ import type {
   ChatSessionDispatch,
   ChatSessionSummary
 } from "../types";
-import { assertChatSessionDetail } from "../lib/sessionSchema";
+import { assertChatSessionDetail } from "../lib/session/schema";
 import { buildUrl, deleteJson, fetchJson, postJson, putJson } from "./http";
 
 export async function dispatchChatSession(payload: ChatRequest): Promise<ChatSessionDispatch> {

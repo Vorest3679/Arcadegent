@@ -1,7 +1,7 @@
 {
   "name": "route_plan_tool",
   "kind": "function",
-  "description": "Plan a route from origin to destination.",
+  "description": "Plan a route from origin to destination. Mainland China uses provider=amap with GCJ-02 points; Hong Kong, Macao, Taiwan and overseas use provider=tomtom or geoapify with WGS-84 points. The tool falls back between global providers but never replaces AMap in mainland China.",
   "capabilities": ["read_only", "navigation"],
   "input_schema": {
     "$defs": {
@@ -15,6 +15,14 @@
           "lat": {
             "title": "Lat",
             "type": "number"
+          },
+          "coord_system": {
+            "anyOf": [
+              { "type": "string", "enum": ["wgs84", "gcj02"] },
+              { "type": "null" }
+            ],
+            "description": "Coordinate system of this point. Omit when the tool resolves a shop name or browser location itself.",
+            "title": "Coord System"
           }
         },
         "required": ["lng", "lat"],
@@ -25,7 +33,7 @@
     "additionalProperties": false,
     "properties": {
       "provider": {
-        "enum": ["amap", "google", "none"],
+        "enum": ["amap", "tomtom", "geoapify", "google", "none"],
         "title": "Provider",
         "type": "string"
       },

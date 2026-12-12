@@ -10,9 +10,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { formatTimeLabel } from "@/lib/sse/chatStream";
-import { filterSessionsByKeyword } from "@/lib/sessionSearch";
-import { orderSessionsByPins } from "@/lib/sessionPins";
+import { formatTimeLabel } from "@/lib/session/sse/chatStream";
+import { filterSessionsByKeyword } from "@/lib/session/search";
+import { orderSessionsByPins } from "@/lib/session/pins";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -50,7 +50,7 @@ function SidebarSessionItem({
         )}
       >
         <button type="button" onClick={onClick} className="min-w-0 flex-1 px-3 py-2 text-left">
-          <span className="line-clamp-2 text-sm leading-snug font-medium">{item.title}</span>
+          <span className="line-clamp-2 text-sm leading-snug font-medium text-heading">{item.title}</span>
           <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
             {pinned ? <Pin className="size-3 shrink-0 fill-current text-primary" aria-hidden="true" /> : null}
             <span className="truncate">{formatTimeLabel(item.updated_at)}</span>

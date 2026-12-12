@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - "codex/**"
+      - "fix/**"
+      - "feat/**"
+      - "debug/**"
   pull_request:
 
 permissions:
@@ -16,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ARCADEGENT_PUBLIC_CI: "1"
+      ARCADEGENT_REQUIRE_MCP: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +40,9 @@ jobs:
 
       - name: Install backend and test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e "./backend[dev]"
+
+      - name: Verify MCP runtime dependency
+        run: python -c "import fastmcp; print('fastmcp', fastmcp.__version__)"
 
       - name: Run offline tests
         # Run every deterministic test. Only tests explicitly marked

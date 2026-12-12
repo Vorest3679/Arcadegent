@@ -39,6 +39,39 @@ class BuiltContext:
     messages: list[dict[str, Any]]
 
 
+# Tool results are pruned for model input only; stored turns and artifacts keep
+# the full output. Like a context compiler's tool-result pruner, oversized text
+# keeps its head and tail (the closing rows and braces) and marks the elided
+# middle, counted in Unicode code points.
+_TOOL_MESSAGE_CHAR_BUDGET = 8192
+_TOOL_MESSAGE_HEAD_CHARS = 4096
+_TOOL_MESSAGE_TAIL_CHARS = 1024
+
+
+def _prune_text(text: str) -> str:
+    """``text`` when within budget; otherwise head + omission marker + tail."""
+    if len(text) <= _TOOL_MESSAGE_CHAR_BUDGET:
+        return text
+    head = text[:_TOOL_MESSAGE_HEAD_CHARS]
+    tail = text[-_TOOL_MESSAGE_TAIL_CHARS:]
+    omitted = len(text) - _TOOL_MESSAGE_HEAD_CHARS - _TOOL_MESSAGE_TAIL_CHARS
+    return f"{head}\n…[omitted {omitted} chars, full result stored in the session]…\n{tail}"
+
+
+def _bounded_text(text: str) -> str:
+    return _prune_text(text)
+
+
+def _bounded_value(value: Any, budget: int | None = None) -> Any:
+    """``value`` itself when its JSON fits; otherwise a pruned preview and its size."""
+    if value is None:
+        return None
+    encoded = json.dumps(value, ensure_ascii=False, default=str)
+    if len(encoded) <= (budget or _TOOL_MESSAGE_CHAR_BUDGET):
+        return value
+    return {"truncated": True, "chars": len(encoded), "preview": _prune_text(encoded)}
+
+
 class ContextBuilder:
     """Build model instructions and messages from session history."""
 
@@ -70,12 +103,22 @@ class ContextBuilder:
             request=request,
             subagent=subagent,
         )
-        turn_scope = "worker" if subagent.name.endswith("_worker") else "conversation"
-        recent_tool_turns = (
-            session_state.turns
-            if turn_scope == "conversation"
-            else [turn for turn in session_state.turns if turn.scope == turn_scope]
-        )
+        turn_scope = "conversation" if subagent.role == "entry" else "worker"
+        # Each agent sees only its own scope's tool results. A worker's inner
+        # calls reach the entry agent through the worker envelope (its
+        # ``invoke_worker`` result) and the promoted artifacts, never twice.
+        history_turns = self._tail_turns(session_state.turns, scope=turn_scope)
+        # A tool result that is already a native tool message in this request
+        # must not be repeated in ``recent_tool_results``; the block only
+        # carries results that fell out of the message window.
+        in_messages = {
+            turn.call_id for turn in history_turns if turn.role == "tool" and turn.call_id
+        }
+        recent_tool_turns = [
+            turn
+            for turn in session_state.turns
+            if turn.scope == turn_scope and not (turn.call_id and turn.call_id in in_messages)
+        ]
         runtime_hint = {
             "session_id": session_state.session_id,
             "turn_index": session_state.turn_index,
@@ -89,8 +132,8 @@ class ContextBuilder:
                 "resolved_locations": self._compact_value(
                     self._memory_value(session_state.working_memory, "resolved_locations")
                 ),
-                "last_mcp_result": self._compact_value(
-                    session_state.working_memory.get("last_mcp_result")
+                "last_mcp_result": _bounded_value(
+                    self._compact_value(session_state.working_memory.get("last_mcp_result")),
                 ),
                 "last_error": self._compact_value(
                     session_state.working_memory.get("last_error")
@@ -174,7 +217,7 @@ class ContextBuilder:
                 },
                 "shop_details": [
                     {
-                        "source_id": 123,
+                        "id": 123,
                         "basic": {
                             "name": "上海街机店A",
                             ...
@@ -198,7 +241,7 @@ class ContextBuilder:
                     ...
                 ],
                 "route": {
-                    "destination_source_id": 123,
+                    "destination_id": 123,
                     "destination_name": "上海街机店A",
                     "provider": "amap",
                     "mode": "driving",
@@ -345,7 +388,7 @@ class ContextBuilder:
         if turn.role == "tool":
             payload: dict[str, Any] = {
                 "role": "tool",
-                "content": turn.content,
+                "content": _bounded_text(turn.content),
             }
             if turn.name:
                 payload["name"] = turn.name
@@ -468,9 +511,9 @@ class ContextBuilder:
             reading_order=reading_order,
             focus=self._build_focus_text(search_catalog=search_catalog, route=route),
             top_shop_ids=[
-                int(item.source_id)
+                int(item.id)
                 for item in (search_catalog.top_shops if search_catalog is not None else [])
-                if item.source_id is not None
+                if item.id is not None
             ],
         )
 
@@ -509,14 +552,14 @@ class ContextBuilder:
             status = turn.payload.get("status") if isinstance(turn.payload, dict) else None
             if isinstance(status, str) and status:
                 item["status"] = status
-            arguments = turn.payload.get("arguments") if isinstance(turn.payload, dict) else None
+            arguments = self._tool_turn_arguments(turn)
             compact_arguments = self._compact_value(self._prune_tool_result(arguments))
             if compact_arguments not in (None, "", [], {}):
-                item["arguments"] = compact_arguments
+                item["arguments"] = _bounded_value(compact_arguments)
             result_payload = self._tool_turn_result(turn)
             compact_result = self._compact_value(self._prune_tool_result(result_payload))
             if compact_result not in (None, "", [], {}):
-                item["result"] = compact_result
+                item["result"] = _bounded_value(compact_result)
             if item:
                 results.append(item)
         return results
@@ -539,7 +582,17 @@ class ContextBuilder:
                 summaries.append(summary)
         return summaries
 
+    @staticmethod
+    def _tool_turn_arguments(turn: AgentTurn) -> Any:
+        """What the model asked for: the parsed call, not host-hydrated rows."""
+        payload = turn.payload if isinstance(turn.payload, dict) else {}
+        evidence = payload.get("argument_evidence")
+        if isinstance(evidence, dict) and isinstance(evidence.get("parsed_arguments"), dict):
+            return evidence["parsed_arguments"]
+        return payload.get("arguments")
+
     def _tool_turn_result(self, turn: AgentTurn) -> Any:
+        # Sessions saved before tool outputs were stored once keep a copy here.
         payload_result = turn.payload.get("result") if isinstance(turn.payload, dict) else None
         if isinstance(payload_result, dict):
             return payload_result
@@ -606,6 +659,9 @@ class ContextBuilder:
             title_name=self._string_or_none(
                 query_meta.get("title_name") if isinstance(query_meta, dict) else None
             ),
+            country_code=self._string_or_none(
+                query_meta.get("country_code") if isinstance(query_meta, dict) else None
+            ),
             province_code=self._string_or_none(
                 self._first_non_empty(
                     (query_meta.get("province_code") if isinstance(query_meta, dict) else None),
@@ -666,7 +722,7 @@ class ContextBuilder:
 
         top_shops = [
             SearchCatalogShopDto(
-                source_id=self._int_or_none(row.get("source_id")),
+                id=self._int_or_none(row.get("id")),
                 name=self._string_or_none(row.get("name")),
                 city_name=self._string_or_none(row.get("city_name")),
                 county_name=self._string_or_none(row.get("county_name")),
@@ -691,9 +747,9 @@ class ContextBuilder:
         details: list[ShopDetailContextDto] = []
         for row in detail_rows:
             detail = ShopDetailContextDto(
-                source_id=self._int_or_none(row.get("source_id")),
+                id=self._int_or_none(row.get("id")),
                 basic=ShopBasicContextDto(
-                    source_id=self._int_or_none(row.get("source_id")),
+                    id=self._int_or_none(row.get("id")),
                     name=self._string_or_none(row.get("name")),
                     province_name=self._string_or_none(row.get("province_name")),
                     city_name=self._string_or_none(row.get("city_name")),
@@ -727,7 +783,7 @@ class ContextBuilder:
             return None
         destination = self._primary_destination(memory)
         payload = RouteContextDto(
-            destination_source_id=self._int_or_none(destination.get("source_id") if destination else None),
+            destination_id=self._int_or_none(destination.get("id") if destination else None),
             destination_name=self._string_or_none(destination.get("name") if destination else None),
             provider=self._string_or_none(route.get("provider")),
             mode=self._string_or_none(route.get("mode")),
@@ -748,13 +804,58 @@ class ContextBuilder:
             return None
         return ShopTransportContextDto(summary=transport)
 
+    _WEEKDAY_LABELS = {
+        "mon": "周一",
+        "tue": "周二",
+        "wed": "周三",
+        "thu": "周四",
+        "fri": "周五",
+        "sat": "周六",
+        "sun": "周日",
+    }
+
+    def _weekly_hours_text(self, value: Any) -> str | None:
+        """Render per-weekday hours, grouping consecutive days with the same interval."""
+        if not isinstance(value, list) or not value:
+            return None
+        groups: list[tuple[list[str], str]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                return None
+            day = self._WEEKDAY_LABELS.get(str(item.get("day")))
+            open_text = self._string_or_none(item.get("open"))
+            close_text = self._string_or_none(item.get("close"))
+            if day is None or open_text is None or close_text is None:
+                return None
+            interval = f"{open_text}-{close_text.replace('+1 ', '次日')}"
+            if groups and groups[-1][1] == interval:
+                groups[-1][0].append(day)
+            else:
+                groups.append(([day], interval))
+        if len(groups) == 1:
+            return f"每天 {groups[0][1]}"
+        return "；".join(
+            f"{days[0] if len(days) == 1 else f'{days[0]}至{days[-1]}'} {interval}" for days, interval in groups
+        )
+
     def _build_hours_context(self, row: dict[str, Any]) -> ShopHoursContextDto | None:
         start_raw = row.get("start_time")
         end_raw = row.get("end_time")
         start_hour = self._float_or_none(start_raw)
         end_hour = self._float_or_none(end_raw)
+        weekly_text = self._weekly_hours_text(row.get("opening_hours"))
         if start_raw in (None, "") and end_raw in (None, ""):
-            return None
+            if weekly_text is None:
+                return None
+            # Varying weekly schedules have no single start/end pair.
+            return ShopHoursContextDto(
+                hours_text=weekly_text,
+                open_overnight=any(
+                    "+1 " in str(item.get("close") or "")
+                    for item in row.get("opening_hours") or []
+                    if isinstance(item, dict)
+                ),
+            )
 
         start_text = self._format_hour(start_hour)
         end_text = self._format_hour(end_hour)
@@ -841,7 +942,11 @@ class ContextBuilder:
         sections: list[str] = ["basic"]
         if self._string_or_none(row.get("transport")):
             sections.append("transport")
-        if row.get("start_time") not in (None, "") or row.get("end_time") not in (None, ""):
+        if (
+            row.get("start_time") not in (None, "")
+            or row.get("end_time") not in (None, "")
+            or self._weekly_hours_text(row.get("opening_hours"))
+        ):
             sections.append("hours")
         if row.get("price") not in (None, ""):
             sections.append("pricing")
@@ -853,20 +958,17 @@ class ContextBuilder:
 
     def _shop_rows_from_memory(self, memory: dict[str, Any]) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
-        seen_keys: set[tuple[str, str]] = set()
+        seen: set[int | str] = set()
         shops = self._memory_value(memory, "shops")
         shop = self._memory_value(memory, "shop")
         for raw in [shop, *(shops or [])]:
             if not isinstance(raw, dict):
                 continue
-            source_id = raw.get("source_id")
-            if source_id is not None:
-                key = ("source_id", str(source_id))
-            else:
-                key = ("name", str(raw.get("name") or "").strip().lower())
-            if key[1] == "" or key in seen_keys:
+            shop_id = self._int_or_none(raw.get("id"))
+            key: int | str = shop_id if shop_id is not None else str(raw.get("name") or "").strip().lower()
+            if key == "" or key in seen:
                 continue
-            seen_keys.add(key)
+            seen.add(key)
             rows.append(raw)
         return rows
 

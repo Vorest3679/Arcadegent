@@ -7,7 +7,7 @@
     "additionalProperties": false,
     "properties": {
       "selected_shop_ids": {
-        "description": "Ordered source_id values from this turn's db_query_tool results. Empty is an explicit empty result.",
+        "description": "Ordered shop id values from this turn's db_query_tool results. Empty is an explicit empty result.",
         "items": {"type": "integer"},
         "type": "array"
       },

@@ -10,6 +10,7 @@ allowed_tools:
   - list_skills
   - read_skill
   - db_query_tool
+  - place_geocode_tool
   - result_selection_tool
   - mcp__*
 output_schema:

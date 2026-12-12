@@ -18,11 +18,12 @@ def list_arcades(
     keyword: str | None = Query(default=None),
     shop_name: str | None = Query(default=None),
     title_name: str | None = Query(default=None),
+    country_code: str | None = Query(default=None),
     province_code: str | None = Query(default=None),
     city_code: str | None = Query(default=None),
     county_code: str | None = Query(default=None),
     has_arcades: bool | None = Query(default=None),
-    sort_by: Literal["default", "updated_at", "source_id", "arcade_count", "title_quantity", "distance"] = Query(
+    sort_by: Literal["default", "updated_at", "id", "arcade_count", "title_quantity", "distance"] = Query(
         default="default"
     ),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
@@ -38,6 +39,7 @@ def list_arcades(
         keyword=keyword,
         shop_name=shop_name,
         title_name=title_name,
+        country_code=country_code,
         province_code=province_code,
         city_code=city_code,
         county_code=county_code,
@@ -66,12 +68,12 @@ def list_arcades(
     )
 
 
-@router.get("/{source_id}", response_model=ArcadeShopDetailDto)
+@router.get("/{shop_id}", response_model=ArcadeShopDetailDto)
 def get_arcade_detail(
-    source_id: int,
+    shop_id: int,
     container: AppContainer = Depends(get_container),
 ) -> ArcadeShopDetailDto:
-    row = container.store.get_shop(source_id)
+    row = container.store.get_shop(shop_id)
     if not row:
-        raise HTTPException(status_code=404, detail=f"arcade source_id={source_id} not found")
+        raise HTTPException(status_code=404, detail=f"arcade {shop_id} not found")
     return container.arcade_payload_mapper.detail_from_row(row)

@@ -1,66 +1,133 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef } from "react";
-import { getArcadeDetail, listArcades, listCities, listCounties, listProvinces } from "../api/arcadeApi";
-import { convertClientLocationToGcj02, geocodeAddressToGcj02, getArcadeGcjPoint } from "../lib/amap/coords";
-import { buildAmapMarkerUri, buildAmapNavigationUri } from "../lib/amap/uri";
-import { warmupClientLocationCache } from "../lib/clientLocation";
-import { useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
-import type { ArcadeSummary, GeoPoint } from "../types";
-import { ArcadeDetailPanel, type ArcadeDetailViewModel } from "./arcade/ArcadeDetailPanel";
-import { ArcadeSearchPanel } from "./arcade/ArcadeSearchPanel";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  getArcadeFallbackRegionName,
-  getArcadeRegionParts,
-  getArcadeRegionZoom,
-  getKnownRegionCenter,
-  isArcadeDetail
-} from "./arcade/arcadeBrowserUtils";
-import type { MapAction } from "./map/MapActionBar";
+  listArcades,
+  listCities,
+  listCounties,
+  listCountries,
+  listCountryCities,
+  listProvinces
+} from "../api/arcadeApi";
+import { isOverseasCountry } from "../lib/arcade/regions";
+import { warmupClientLocationCache } from "../lib/map/clientLocation";
+import { toUserErrorText } from "../lib/errorText";
+import { shopIdOf } from "../lib/arcade/shopId";
+import { useAppStore } from "../stores/appStore";
+import { type ArcadeFilterDraft, useArcadeBrowserStore } from "../stores/arcadeBrowserStore";
+import type { ArcadeSummary } from "../types";
+import { ArcadeSearchPanel } from "./arcade/ArcadeSearchPanel";
 
 const PAGE_SIZE = 20;
 
 export function ArcadeBrowser() {
+  const countryCode = useArcadeBrowserStore((state) => state.countryCode);
   const provinceCode = useArcadeBrowserStore((state) => state.provinceCode);
   const cityCode = useArcadeBrowserStore((state) => state.cityCode);
   const paged = useArcadeBrowserStore((state) => state.paged);
-  const detail = useArcadeBrowserStore((state) => state.detail);
-  const detailError = useArcadeBrowserStore((state) => state.detailError);
-  const selectedSourceId = useArcadeBrowserStore((state) => state.selectedSourceId);
-  const mapRuntime = useArcadeBrowserStore((state) => state.mapRuntime);
-  const mapStatus = useArcadeBrowserStore((state) => state.mapStatus);
-  const clientLocation = useArcadeBrowserStore((state) => state.clientLocation);
-  const clientOriginGcj = useArcadeBrowserStore((state) => state.clientOriginGcj);
-  const selectedRegionPoint = useArcadeBrowserStore((state) => state.selectedRegionPoint);
-  const detailRequestIdRef = useRef(0);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   useEffect(() => {
+    if (useArcadeBrowserStore.getState().countries.length > 0) {
+      return;
+    }
     let cancelled = false;
 
-    async function loadProvinces() {
-      const rows = await listProvinces();
+    async function loadCountries() {
+      const rows = await listCountries();
       if (!cancelled) {
-        useArcadeBrowserStore.getState().setProvinces(rows);
+        useArcadeBrowserStore.getState().setCountries(rows);
       }
     }
 
-    void loadProvinces();
+    void loadCountries();
     return () => {
       cancelled = true;
     };
   }, []);
 
   useEffect(() => {
+    const targetKey = countryCode || "CN";
+    const store = useArcadeBrowserStore.getState();
+    if (store.provincesCountryKey === targetKey && store.provinces.length > 0) {
+      return;
+    }
+    let cancelled = false;
+
+    async function loadProvincesForCountry() {
+      try {
+        const rows = await listProvinces(countryCode || undefined);
+        const latestKey = useArcadeBrowserStore.getState().countryCode || "CN";
+        if (!cancelled && latestKey === targetKey) {
+          useArcadeBrowserStore.getState().setProvinces(rows, targetKey);
+        }
+      } catch {
+        const latestKey = useArcadeBrowserStore.getState().countryCode || "CN";
+        if (!cancelled && latestKey === targetKey) {
+          useArcadeBrowserStore.getState().setProvinces([], "");
+        }
+      }
+    }
+
+    void loadProvincesForCountry();
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode]);
+
+  useEffect(() => {
+    if (!isOverseasCountry(countryCode)) {
+      const store = useArcadeBrowserStore.getState();
+      if (store.countryCities.length > 0 || store.countryCitiesKey) {
+        store.setCountryCities([], "");
+      }
+      return;
+    }
+    const store = useArcadeBrowserStore.getState();
+    if (store.countryCitiesKey === countryCode) {
+      return;
+    }
+    let cancelled = false;
+
+    async function loadCountryCitiesList() {
+      try {
+        const rows = await listCountryCities(countryCode);
+        if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
+          useArcadeBrowserStore.getState().setCountryCities(rows, countryCode);
+        }
+      } catch {
+        if (!cancelled && useArcadeBrowserStore.getState().countryCode === countryCode) {
+          useArcadeBrowserStore.getState().setCountryCities([], "");
+        }
+      }
+    }
+
+    void loadCountryCitiesList();
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode]);
+
+  useEffect(() => {
     if (!provinceCode) {
       const store = useArcadeBrowserStore.getState();
-      store.setCities([]);
-      store.setCounties([]);
+      if (store.cities.length > 0) {
+        store.setCities([], "");
+      }
+      if (!store.cityCode && store.counties.length > 0) {
+        store.setCounties([], "");
+      }
+      return;
+    }
+    const store = useArcadeBrowserStore.getState();
+    if (store.citiesProvinceKey === provinceCode && store.cities.length > 0) {
       return;
     }
 
     let cancelled = false;
     async function loadCities() {
       const rows = await listCities(provinceCode);
-      if (!cancelled) {
-        useArcadeBrowserStore.getState().setCities(rows);
+      if (!cancelled && useArcadeBrowserStore.getState().provinceCode === provinceCode) {
+        useArcadeBrowserStore.getState().setCities(rows, provinceCode);
       }
     }
 
@@ -71,16 +138,22 @@ export function ArcadeBrowser() {
   }, [provinceCode]);
 
   useEffect(() => {
-    if (!cityCode) {
-      useArcadeBrowserStore.getState().setCounties([]);
+    if (!cityCode || isOverseasCountry(countryCode)) {
+      if (useArcadeBrowserStore.getState().counties.length > 0) {
+        useArcadeBrowserStore.getState().setCounties([], "");
+      }
+      return;
+    }
+    const store = useArcadeBrowserStore.getState();
+    if (store.countiesCityKey === cityCode && store.counties.length > 0) {
       return;
     }
 
     let cancelled = false;
     async function loadCounties() {
       const rows = await listCounties(cityCode);
-      if (!cancelled) {
-        useArcadeBrowserStore.getState().setCounties(rows);
+      if (!cancelled && useArcadeBrowserStore.getState().cityCode === cityCode) {
+        useArcadeBrowserStore.getState().setCounties(rows, cityCode);
       }
     }
 
@@ -88,7 +161,7 @@ export function ArcadeBrowser() {
     return () => {
       cancelled = true;
     };
-  }, [cityCode]);
+  }, [cityCode, countryCode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,179 +179,109 @@ export function ArcadeBrowser() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function resolveOrigin() {
-      const store = useArcadeBrowserStore.getState();
-      if (!clientLocation) {
-        store.setClientOriginGcj(null);
-        return;
-      }
-      const point = await convertClientLocationToGcj02(mapRuntime?.AMap, clientLocation);
-      if (!cancelled) {
-        store.setClientOriginGcj(point);
-      }
-    }
-
-    void resolveOrigin();
-    return () => {
-      cancelled = true;
-    };
-  }, [clientLocation, mapRuntime]);
-
-  const selectedSummary = useMemo(
-    () => paged.items.find((item) => item.source_id === selectedSourceId) ?? null,
-    [paged.items, selectedSourceId]
-  );
-
-  const loadDetailForItem = useCallback(async (item: ArcadeSummary) => {
-    const requestId = ++detailRequestIdRef.current;
-    const store = useArcadeBrowserStore.getState();
-    store.setDetailLoading(true);
-    store.setDetailError("");
-    try {
-      const payload = await getArcadeDetail(item.source_id);
-      if (requestId !== detailRequestIdRef.current) {
-        return;
-      }
-      useArcadeBrowserStore.getState().setDetail(payload);
-    } catch (err) {
-      if (requestId !== detailRequestIdRef.current) {
-        return;
-      }
-      const latestStore = useArcadeBrowserStore.getState();
-      latestStore.setDetailError(err instanceof Error ? err.message : "加载机厅详情失败");
-      latestStore.setDetail(null);
-    } finally {
-      if (requestId === detailRequestIdRef.current) {
-        useArcadeBrowserStore.getState().setDetailLoading(false);
-      }
-    }
-  }, []);
-
-  const selectShop = useCallback(async (item: ArcadeSummary) => {
-    useArcadeBrowserStore.getState().setSelectedSourceId(item.source_id);
-    if (detail?.source_id === item.source_id && !detailError) {
-      return;
-    }
-    await loadDetailForItem(item);
-  }, [detail?.source_id, detailError, loadDetailForItem]);
-
-  async function runSearch(page = 1): Promise<void> {
+  const runSearch = useCallback(async (page = 1, options?: { scrollToTop?: boolean }): Promise<void> => {
+    const requestId = ++searchRequestIdRef.current;
     const state = useArcadeBrowserStore.getState();
     state.setLoading(true);
     state.setError("");
 
     try {
-      const legacyKeyword = [state.shopName, state.titleName].filter(Boolean).join(" ");
+      let clientLocation = state.clientLocation;
+      if (state.sortBy === "distance" && !clientLocation) {
+        const refreshed = await warmupClientLocationCache();
+        if (refreshed) {
+          useArcadeBrowserStore.getState().setClientLocation(refreshed);
+          clientLocation = refreshed;
+        }
+      }
+
+      const latestInput = useArcadeBrowserStore.getState();
+      const legacyKeyword = [latestInput.shopName.trim(), latestInput.titleName].filter(Boolean).join(" ");
       const payload = await listArcades({
         keyword: legacyKeyword,
-        shop_name: state.shopName,
-        title_name: state.titleName || undefined,
-        province_code: state.provinceCode || undefined,
-        city_code: state.cityCode || undefined,
-        county_code: state.countyCode || undefined,
-        has_arcades: state.hasArcadesOnly ? true : undefined,
-        sort_by: state.sortBy,
-        sort_order: state.sortOrder,
-        sort_title_name: state.sortBy === "title_quantity" ? state.titleName || undefined : undefined,
-        origin_lng: state.sortBy === "distance" ? state.clientLocation?.lng : undefined,
-        origin_lat: state.sortBy === "distance" ? state.clientLocation?.lat : undefined,
-        origin_coord_system: state.sortBy === "distance" ? "wgs84" : undefined,
+        shop_name: latestInput.shopName.trim(),
+        title_name: latestInput.titleName || undefined,
+        country_code: latestInput.countryCode || undefined,
+        province_code: latestInput.provinceCode || undefined,
+        city_code: latestInput.cityCode || undefined,
+        county_code: latestInput.countyCode || undefined,
+        has_arcades: latestInput.hasArcadesOnly ? true : undefined,
+        sort_by: latestInput.sortBy,
+        sort_order: latestInput.sortOrder,
+        sort_title_name: latestInput.sortBy === "title_quantity" ? latestInput.titleName || undefined : undefined,
+        origin_lng: latestInput.sortBy === "distance" ? clientLocation?.lng : undefined,
+        origin_lat: latestInput.sortBy === "distance" ? clientLocation?.lat : undefined,
+        origin_coord_system: latestInput.sortBy === "distance" ? "wgs84" : undefined,
         page,
         page_size: PAGE_SIZE
       });
+      if (requestId !== searchRequestIdRef.current) {
+        return;
+      }
       const latestStore = useArcadeBrowserStore.getState();
       latestStore.setPaged(payload);
-
-      const existing = payload.items.find((item) => item.source_id === latestStore.selectedSourceId) ?? null;
-      if (!existing) {
-        detailRequestIdRef.current += 1;
-        latestStore.setSelectedSourceId(null);
-        latestStore.setDetail(null);
-        latestStore.setDetailError("");
-        latestStore.setDetailLoading(false);
-        latestStore.setSelectedRegionPoint(null);
-        latestStore.setMapStatus("idle");
-        return;
-      }
-      latestStore.setSelectedSourceId(existing.source_id);
-      if (latestStore.detail?.source_id !== existing.source_id || latestStore.detailError) {
-        await loadDetailForItem(existing);
+      latestStore.setHasLoaded(true);
+      if (options?.scrollToTop) {
+        scrollContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (err) {
-      useArcadeBrowserStore.getState().setError(err instanceof Error ? err.message : "检索机厅失败");
-    } finally {
-      useArcadeBrowserStore.getState().setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void runSearch(1);
-  }, []);
-
-  async function onSubmit(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    await runSearch(1);
-  }
-
-  const selectedArcade = detail?.source_id === selectedSourceId ? detail : selectedSummary;
-  const selectedDetail = isArcadeDetail(selectedArcade) ? selectedArcade : null;
-  const selectedCatalogPoint = getArcadeGcjPoint(selectedArcade);
-  const selectedKnownRegionCenter = useMemo(() => getKnownRegionCenter(selectedArcade), [selectedArcade]);
-  const selectedRegionParts = useMemo(() => getArcadeRegionParts(selectedArcade), [selectedArcade]);
-  const selectedRegionQuery = selectedRegionParts.join("");
-  const selectedRegionLabel = selectedRegionParts.join(" / ");
-  const selectedFallbackRegionName = useMemo(() => getArcadeFallbackRegionName(selectedArcade), [selectedArcade]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function resolveSelectedRegionPoint() {
-      useArcadeBrowserStore.getState().setSelectedRegionPoint(null);
-      if (selectedCatalogPoint || !selectedArcade || !selectedRegionQuery || !mapRuntime?.AMap) {
+      if (requestId !== searchRequestIdRef.current) {
         return;
       }
-      const point = await geocodeAddressToGcj02(mapRuntime.AMap, selectedRegionQuery, selectedArcade.city_name);
-      if (!cancelled && point) {
-        useArcadeBrowserStore.getState().setSelectedRegionPoint({
-          sourceId: selectedArcade.source_id,
-          query: selectedRegionQuery,
-          label: selectedRegionLabel,
-          point
-        });
+      useArcadeBrowserStore.getState().setError(toUserErrorText(err, "检索机厅失败，请稍后重试。"));
+    } finally {
+      if (requestId === searchRequestIdRef.current) {
+        useArcadeBrowserStore.getState().setLoading(false);
       }
     }
+  }, []);
 
-    void resolveSelectedRegionPoint();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    mapRuntime,
-    selectedArcade,
-    selectedArcade?.city_name,
-    selectedCatalogPoint,
-    selectedRegionLabel,
-    selectedRegionQuery
-  ]);
+  useEffect(() => {
+    if (!useArcadeBrowserStore.getState().hasLoaded) {
+      void runSearch(1);
+    }
+  }, [runSearch]);
 
-  let selectedRegionCenterPoint: GeoPoint | null = null;
-  if (
-    selectedRegionPoint
-    && selectedRegionPoint.sourceId === selectedArcade?.source_id
-    && selectedRegionPoint.query === selectedRegionQuery
-  ) {
-    selectedRegionCenterPoint = selectedRegionPoint.point;
-  }
+  const onSubmit = useCallback(async (event: FormEvent): Promise<void> => {
+    event.preventDefault();
+    const trimmed = useArcadeBrowserStore.getState().shopName.trim();
+    if (trimmed) {
+      useArcadeBrowserStore.getState().recordRecentSearch(trimmed);
+    }
+    await runSearch(1);
+  }, [runSearch]);
 
-  const selectedPoint = selectedCatalogPoint;
-  const mapCenter = selectedPoint ?? selectedRegionCenterPoint ?? selectedKnownRegionCenter;
-  const mapZoom = selectedPoint ? 15 : getArcadeRegionZoom(selectedArcade);
-  const handleMarkerSelect = useCallback((item: ArcadeSummary) => {
-    void selectShop(item);
-  }, [selectShop]);
+  const onQuickSearch = useCallback(async (query: string): Promise<void> => {
+    const store = useArcadeBrowserStore.getState();
+    store.setShopName(query);
+    if (query.trim()) {
+      store.recordRecentSearch(query);
+    }
+    await runSearch(1);
+  }, [runSearch]);
+
+  const onApplyFilters = useCallback(async (patch: ArcadeFilterDraft): Promise<void> => {
+    const store = useArcadeBrowserStore.getState();
+    store.applyFilterPatch(patch);
+    if (patch.shopName?.trim()) {
+      store.recordRecentSearch(patch.shopName);
+    }
+    await runSearch(1);
+  }, [runSearch]);
+
+  const onReset = useCallback(async (): Promise<void> => {
+    useArcadeBrowserStore.getState().resetFilters();
+    await runSearch(1);
+  }, [runSearch]);
+
+  const onOpenShop = useCallback((item: ArcadeSummary) => {
+    const itemId = shopIdOf(item);
+    if (itemId === null) {
+      return;
+    }
+    useArcadeBrowserStore.getState().setPreviewArcade(item);
+    useAppStore.getState().openArcadeDetail(itemId);
+  }, []);
 
   const pageHint = useMemo(() => {
     if (paged.total <= 0) {
@@ -289,98 +292,17 @@ export function ArcadeBrowser() {
     return `${start}-${end} / ${paged.total}`;
   }, [paged]);
 
-  const actions = useMemo<MapAction[]>(() => {
-    if (!selectedPoint || !selectedArcade) {
-      return [];
-    }
-
-    const markerHref = buildAmapMarkerUri({
-      point: selectedPoint,
-      name: selectedArcade.name
-    });
-    const navHref = buildAmapNavigationUri({
-      destination: selectedPoint,
-      destinationName: selectedArcade.name,
-      origin: clientOriginGcj,
-      originName: clientLocation?.region_text || clientLocation?.formatted_address || "我的位置",
-      mode: "walk"
-    });
-
-    return [
-      {
-        key: "view",
-        label: "在高德查看",
-        href: markerHref,
-        emphasis: "secondary"
-      },
-      {
-        key: "navigate",
-        label: "高德导航",
-        href: navHref,
-        emphasis: "primary"
-      }
-    ];
-  }, [clientLocation, clientOriginGcj, selectedArcade, selectedPoint]);
-
-  const mapStatusText = useMemo(() => {
-    if (!selectedArcade) {
-      return "选择一个机厅后加载地图";
-    }
-    if (mapStatus.state === "disabled") {
-      return mapStatus.message || "未配置高德地图 Web JS Key；已保留列表和高德导航。";
-    }
-    if (mapStatus.state === "error") {
-      return mapStatus.message || "地图加载失败；已保留列表和高德导航。";
-    }
-    if (mapStatus.state === "loading") {
-      return "地图加载中...";
-    }
-    if (!selectedPoint && (mapCenter || selectedRegionLabel)) {
-      return `该机厅暂无精确定位，地图已停在 ${selectedRegionPoint?.label || selectedRegionLabel}`;
-    }
-    if (!selectedPoint) {
-      return "该机厅暂时没有可用地图定位";
-    }
-    return "";
-  }, [mapCenter, mapStatus, selectedArcade, selectedPoint, selectedRegionLabel, selectedRegionPoint?.label]);
-
-  const detailView = useMemo<ArcadeDetailViewModel>(() => ({
-    mapCenter,
-    mapZoom,
-    fallbackRegionName: selectedFallbackRegionName,
-    selectedPoint,
-    selectedRegionLabel,
-    selectedRegionPoint,
-    mapStatusText,
-    actions
-  }), [
-    actions,
-    mapCenter,
-    mapStatusText,
-    mapZoom,
-    selectedFallbackRegionName,
-    selectedPoint,
-    selectedRegionLabel,
-    selectedRegionPoint
-  ]);
-
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-7xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start">
-        <p className="text-sm text-muted-foreground lg:col-span-2">
-          筛选机厅、在地图上看点位，并直接跳转到高德查看或导航。
-        </p>
+    <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5 p-4 pb-10 sm:p-6">
         <ArcadeSearchPanel
           pageHint={pageHint}
           onSubmit={onSubmit}
-          onSelectShop={(item) => void selectShop(item)}
-          onSearchPage={(page) => void runSearch(page)}
-        />
-        <ArcadeDetailPanel
-          selectedArcade={selectedArcade}
-          selectedDetail={selectedDetail}
-          view={detailView}
-          onMarkerSelect={handleMarkerSelect}
+          onQuickSearch={onQuickSearch}
+          onApplyFilters={onApplyFilters}
+          onReset={onReset}
+          onOpenShop={onOpenShop}
+          onSearchPage={(page) => void runSearch(page, { scrollToTop: true })}
         />
       </div>
     </div>

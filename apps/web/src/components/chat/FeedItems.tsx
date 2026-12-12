@@ -23,9 +23,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useInView } from "@/hooks/useInView";
 import { useSmoothText } from "@/hooks/useSmoothText";
-import type { AssistantItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/chatFeed";
-import { mapSummary } from "@/lib/mapArtifacts";
-import { formatAgentName, formatTimeLabel, formatToolName } from "@/lib/sse/chatStream";
+import type { AssistantItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/session/feed";
+import { localizeErrorMessage } from "@/lib/errorText";
+import { mapSummary } from "@/lib/session/mapArtifacts";
+import { formatAgentName, formatTimeLabel, formatToolName } from "@/lib/session/sse/chatStream";
 import { cn } from "@/lib/utils";
 import { useChatFeedStore } from "@/stores/chatFeedStore";
 import { useRunStore } from "@/stores/runStore";
@@ -35,7 +36,7 @@ import { MarkdownMessage } from "../MarkdownMessage";
 export function UserMessage({ item }: { item: UserItem }) {
   return (
     <div className="flex flex-col items-end gap-1" data-kind="user">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words text-primary-foreground shadow-sm">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words text-secondary-foreground shadow-sm">
         {item.content}
       </div>
       <time className="px-1 text-xs text-muted-foreground">{formatTimeLabel(item.at)}</time>
@@ -170,7 +171,7 @@ export function MapArtifactCard({ item, onOpen }: { item: MapItem; onOpen: (key:
           <div aria-hidden="true" onClick={() => onOpen(item.key)} className="absolute inset-0 cursor-pointer" />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs text-primary shadow-sm"
+            className="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-full border border-border/60 bg-white/90 px-2.5 py-1 text-xs font-medium text-primary shadow-xs backdrop-blur-sm"
           >
             <Maximize2 className="size-3" />
             查看大图
@@ -249,7 +250,9 @@ export function ErrorMessage({ item }: { item: ErrorItem }) {
   return (
     <Alert variant="destructive" data-kind="error" className="bg-destructive/5">
       <CircleAlert aria-hidden="true" />
-      <AlertDescription className="text-destructive">{item.message}</AlertDescription>
+      <AlertDescription className="text-destructive">
+        {localizeErrorMessage(item.message, "会话执行失败，请稍后重试。")}
+      </AlertDescription>
     </Alert>
   );
 }

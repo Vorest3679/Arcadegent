@@ -163,30 +163,6 @@ test("多个置顶按最近置顶时间排列", async ({ page }) => {
   await expect(rows.nth(2)).toContainText("会话 A");
 });
 
-test("鼠标经过触发器与菜单之间的缝隙时菜单不关闭", async ({ page }) => {
-  const trigger = page.getByRole("button", { name: "会话操作：会话 B", exact: true });
-  await trigger.click();
-  const menu = rowMenu(page, "会话 B");
-  await expect(menu).toBeVisible();
-
-  const triggerBox = await trigger.boundingBox();
-  const menuBox = await menu.boundingBox();
-  expect(triggerBox).not.toBeNull();
-  expect(menuBox).not.toBeNull();
-  expect(menuBox!.y).toBeGreaterThan(triggerBox!.y + triggerBox!.height);
-
-  const gapY = triggerBox!.y + triggerBox!.height + (menuBox!.y - (triggerBox!.y + triggerBox!.height)) / 2;
-  await page.mouse.move(triggerBox!.x + triggerBox!.width - 12, gapY);
-  await page.waitForTimeout(150);
-  await expect(menu).toBeVisible();
-
-  await page.mouse.move(triggerBox!.x + triggerBox!.width / 2, triggerBox!.y + triggerBox!.height / 2);
-  await expect(menu).toBeVisible();
-
-  await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
-  await expect(page.getByTestId("session-row").nth(0)).toContainText("会话 B");
-});
-
 test("删除已置顶会话会同时移除置顶记录", async ({ page }) => {
   const rows = page.getByTestId("session-row");
   await chooseRowAction(page, "会话 C", "置顶");

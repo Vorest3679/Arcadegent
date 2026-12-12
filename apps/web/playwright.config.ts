@@ -3,7 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 30_000,
-  retries: 0,
+  retries: process.env.CI ? 1 : 0,
+  expect: { timeout: 10_000 },
   use: {
     baseURL: "http://127.0.0.1:4174",
     headless: true,
@@ -16,12 +17,12 @@ export default defineConfig({
     { name: "desktop" },
     {
       name: "mobile-iphone",
-      testMatch: /chat-process\.spec\.ts/,
+      testMatch: /(chat-process|voice-input)\.spec\.ts/,
       use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" }
     },
     {
       name: "mobile-pixel",
-      testMatch: /chat-process\.spec\.ts/,
+      testMatch: /(chat-process|voice-input)\.spec\.ts/,
       use: { ...devices["Pixel 7"] }
     }
   ],

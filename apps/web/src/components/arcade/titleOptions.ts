@@ -1,3 +1,20 @@
+export const POPULAR_ARCADE_TITLES = [
+  "maimai DX",
+  "CHUNITHM",
+  "SOUND VOLTEX",
+  "beatmania IIDX",
+  "音击",
+  "太鼓之达人",
+  "DanceDanceRevolution",
+  "PUMP IT UP",
+  "GITADORA",
+  "舞立方EVO",
+  "WACCA",
+  "jubeat",
+  "GROOVE COASTER",
+  "湾岸MIDNIGHT"
+] as const;
+
 export const ARCADE_TITLE_OPTIONS = [
   "maimai DX",
   "maimai",
@@ -5,6 +22,9 @@ export const ARCADE_TITLE_OPTIONS = [
   "音击",
   "SOUND VOLTEX",
   "beatmania IIDX",
+  "DanceDanceRevolution",
+  "PUMP IT UP",
+  "GITADORA",
   "jubeat",
   "jubeat音乐魔方",
   "Pop'n music",
@@ -18,7 +38,7 @@ export const ARCADE_TITLE_OPTIONS = [
   "DJMAX Technika",
   "Project DIVA Arcade",
   "WACCA",
-  "PUMP IT UP",
+  "ノスタルジア",
   "太鼓之达人",
   "太鼓达人(旧代)",
   "湾岸MIDNIGHT",

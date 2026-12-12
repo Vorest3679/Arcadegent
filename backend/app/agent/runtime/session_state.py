@@ -291,14 +291,14 @@ def _coerce_active_agent(raw: object, *, default: str) -> str:
     return mapping.get(raw, raw)
 
 
-def _client_can_access(owner_id: str | None, client_id: str | None) -> bool:
+def client_can_access(owner_id: str | None, client_id: str | None) -> bool:
     """Single-session access: unowned sessions are readable by any client."""
     if client_id is None:
         return True
     return owner_id in {None, client_id}
 
 
-def _client_matches_list_scope(owner_id: str | None, client_id: str | None) -> bool:
+def client_matches_list_scope(owner_id: str | None, client_id: str | None) -> bool:
     """History lists only show the client's own sessions."""
     if client_id is None:
         return True

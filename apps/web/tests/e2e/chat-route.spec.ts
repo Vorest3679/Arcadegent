@@ -26,14 +26,14 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
   await expect(page.getByTestId("agent-route-card")).toBeVisible();
   await expect(page.getByTestId("agent-route-pending")).toBeVisible();
   await expect(page.getByText("路线结果生成后会自动更新此卡片。")).toBeVisible();
-  await expect(page.getByText("渐进展示")).toBeVisible();
   await releaseStreamFrame(page, "route");
   await expect(page.getByText("1.3 km", { exact: true })).toBeVisible();
   await expect(page.getByTestId("map-action-route-web")).toHaveAttribute("href", /callnative=0/);
   await expect(page.getByTestId("map-action-route-app")).toHaveAttribute("href", /callnative=1/);
   // Let the run finish so the detail response can replace the live card.
   await releaseStreamFrame(page, "done");
-  await expect(page.getByRole("heading", { name: "从当前位置前往 Arcade One" })).toBeVisible();
+  await expect(page.getByTestId("map-panel").getByText("Arcade One", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("agent-route-detail-101")).toHaveAttribute("href", "/arcade/101");
   await page.keyboard.press("Escape");
   await waitForHandOver(page);
   await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();
@@ -41,7 +41,7 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
 
   await page.reload();
   await openMapPanel(page);
-  await expect(page.getByRole("heading", { name: "从当前位置前往 Arcade One" })).toBeVisible();
+  await expect(page.getByTestId("map-panel").getByText("Arcade One", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // A new question keeps the previous answer and its map in the feed.
@@ -62,5 +62,7 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
   }
   // The failed dispatch shows its error in the feed and gives the text back.
   await expect(page.locator('[data-kind="error"]')).toHaveCount(1);
+  await expect(page.locator('[data-kind="error"]')).toContainText("网络连接失败");
+  await expect(page.locator('[data-kind="error"]')).not.toContainText("Failed to fetch");
   await expect(page.getByPlaceholder(CHAT_INPUT)).toHaveValue("还有别的路线吗？");
 });

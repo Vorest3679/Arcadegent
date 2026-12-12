@@ -40,7 +40,7 @@
       "sort_by": {
         "anyOf": [
           {
-            "enum": ["default", "updated_at", "source_id", "arcade_count", "title_quantity", "distance"],
+            "enum": ["default", "updated_at", "id", "arcade_count", "title_quantity", "distance"],
             "type": "string"
           },
           {

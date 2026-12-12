@@ -1,0 +1,273 @@
+"""Unit tests for environment-driven settings."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.core.config import Settings
+
+
+def test_settings_reads_env_overrides(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setenv("LLM_MODEL", "gpt-test")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "9")
+    monkeypatch.setenv("LLM_TEMPERATURE", "0.4")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "321")
+    monkeypatch.setenv("AGENT_MAX_STEPS", "7")
+    monkeypatch.setenv("AGENT_CONTEXT_WINDOW", "18")
+    monkeypatch.setenv("AGENT_PROVIDER_PROFILES_FILE", "custom/provider_profiles.yaml")
+    monkeypatch.setenv("AGENT_PROVIDER_PROFILE", "rule_based")
+    monkeypatch.setenv("MCP_DEFAULT_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("AMAP_API_KEY", "amap-key")
+    monkeypatch.setenv("AMAP_BASE_URL", "https://restapi.amap.com")
+    monkeypatch.setenv("AMAP_TIMEOUT_SECONDS", "6")
+    monkeypatch.setenv("ARCADE_DATA_SOURCE", "supabase")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon-key")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    monkeypatch.setenv("SUPABASE_TIMEOUT_SECONDS", "11")
+
+    settings = Settings.from_env()
+
+    assert settings.llm_api_key == "test-key"
+    assert settings.llm_base_url == "https://api.example.com/v1"
+    assert settings.llm_model == "gpt-test"
+    assert settings.llm_timeout_seconds == 9
+    assert settings.llm_temperature == 0.4
+    assert settings.llm_max_tokens == 321
+    assert settings.agent_max_steps == 7
+    assert settings.agent_context_window == 18
+    assert settings.agent_provider_profiles_file == Path("custom/provider_profiles.yaml")
+    assert settings.agent_provider_profile == "rule_based"
+    assert settings.mcp_default_timeout_seconds == 15
+    assert settings.amap_api_key == "amap-key"
+    assert settings.amap_base_url == "https://restapi.amap.com"
+    assert settings.amap_timeout_seconds == 6
+    assert settings.arcade_data_source == "supabase"
+    assert settings.supabase_url == "https://example.supabase.co"
+    assert settings.supabase_anon_key == "anon-key"
+    assert settings.supabase_service_role_key == "service-key"
+    assert settings.supabase_timeout_seconds == 11
+
+def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_TIMEOUT_SECONDS", "45")
+    monkeypatch.setenv("ASR_MAX_AUDIO_BYTES", "4096")
+    monkeypatch.setenv("ASR_MAX_DURATION_SECONDS", "90")
+    monkeypatch.setenv("ASR_REQUESTS_PER_MINUTE", "3")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == "deepseek-key"
+    assert settings.asr_base_url == "https://api.deepseek.com"
+    assert settings.asr_timeout_seconds == 45
+    assert settings.asr_max_audio_bytes == 4096
+    assert settings.asr_max_duration_seconds == 90
+    assert settings.asr_requests_per_minute == 3
+
+
+def test_settings_does_not_forward_non_deepseek_key_to_asr(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "openai-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("ASR_API_KEY", "")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_does_not_reuse_deepseek_key_for_custom_asr_host(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://asr-proxy.example.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_does_not_treat_lookalike_host_as_deepseek(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com.evil.example")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_requires_https_for_key_reuse(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "http://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+def test_settings_rejects_deepseek_host_with_backslash(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", r"https://evil.example\.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "")
+    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ASR_REQUESTS_PER_MINUTE", "0"),
+        ("ASR_MAX_AUDIO_BYTES", "0"),
+        ("ASR_MAX_DURATION_SECONDS", "0"),
+        ("ASR_MAX_DURATION_SECONDS", "nan"),
+        ("ASR_TIMEOUT_SECONDS", "0"),
+        ("ASR_TIMEOUT_SECONDS", "nan"),
+    ],
+)
+def test_settings_rejects_invalid_asr_limits(monkeypatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match=f"invalid_{name.lower()}"):
+        Settings.from_env()
+
+
+def test_settings_prefers_explicit_asr_key(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("ASR_API_KEY", "dedicated-asr-key")
+    monkeypatch.setenv("ASR_ENABLED", "false")
+
+    settings = Settings.from_env()
+
+    assert settings.asr_api_key == "dedicated-asr-key"
+    assert settings.asr_enabled is False
+
+
+def test_settings_rejects_unknown_arcade_data_source(monkeypatch) -> None:
+    monkeypatch.setenv("ARCADE_DATA_SOURCE", "sqlite")
+
+    with pytest.raises(ValueError, match="invalid_arcade_data_source:sqlite"):
+        Settings.from_env()
+
+
+def test_settings_defaults_to_public_dataset_and_auto_session_storage(monkeypatch) -> None:
+    monkeypatch.delenv("ARCADE_DATA_JSONL", raising=False)
+    monkeypatch.delenv("SESSION_STORAGE", raising=False)
+
+    defaults = Settings()
+    assert defaults.data_jsonl_path == Path("datasets/arcades/arcades.jsonl")
+    assert defaults.session_storage == "auto"
+
+    monkeypatch.setenv("SESSION_STORAGE", "memory")
+    assert Settings.from_env().session_storage == "memory"
+
+    monkeypatch.setenv("SESSION_STORAGE", "redis")
+    with pytest.raises(ValueError, match="invalid_session_storage:redis"):
+        Settings.from_env()
+
+
+def test_container_session_storage_modes(tmp_path: Path) -> None:
+    import json
+    from app.agent.plugins import CoreConfig
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+    from app.infra.db.local import InMemorySessionStateRepository
+    from app.infra.db.online import SupabaseSessionStateRepository
+
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(
+        json.dumps({"source": "bemanicn", "id": 1, "name": "Alpha"}) + "\n",
+        encoding="utf-8",
+    )
+    mcp_dir = tmp_path / "mcp_empty"
+    mcp_dir.mkdir(exist_ok=True)
+    plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
+
+    auto_mem = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo1.json",
+            session_storage="auto",
+            supabase_url="",
+            supabase_service_role_key="",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(auto_mem.session_store, InMemorySessionStateRepository)
+    assert auto_mem.session_storage_backend == "memory"
+
+    auto_supa = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo2.json",
+            session_storage="auto",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(auto_supa.session_store, SupabaseSessionStateRepository)
+    assert auto_supa.session_storage_backend == "supabase"
+
+    explicit_mem = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo3.json",
+            session_storage="memory",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(explicit_mem.session_store, InMemorySessionStateRepository)
+
+    with pytest.raises(ValueError, match="supabase_session_store_config_required"):
+        build_container(
+            Settings(
+                data_jsonl_path=data_path,
+                arcade_geo_cache_path=tmp_path / "geo4.json",
+                session_storage="supabase",
+                supabase_url="https://example.supabase.co",
+                supabase_service_role_key="",
+            ),
+            plugin_configs=plugins,
+        )
+
+
+def test_in_memory_session_repository_lru_eviction() -> None:
+    from app.agent.runtime.session_state import AgentSessionState
+    from app.infra.db.local import InMemorySessionStateRepository
+
+    with pytest.raises(ValueError, match="max_sessions"):
+        InMemorySessionStateRepository(max_sessions=0)
+
+    repo = InMemorySessionStateRepository(max_sessions=2)
+    repo.save_session(AgentSessionState(session_id="s1", client_id="c1"))
+    repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
+    repo.set_session_pinned("s2", pinned=True, client_id="c1")
+
+    assert repo.get_session("s1", client_id="c1") is not None
+
+    repo.save_session(AgentSessionState(session_id="s3", client_id="c1"))
+    assert repo.get_session("s2", client_id="c1") is None
+    assert repo.get_session("s1", client_id="c1") is not None
+    assert repo.get_session("s3", client_id="c1") is not None
+    assert repo.health()["rows"] == 2
+    assert repo.health()["max_sessions"] == 2
+
+    repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
+    summaries = {item.session_id: item for item in repo.list_session_summaries(client_id="c1")}
+    assert summaries["s2"].pinned_at is None

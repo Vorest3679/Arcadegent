@@ -17,7 +17,7 @@ from app.domain.arcade import observations, replies, worker_results
 from app.domain.arcade.display import ArcadeDisplay
 from app.domain.arcade.intent import IntentPolicy
 from app.protocol.messages import ChatRequest, ChatResponse
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 
 
 class ArcadeTurnDomain(BaseTurnDomain):

@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from app.infra.db.identity import shop_id_of
+from app.services.geo.coordinate_transform import gcj02_to_wgs84, wgs84_to_gcj02
+
 
 @dataclass(frozen=True)
 class LoadStats:
@@ -17,6 +20,24 @@ class LoadStats:
     total_lines: int
     loaded_rows: int
     bad_lines: int
+
+
+@dataclass(frozen=True)
+class _ShopSearchIndex:
+    """Precomputed normalized fields for one shop row without mutating row payloads."""
+
+    row: dict[str, Any]
+    country_code_norm: str
+    province_code: str
+    city_code: str
+    county_code: str
+    province_name_norm: str
+    city_name_norm: str
+    county_name_norm: str
+    arcade_count: int
+    search_blob: str
+    shop_name_blob: str
+    title_quantities: dict[str, int]
 
 
 def _as_int(value: Any) -> int | None:
@@ -50,6 +71,14 @@ def _normalize_title(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _region_path_names(shop: dict[str, Any]) -> list[str]:
+    names: list[str] = []
+    for item in shop.get("region_path") or []:
+        if isinstance(item, dict):
+            names.extend(str(item.get(key) or "") for key in ("name_zh", "name_en"))
+    return names
+
+
 def _build_search_blob(shop: dict[str, Any]) -> str:
     chunks: list[str] = [
         str(shop.get("name") or ""),
@@ -57,13 +86,21 @@ def _build_search_blob(shop: dict[str, Any]) -> str:
         str(shop.get("address") or ""),
         str(shop.get("transport") or ""),
         str(shop.get("comment") or ""),
-        str(shop.get("province_name") or ""),
-        str(shop.get("city_name") or ""),
-        str(shop.get("county_name") or ""),
-        str(shop.get("province_code") or ""),
-        str(shop.get("city_code") or ""),
-        str(shop.get("county_code") or ""),
     ]
+    country_code = str(shop.get("country_code") or "")
+    if country_code:
+        chunks.append(country_code)
+    chunks.extend(
+        [
+            str(shop.get("province_name") or ""),
+            str(shop.get("city_name") or ""),
+            str(shop.get("county_name") or ""),
+            str(shop.get("province_code") or ""),
+            str(shop.get("city_code") or ""),
+            str(shop.get("county_code") or ""),
+            *_region_path_names(shop),
+        ]
+    )
     for item in shop.get("arcades", []):
         chunks.append(str(item.get("title_name") or ""))
         chunks.append(str(item.get("version") or ""))
@@ -97,22 +134,68 @@ def _keyword_terms(keyword: str | None) -> list[str]:
     return deduped
 
 
-_SORT_BY_VALUES = {"default", "updated_at", "source_id", "arcade_count", "title_quantity", "distance"}
+_SORT_BY_VALUES = {"default", "updated_at", "id", "arcade_count", "title_quantity", "distance"}
 _SORT_ORDER_VALUES = {"asc", "desc"}
 _COORD_SYSTEM_VALUES = {"wgs84", "gcj02"}
-_EARTH_RADIUS = 6378245.0
-_EE = 0.00669342162296594323
+
+
+def _normalize_country_code(value: str | None) -> str:
+    if not value:
+        return "CN"
+    cleaned = str(value).strip().upper()
+    return cleaned or "CN"
 
 
 def _normalize_title_name(value: str | None) -> str:
     if not value:
         return ""
     text = str(value).strip().lower()
-    text = re.sub(r"[\s_\-./]+", "", text)
+    text = re.sub(r"[\s_\-./()（）·'’\"]+", "", text)
+    if not text:
+        return ""
     if "舞萌" in text or text.startswith("maimai"):
         return "maimai"
-    if text.startswith("soundvoltex") or text == "sdvx":
+    if text.startswith("soundvoltex") or text in {"sdvx", "音律炫动"}:
         return "sdvx"
+    if text.startswith("chunithm") or "中二节奏" in text:
+        return "chunithm"
+    if text in {"音击", "音击手台", "ongeki", "オンゲキ"} or text.startswith("ongeki"):
+        return "ongeki"
+    if text.startswith("太鼓") or text in {"taiko", "taikonotatsujin", "wadaikomaster"}:
+        return "taiko"
+    if text.startswith("gitadora") or text in {
+        "gddrummania",
+        "gdguitarfreaks",
+        "drummania",
+        "guitarfreaks",
+    }:
+        return "gitadora"
+    if (
+        text in {"dancedancerevolution", "ddr", "dance", "dancing", "dancingstage"}
+        or text.startswith("dancedancerevolution")
+        or text.startswith("dancingstage")
+    ):
+        return "ddr"
+    if text in {"pumpitup", "piu", "泵动巅峰"}:
+        return "pumpitup"
+    if text in {"beatmaniaiidx", "iidx"} or text.startswith("beatmaniaiidx"):
+        return "beatmaniaiidx"
+    if text in {"jubeat", "jubeat音乐魔方", "ubeat", "乐动魔方"}:
+        return "jubeat"
+    if text in {"popnmusic", "popn"}:
+        return "popnmusic"
+    if "projectdiva" in text:
+        return "projectdiva"
+    if text in {"groovecoaster", "音炫轨道"}:
+        return "groovecoaster"
+    if text in {"wacca", "华卡音舞"}:
+        return "wacca"
+    if text in {"nostalgia", "ノスタルジア"}:
+        return "nostalgia"
+    if text in {"reflecbeat", "rb"}:
+        return "reflecbeat"
+    if text.startswith("舞立方") or text in {"dance3evo", "dance³evo"}:
+        return "dance3evo"
     return text
 
 
@@ -144,6 +227,56 @@ def _valid_lng_lat(lng: float | None, lat: float | None) -> bool:
     return lng is not None and lat is not None and -180 <= lng <= 180 and -90 <= lat <= 90
 
 
+def _coordinate_fields(raw: dict[str, Any]) -> dict[str, float | None]:
+    """Normalize split and single-pair coordinates into the runtime shape.
+
+    Runtime JSONL uses ``longitude_gcj02``/``longitude_wgs84``; the published
+    dataset uses ``longitude``/``latitude`` plus ``coord_system``.  The local
+    store always exposes the split fields so the rest of the application keeps
+    one coordinate contract.
+    """
+    fields: dict[str, float | None] = {
+        "longitude_gcj02": None,
+        "latitude_gcj02": None,
+        "longitude_wgs84": None,
+        "latitude_wgs84": None,
+    }
+    for system in ("gcj02", "wgs84"):
+        lng = _as_float(raw.get(f"longitude_{system}"))
+        lat = _as_float(raw.get(f"latitude_{system}"))
+        if _valid_lng_lat(lng, lat):
+            fields[f"longitude_{system}"] = lng
+            fields[f"latitude_{system}"] = lat
+
+    embedded = raw.get("geo")
+    if isinstance(embedded, dict):
+        for system in ("gcj02", "wgs84"):
+            point = embedded.get(system)
+            if not isinstance(point, dict):
+                continue
+            lng = _as_float(point.get("lng"))
+            lat = _as_float(point.get("lat"))
+            if _valid_lng_lat(lng, lat) and fields[f"longitude_{system}"] is None:
+                fields[f"longitude_{system}"] = lng
+                fields[f"latitude_{system}"] = lat
+
+    lng = _as_float(raw.get("longitude"))
+    lat = _as_float(raw.get("latitude"))
+    if _valid_lng_lat(lng, lat):
+        system = str(raw.get("coord_system") or "").strip().lower()
+        if system not in _COORD_SYSTEM_VALUES:
+            country = str(raw.get("country_code") or "CN").strip().upper()
+            province_prefix = str(raw.get("province_code") or "")[:2]
+            if country == "CN" and province_prefix not in {"71", "81", "82"}:
+                system = "gcj02"
+            else:
+                system = "wgs84"
+        if fields[f"longitude_{system}"] is None:
+            fields[f"longitude_{system}"] = lng
+            fields[f"latitude_{system}"] = lat
+    return fields
+
+
 def _haversine_meters(origin_lng: float, origin_lat: float, dest_lng: float, dest_lat: float) -> float:
     radius_m = 6371000.0
     lat1 = math.radians(origin_lat)
@@ -155,44 +288,6 @@ def _haversine_meters(origin_lng: float, origin_lat: float, dest_lng: float, des
     return radius_m * c
 
 
-def _outside_china(lng: float, lat: float) -> bool:
-    return not (72.004 <= lng <= 137.8347 and 0.8293 <= lat <= 55.8271)
-
-
-def _transform_lat(lng: float, lat: float) -> float:
-    value = -100.0 + 2.0 * lng + 3.0 * lat + 0.2 * lat * lat + 0.1 * lng * lat + 0.2 * math.sqrt(abs(lng))
-    value += (20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0 / 3.0
-    value += (20.0 * math.sin(lat * math.pi) + 40.0 * math.sin(lat / 3.0 * math.pi)) * 2.0 / 3.0
-    return value + (160.0 * math.sin(lat / 12.0 * math.pi) + 320.0 * math.sin(lat * math.pi / 30.0)) * 2.0 / 3.0
-
-
-def _transform_lng(lng: float, lat: float) -> float:
-    value = 300.0 + lng + 2.0 * lat + 0.1 * lng * lng + 0.1 * lng * lat + 0.1 * math.sqrt(abs(lng))
-    value += (20.0 * math.sin(6.0 * lng * math.pi) + 20.0 * math.sin(2.0 * lng * math.pi)) * 2.0 / 3.0
-    value += (20.0 * math.sin(lng * math.pi) + 40.0 * math.sin(lng / 3.0 * math.pi)) * 2.0 / 3.0
-    return value + (150.0 * math.sin(lng / 12.0 * math.pi) + 300.0 * math.sin(lng / 30.0 * math.pi)) * 2.0 / 3.0
-
-
-def _wgs84_to_gcj02(lng: float, lat: float) -> tuple[float, float]:
-    if _outside_china(lng, lat):
-        return lng, lat
-    d_lat = _transform_lat(lng - 105.0, lat - 35.0)
-    d_lng = _transform_lng(lng - 105.0, lat - 35.0)
-    rad_lat = lat / 180.0 * math.pi
-    magic = 1 - _EE * math.sin(rad_lat) ** 2
-    sqrt_magic = math.sqrt(magic)
-    d_lat = (d_lat * 180.0) / ((_EARTH_RADIUS * (1 - _EE)) / (magic * sqrt_magic) * math.pi)
-    d_lng = (d_lng * 180.0) / (_EARTH_RADIUS / sqrt_magic * math.cos(rad_lat) * math.pi)
-    return lng + d_lng, lat + d_lat
-
-
-def _gcj02_to_wgs84(lng: float, lat: float) -> tuple[float, float]:
-    if _outside_china(lng, lat):
-        return lng, lat
-    converted_lng, converted_lat = _wgs84_to_gcj02(lng, lat)
-    return lng * 2.0 - converted_lng, lat * 2.0 - converted_lat
-
-
 def _row_coordinates(row: dict[str, Any], coord_system: str) -> tuple[float, float] | None:
     preferred = coord_system if coord_system in _COORD_SYSTEM_VALUES else "wgs84"
     fallbacks = (preferred, "gcj02" if preferred == "wgs84" else "wgs84")
@@ -202,7 +297,17 @@ def _row_coordinates(row: dict[str, Any], coord_system: str) -> tuple[float, flo
         if _valid_lng_lat(lng, lat):
             if system == preferred:
                 return lng, lat
-            return _gcj02_to_wgs84(lng, lat) if system == "gcj02" else _wgs84_to_gcj02(lng, lat)
+            return gcj02_to_wgs84(lng, lat) if system == "gcj02" else wgs84_to_gcj02(lng, lat)
+    # Public dataset rows use one ``longitude``/``latitude`` pair plus a
+    # ``coord_system`` marker instead of the runtime's split columns.
+    generic_system = str(row.get("coord_system") or "").strip().lower()
+    if generic_system in _COORD_SYSTEM_VALUES:
+        lng = _as_float(row.get("longitude"))
+        lat = _as_float(row.get("latitude"))
+        if _valid_lng_lat(lng, lat):
+            if generic_system == preferred:
+                return lng, lat
+            return gcj02_to_wgs84(lng, lat) if generic_system == "gcj02" else wgs84_to_gcj02(lng, lat)
     return None
 
 
@@ -242,7 +347,7 @@ def _distance_sorted_shops(
         return (
             distance_m is None,
             distance_value,
-            int(row.get("source_id") or 0),
+            int(row.get("id") or 0),
         )
 
     return [row for _, row in sorted(decorated, key=sort_key)]
@@ -259,6 +364,8 @@ def _sort_shops(
     origin_coord_system: str | None,
 ) -> list[dict[str, Any]]:
     normalized_by = (sort_by or "default").strip().lower()
+    if normalized_by == "source_id":  # legacy API spelling
+        normalized_by = "id"
     if normalized_by not in _SORT_BY_VALUES:
         normalized_by = "default"
 
@@ -288,7 +395,7 @@ def _sort_shops(
             key=lambda row: (
                 _title_quantity(row, title_name_norm),
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
@@ -299,7 +406,7 @@ def _sort_shops(
             key=lambda row: (
                 int(row.get("arcade_count") or 0),
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
@@ -309,14 +416,14 @@ def _sort_shops(
             items,
             key=lambda row: (
                 str(row.get("updated_at") or ""),
-                int(row.get("source_id") or 0),
+                int(row.get("id") or 0),
             ),
             reverse=reverse,
         )
 
     return sorted(
         items,
-        key=lambda row: int(row.get("source_id") or 0),
+        key=lambda row: int(row.get("id") or 0),
         reverse=reverse,
     )
 
@@ -357,15 +464,52 @@ class LocalArcadeStore:
     def __init__(self, shops: list[dict[str, Any]], stats: LoadStats) -> None:
         self._shops = shops
         self._stats = stats
-        self._by_source_id = {int(item["source_id"]): item for item in shops}
-        self._provinces = self._build_province_index(shops)
-        self._cities = self._build_city_index(shops)
+        self._by_id: dict[int, dict[str, Any]] = {}
+        self._search_index: list[_ShopSearchIndex] = []
+        for item in shops:
+            shop_id = int(item["id"])
+            if shop_id in self._by_id:
+                raise ValueError(f"duplicate arcade id: {shop_id}")
+            self._by_id[shop_id] = item
+            title_quantities: dict[str, int] = {}
+            for arcade in item.get("arcades") or []:
+                if not isinstance(arcade, dict):
+                    continue
+                norm = _normalize_title_name(arcade.get("title_name"))
+                if not norm:
+                    continue
+                title_quantities[norm] = title_quantities.get(norm, 0) + int(_as_int(arcade.get("quantity")) or 0)
+            self._search_index.append(
+                _ShopSearchIndex(
+                    row=item,
+                    country_code_norm=_normalize_country_code(item.get("country_code")),
+                    province_code=str(item.get("province_code") or ""),
+                    city_code=str(item.get("city_code") or ""),
+                    county_code=str(item.get("county_code") or ""),
+                    province_name_norm=_normalize_region_name(str(item.get("province_name") or "")),
+                    city_name_norm=_normalize_region_name(str(item.get("city_name") or "")),
+                    county_name_norm=_normalize_region_name(str(item.get("county_name") or "")),
+                    arcade_count=int(item.get("arcade_count") or 0),
+                    search_blob=str(item.get("_search_blob") or _build_search_blob(item)),
+                    shop_name_blob=_build_shop_name_search_blob(item),
+                    title_quantities=title_quantities,
+                )
+            )
+        self._countries = self._build_country_index(shops)
+        self._provinces_by_country = self._build_province_index(shops)
+        self._cities_by_province = self._build_city_index(shops)
+        self._cities_by_country = self._build_country_city_index(shops)
         self._counties = self._build_county_index(shops)
 
     @classmethod
     def from_jsonl(cls, path: Path) -> "LocalArcadeStore":
         if not path.exists():
-            raise FileNotFoundError(f"Arcade data file not found: {path}")
+            raise FileNotFoundError(
+                f"Arcade data file not found: {path}. "
+                "Set ARCADE_DATA_JSONL to an existing JSONL file "
+                "(default: datasets/arcades/arcades.jsonl), "
+                "or set ARCADE_DATA_SOURCE=supabase with SUPABASE_URL and SUPABASE_ANON_KEY."
+            )
 
         shops: list[dict[str, Any]] = []
         bad_lines = 0
@@ -391,10 +535,22 @@ class LocalArcadeStore:
                 normalized["_load_line"] = idx
                 shops.append(normalized)
 
+        # Later lines win on duplicate ids, like a re-applied upsert.
+        deduped: dict[int, dict[str, Any]] = {}
+        for row in shops:
+            shop_id = int(row["id"])
+            if shop_id in deduped:
+                bad_lines += 1
+            deduped[shop_id] = row
+        shops = list(deduped.values())
+
         with_updated = [row for row in shops if row.get("updated_at")]
         without_updated = [row for row in shops if not row.get("updated_at")]
-        with_updated.sort(key=lambda item: (str(item.get("updated_at")), item["source_id"]), reverse=True)
-        without_updated.sort(key=lambda item: item["source_id"])
+        with_updated.sort(
+            key=lambda item: (str(item.get("updated_at")), item["id"]),
+            reverse=True,
+        )
+        without_updated.sort(key=lambda item: item["id"])
         ordered = with_updated + without_updated
 
         return cls(
@@ -404,12 +560,11 @@ class LocalArcadeStore:
 
     @staticmethod
     def _normalize_shop(raw: dict[str, Any]) -> dict[str, Any] | None:
-        required = ("source", "source_id", "source_url", "name")
-        if any(raw.get(key) in (None, "") for key in required):
+        if raw.get("source") in (None, "") or raw.get("name") in (None, ""):
             return None
 
-        source_id = _as_int(raw.get("source_id"))
-        if source_id is None:
+        shop_id = shop_id_of(raw)
+        if shop_id is None:
             return None
 
         raw_arcades = raw.get("arcades", [])
@@ -419,10 +574,19 @@ class LocalArcadeStore:
                 if isinstance(item, dict):
                     arcades.append(_normalize_title(item))
 
+        source = str(raw.get("source"))
+        opening_hours = raw.get("opening_hours")
+        region_path = raw.get("region_path")
         result = {
-            "source": str(raw.get("source")),
-            "source_id": source_id,
-            "source_url": str(raw.get("source_url")),
+            "id": shop_id,
+            "source": source,
+            "country_code": raw.get("country_code"),
+            "region_path": [item for item in region_path if isinstance(item, dict)]
+            if isinstance(region_path, list)
+            else [],
+            "opening_hours": [item for item in opening_hours if isinstance(item, dict)]
+            if isinstance(opening_hours, list)
+            else None,
             "name": str(raw.get("name")),
             "name_pinyin": raw.get("name_pinyin"),
             "address": raw.get("address"),
@@ -456,52 +620,160 @@ class LocalArcadeStore:
             "events": raw.get("events") if isinstance(raw.get("events"), list) else [],
             "arcades": arcades,
             "arcade_count": len(arcades),
-            "longitude_gcj02": raw.get("longitude_gcj02"),
-            "latitude_gcj02": raw.get("latitude_gcj02"),
-            "longitude_wgs84": raw.get("longitude_wgs84"),
-            "latitude_wgs84": raw.get("latitude_wgs84"),
-            "raw": raw,
+            **_coordinate_fields(raw),
+            # Keep the upstream payload for diagnostics, without identity/link refs.
+            "raw": {
+                key: value
+                for key, value in raw.items()
+                if key not in {"id", "source_id", "source_url", "sources", "shop_key"}
+            },
         }
         return result
 
     @staticmethod
-    def _build_province_index(shops: list[dict[str, Any]]) -> list[dict[str, str]]:
-        mapping: dict[str, str] = {}
-        for row in shops:
-            code = row.get("province_code")
-            name = row.get("province_name")
-            if code and name:
-                mapping[str(code)] = str(name)
-        return [{"code": k, "name": mapping[k]} for k in sorted(mapping.keys())]
+    def _country_names_from_row(row: dict[str, Any], code: str) -> tuple[str, str | None]:
+        for node in row.get("region_path") or []:
+            if not isinstance(node, dict):
+                continue
+            if node.get("level") == "country" or str(node.get("id") or "").upper() == code:
+                zh = str(node.get("name_zh") or "").strip()
+                en = str(node.get("name_en") or "").strip() or None
+                if zh:
+                    return zh, en
+                if en:
+                    return en, en
+        if code == "CN":
+            return "中国", "China"
+        return code, None
 
     @staticmethod
-    def _build_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
-        by_province: dict[str, dict[str, str]] = {}
+    def _build_country_index(shops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        counts: dict[str, int] = {}
+        names_zh: dict[str, str] = {}
+        names_en: dict[str, str | None] = {}
+        for row in shops:
+            code = _normalize_country_code(row.get("country_code"))
+            counts[code] = counts.get(code, 0) + 1
+            if code not in names_zh or names_zh[code] == code:
+                zh, en = LocalArcadeStore._country_names_from_row(row, code)
+                names_zh[code] = zh
+                if en:
+                    names_en[code] = en
+                else:
+                    names_en.setdefault(code, None)
+        return [
+            {
+                "code": code,
+                "name": names_zh[code],
+                "name_en": names_en.get(code),
+                "count": counts[code],
+            }
+            for code in sorted(counts.keys(), key=lambda c: (-counts[c], c))
+        ]
+
+    @staticmethod
+    def _build_province_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_country: dict[str, dict[str, str]] = {}
+        counts_by_country: dict[str, dict[str, int]] = {}
+        for row in shops:
+            country = _normalize_country_code(row.get("country_code"))
+            code = row.get("province_code")
+            name = row.get("province_name")
+            if not code or not name:
+                continue
+            p_code = str(code)
+            names_by_country.setdefault(country, {})[p_code] = str(name)
+            c_counts = counts_by_country.setdefault(country, {})
+            c_counts[p_code] = c_counts.get(p_code, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for country, entries in names_by_country.items():
+            c_counts = counts_by_country[country]
+            if country == "CN":
+                ordered_codes = sorted(entries.keys())
+            else:
+                ordered_codes = sorted(entries.keys(), key=lambda k: (-c_counts[k], entries[k], k))
+            result[country] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in ordered_codes
+            ]
+        return result
+
+    @staticmethod
+    def _build_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_province: dict[str, dict[str, str]] = {}
+        counts_by_province: dict[str, dict[str, int]] = {}
+        country_by_province: dict[str, str] = {}
         for row in shops:
             p_code = row.get("province_code")
             c_code = row.get("city_code")
             c_name = row.get("city_name")
             if not p_code or not c_code or not c_name:
                 continue
-            by_province.setdefault(str(p_code), {})[str(c_code)] = str(c_name)
-        result: dict[str, list[dict[str, str]]] = {}
-        for province_code, entries in by_province.items():
-            result[province_code] = [{"code": k, "name": entries[k]} for k in sorted(entries.keys())]
+            p_key = str(p_code)
+            c_key = str(c_code)
+            country_by_province.setdefault(p_key, _normalize_country_code(row.get("country_code")))
+            names_by_province.setdefault(p_key, {})[c_key] = str(c_name)
+            p_counts = counts_by_province.setdefault(p_key, {})
+            p_counts[c_key] = p_counts.get(c_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for province_code, entries in names_by_province.items():
+            p_counts = counts_by_province[province_code]
+            if country_by_province.get(province_code) == "CN":
+                ordered_codes = sorted(entries.keys())
+            else:
+                ordered_codes = sorted(entries.keys(), key=lambda k: (-p_counts[k], entries[k], k))
+            result[province_code] = [
+                {"code": k, "name": entries[k], "count": p_counts[k]}
+                for k in ordered_codes
+            ]
         return result
 
     @staticmethod
-    def _build_county_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, str]]]:
-        by_city: dict[str, dict[str, str]] = {}
+    def _build_country_city_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_country: dict[str, dict[str, str]] = {}
+        counts_by_country: dict[str, dict[str, int]] = {}
+        for row in shops:
+            country = _normalize_country_code(row.get("country_code"))
+            c_code = row.get("city_code")
+            c_name = row.get("city_name")
+            if not c_code or not c_name:
+                continue
+            c_key = str(c_code)
+            names_by_country.setdefault(country, {})[c_key] = str(c_name)
+            c_counts = counts_by_country.setdefault(country, {})
+            c_counts[c_key] = c_counts.get(c_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for country, entries in names_by_country.items():
+            c_counts = counts_by_country[country]
+            ordered_codes = sorted(entries.keys(), key=lambda k: (-c_counts[k], entries[k], k))
+            result[country] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in ordered_codes
+            ]
+        return result
+
+    @staticmethod
+    def _build_county_index(shops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        names_by_city: dict[str, dict[str, str]] = {}
+        counts_by_city: dict[str, dict[str, int]] = {}
         for row in shops:
             c_code = row.get("city_code")
             ct_code = row.get("county_code")
             ct_name = row.get("county_name")
             if not c_code or not ct_code or not ct_name:
                 continue
-            by_city.setdefault(str(c_code), {})[str(ct_code)] = str(ct_name)
-        result: dict[str, list[dict[str, str]]] = {}
-        for city_code, entries in by_city.items():
-            result[city_code] = [{"code": k, "name": entries[k]} for k in sorted(entries.keys())]
+            c_key = str(c_code)
+            ct_key = str(ct_code)
+            names_by_city.setdefault(c_key, {})[ct_key] = str(ct_name)
+            c_counts = counts_by_city.setdefault(c_key, {})
+            c_counts[ct_key] = c_counts.get(ct_key, 0) + 1
+        result: dict[str, list[dict[str, Any]]] = {}
+        for city_code, entries in names_by_city.items():
+            c_counts = counts_by_city[city_code]
+            result[city_code] = [
+                {"code": k, "name": entries[k], "count": c_counts[k]}
+                for k in sorted(entries.keys())
+            ]
         return result
 
     def health(self) -> dict[str, Any]:
@@ -523,6 +795,7 @@ class LocalArcadeStore:
         has_arcades: bool | None,
         page: int,
         page_size: int,
+        country_code: str | None = None,
         shop_name: str | None = None,
         title_name: str | None = None,
         province_name: str | None = None,
@@ -539,42 +812,37 @@ class LocalArcadeStore:
         items: list[dict[str, Any]] = []
         terms = _keyword_terms(keyword)
         shop_name_terms = _keyword_terms(shop_name)
+        country_code_norm = str(country_code).strip().upper() if country_code and str(country_code).strip() else ""
         title_name_norm = _normalize_title_name(title_name)
         province_name_norm = _normalize_region_name(province_name)
         city_name_norm = _normalize_region_name(city_name)
         county_name_norm = _normalize_region_name(county_name)
-        for row in self._shops:
-            if province_code and str(row.get("province_code") or "") != province_code:
+        for entry in self._search_index:
+            if country_code_norm and entry.country_code_norm != country_code_norm:
                 continue
-            if city_code and str(row.get("city_code") or "") != city_code:
+            if province_code and entry.province_code != province_code:
                 continue
-            if county_code and str(row.get("county_code") or "") != county_code:
+            if city_code and entry.city_code != city_code:
                 continue
-            if province_name_norm and province_name_norm != _normalize_region_name(
-                str(row.get("province_name") or "")
-            ):
+            if county_code and entry.county_code != county_code:
                 continue
-            if city_name_norm and city_name_norm != _normalize_region_name(
-                str(row.get("city_name") or "")
-            ):
+            if province_name_norm and province_name_norm != entry.province_name_norm:
                 continue
-            if county_name_norm and county_name_norm != _normalize_region_name(
-                str(row.get("county_name") or "")
-            ):
+            if city_name_norm and city_name_norm != entry.city_name_norm:
                 continue
-            if has_arcades is True and row.get("arcade_count", 0) <= 0:
+            if county_name_norm and county_name_norm != entry.county_name_norm:
                 continue
-            if has_arcades is False and row.get("arcade_count", 0) > 0:
+            if has_arcades is True and entry.arcade_count <= 0:
                 continue
-            search_blob = str(row.get("_search_blob") or "")
-            if terms and not all(term in search_blob for term in terms):
+            if has_arcades is False and entry.arcade_count > 0:
                 continue
-            shop_name_blob = _build_shop_name_search_blob(row)
-            if shop_name_terms and not all(term in shop_name_blob for term in shop_name_terms):
+            if terms and not all(term in entry.search_blob for term in terms):
                 continue
-            if title_name_norm and not _has_title(row, title_name_norm):
+            if shop_name_terms and not all(term in entry.shop_name_blob for term in shop_name_terms):
                 continue
-            items.append(row)
+            if title_name_norm and title_name_norm not in entry.title_quantities:
+                continue
+            items.append(entry.row)
 
         items = _sort_shops(
             items,
@@ -590,18 +858,32 @@ class LocalArcadeStore:
         end = start + page_size
         return items[start:end], total
 
-    def get_shop(self, source_id: int) -> dict[str, Any] | None:
-        """Fetch one shop by source_id."""
-        return self._by_source_id.get(source_id)
+    def get_shop(self, shop_id: int) -> dict[str, Any] | None:
+        """Fetch one shop by its merged-catalog id."""
+        return self._by_id.get(shop_id)
 
-    def list_provinces(self) -> list[dict[str, str]]:
-        """Return all provinces sorted by code."""
-        return self._provinces
+    def list_countries(self) -> list[dict[str, Any]]:
+        """Return available country/region entries ordered by shop count."""
+        return self._countries
 
-    def list_cities(self, province_code: str) -> list[dict[str, str]]:
-        """Return city list under one province code."""
-        return self._cities.get(province_code, [])
+    def list_provinces(self, country_code: str | None = None) -> list[dict[str, Any]]:
+        """Return first-level region entries for a country (defaults to CN)."""
+        target = _normalize_country_code(country_code)
+        return self._provinces_by_country.get(target, [])
 
-    def list_counties(self, city_code: str) -> list[dict[str, str]]:
-        """Return county list under one city code."""
+    def list_cities(
+        self,
+        province_code: str | None = None,
+        *,
+        country_code: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return city entries under one province code or across one country."""
+        if province_code:
+            return self._cities_by_province.get(province_code, [])
+        if country_code:
+            return self._cities_by_country.get(_normalize_country_code(country_code), [])
+        return []
+
+    def list_counties(self, city_code: str) -> list[dict[str, Any]]:
+        """Return county entries under one city code."""
         return self._counties.get(city_code, [])

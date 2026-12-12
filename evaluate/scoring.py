@@ -20,9 +20,12 @@ def grade_turn(oracle, snapshot):
         failures.append("required_tool_evidence_missing")
     if set(oracle.forbidden_tools) & called:
         failures.append("forbidden_tool")
+    def shop_id(shop):
+        return shop.get("id", shop.get("source_id"))
+
     if oracle.shop_ids is not None:
         shops = response.get("shops", [])
-        ids = [s.get("source_id") for s in shops]
+        ids = [shop_id(s) for s in shops]
         if (ids != oracle.shop_ids if oracle.ordered else sorted(ids) != sorted(oracle.shop_ids)):
             failures.append("shop_oracle_mismatch")
         # A clarification with no search and no shop artifact has nothing to prove
@@ -30,7 +33,7 @@ def grade_turn(oracle, snapshot):
         needs_shop_evidence = bool(ids) or "shops" in artifacts or "db_query_tool" in oracle.required_tools
         if needs_shop_evidence and memory.get("artifact_meta", {}).get("shops", {}).get("turn_index") != state["turn_index"]:
             failures.append("shops_stale_or_unproven")
-    response_ids = [shop.get("source_id") for shop in response.get("shops", [])]
+    response_ids = [shop_id(shop) for shop in response.get("shops", [])]
     if not set(oracle.required_shop_ids) <= set(response_ids):
         failures.append("required_shop_missing")
     if set(oracle.forbidden_shop_ids) & set(response_ids):

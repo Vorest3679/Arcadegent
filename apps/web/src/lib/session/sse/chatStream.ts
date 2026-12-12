@@ -1,0 +1,160 @@
+import type { ArcadeSummary, ChatHistoryTurn, ChatMapArtifacts, ChatStreamEnvelope, RouteSummary } from "../../../types";
+
+const SUBAGENT_LABEL: Record<string, string> = {
+  intent_router: "意图路由",
+  main_agent: "主控阶段",
+  search_agent: "检索阶段",
+  search_worker: "检索执行",
+  navigation_agent: "导航阶段",
+  navigation_worker: "导航执行",
+  summary_agent: "总结阶段"
+};
+
+// Whitelisted tools: shown with their alias and a tool icon. Any other tool
+// (e.g. an MCP tool) is still listed, under its own name and with a generic
+// tool icon.
+const TOOL_LABEL: Record<string, string> = {
+  invoke_worker: "派发任务",
+  db_query_tool: "数据检索",
+  geo_resolve_tool: "位置解析",
+  place_geocode_tool: "地标解析",
+  route_plan_tool: "路线规划",
+  summary_tool: "结果总结",
+  result_selection_tool: "结果筛选",
+  list_skills: "查看技能列表",
+  read_skill: "读取技能"
+};
+
+export function formatTimeLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+export function toVisibleTurns(turns: ChatHistoryTurn[]): ChatHistoryTurn[] {
+  return turns.filter((turn) => turn.role === "user" || turn.role === "assistant");
+}
+
+// A name with a Chinese alias shows the alias; any other agent or tool (e.g.
+// an MCP tool) shows its own name.
+export function formatAgentName(agent: string | null | undefined, fallback = "等待阶段信号"): string {
+  return agent ? SUBAGENT_LABEL[agent] ?? agent : fallback;
+}
+
+export function isWhitelistedTool(name: string): boolean {
+  return Object.prototype.hasOwnProperty.call(TOOL_LABEL, name);
+}
+
+export function formatToolName(name: string | null | undefined, fallback = "工具"): string {
+  return name ? TOOL_LABEL[name] ?? name : fallback;
+}
+
+
+export function coerceStreamRoute(data: Record<string, unknown>): RouteSummary | null {
+  const provider = data.provider;
+  const mode = data.mode;
+  if (
+    provider !== "amap"
+    && provider !== "tomtom"
+    && provider !== "geoapify"
+    && provider !== "google"
+    && provider !== "none"
+  ) {
+    return null;
+  }
+  if (typeof mode !== "string" || !mode.trim()) {
+    return null;
+  }
+  return {
+    provider,
+    mode,
+    distance_m: typeof data.distance_m === "number" ? data.distance_m : null,
+    duration_s: typeof data.duration_s === "number" ? data.duration_s : null,
+    origin: typeof data.origin === "object" && data.origin !== null ? data.origin as RouteSummary["origin"] : null,
+    destination:
+      typeof data.destination === "object" && data.destination !== null
+        ? data.destination as RouteSummary["destination"]
+        : null,
+    polyline: Array.isArray(data.polyline) ? data.polyline as RouteSummary["polyline"] : [],
+    hint: typeof data.hint === "string" ? data.hint : null
+  };
+}
+
+function pendingRouteArtifacts(): ChatMapArtifacts {
+  return {
+    shops: [],
+    route: null,
+    client_location: null,
+    destination: null,
+    view_payload: { version: 1, scene: "agent_route" },
+    route_pending: true
+  };
+}
+
+// Map artifacts shown while a run streams. Returns undefined when the event
+// does not change them.
+export function mapArtifactsForEvent(
+  envelope: ChatStreamEnvelope,
+  previous: ChatMapArtifacts | null
+): ChatMapArtifacts | null | undefined {
+  const { event, data } = envelope;
+  if (event === "subagent.changed") {
+    const next = data.to_subagent ?? data.active_subagent;
+    return next === "navigation_worker" ? pendingRouteArtifacts() : undefined;
+  }
+  if (event === "worker.started") {
+    return data.worker === "navigation_worker" ? pendingRouteArtifacts() : undefined;
+  }
+  if (event === "tool.started" && data.tool === "route_plan_tool") {
+    return {
+      shops: previous?.shops ?? [],
+      route: null,
+      client_location: previous?.client_location ?? null,
+      destination: previous?.destination ?? null,
+      view_payload: { version: 1, scene: "agent_route" },
+      route_pending: true
+    };
+  }
+  if (event === "domain.arcade.results_ready") {
+    const shops = Array.isArray(data.shops)
+      ? (data.shops.filter((shop) => typeof shop === "object" && shop !== null) as ArcadeSummary[])
+      : [];
+    if (shops.length === 0) {
+      return undefined;
+    }
+    // A route already planned in this round stays; the candidates come along.
+    if (previous?.route || previous?.route_pending) {
+      return { ...previous, shops };
+    }
+    return {
+      shops,
+      route: null,
+      client_location: previous?.client_location ?? null,
+      destination: null,
+      view_payload: { version: 1, scene: "agent_candidates" },
+      route_pending: false
+    };
+  }
+  if (event === "navigation.route_ready") {
+    const route = coerceStreamRoute(data);
+    if (!route) {
+      return undefined;
+    }
+    return {
+      shops: previous?.shops ?? [],
+      route,
+      client_location: previous?.client_location ?? null,
+      destination: previous?.destination ?? null,
+      view_payload: { version: 1, scene: "agent_route" },
+      route_pending: true
+    };
+  }
+  return undefined;
+}

@@ -1,5 +1,7 @@
 # 前端聊天信息流与 UI 架构
 
+[简体中文] · [English](../en/dev-details/前端聊天信息流与UI架构.md) · [日本語](../ja/dev-details/前端聊天信息流与UI架构.md)
+
 本文说明 Web 端聊天视图的数据结构（单一信息流数组 + 工具状态表）、SSE 事件如何折叠进信息流、实时 run 与历史的交接，以及 UI 层（Tailwind CSS v4 + shadcn/ui）的约定。
 
 ## 目标
@@ -18,17 +20,24 @@
 | `stores/sessionStore.ts` | 会话列表、当前会话 id/状态、加载与发送标记 |
 | `stores/appStore.ts` | 视图模式、侧边栏、输入框内容 |
 
+## 会话 URL
+
+- 聊天视图的路由由 `lib/viewMode.ts` 统一解析和写入：选中会话时 URL 为 `/session?session_id=<id>`，新建会话回到 `/`。
+- `useChatSessionController` 在加载/切换会话、首次发送创建会话、删除当前会话以及浏览器前进后退时同步 URL。直接打开 `/session?session_id=<id>` 会优先加载该会话，即使它不在最近 60 条的侧栏列表里。
+- 会话 URL 只在聊天视图生效；机厅列表和详情继续使用 `/arcades`、`/arcade/:id`，后台会话刷新不会改写这些视图的 URL。
+- 机厅详情的“问 AI 路线”通过 `ChatActionsContext` 调用 `prefillNewSession`，新建会话并预填提示词，不会把提示词填进后台恢复的最近会话。
+
 ## 侧栏：会话搜索
 
 - “历史会话”右侧是搜索入口；点击后入口向右展开为输入框，图标随左边界左移，右侧出现取消按钮。取消或按 Escape 清空关键词并恢复历史列表。
-- 搜索状态只存在于 `AppSidebar`（`searchOpen`、`inputValue`、`keyword`、`searchResults`）。`inputValue` 跟随输入框实时变化；`keyword` 是已提交的检索词。关键词变化触发 `useEffect`，用 `lib/sessionSearch.ts` 过滤当前会话列表；会话列表因发送、删除或后台刷新变化时，同一 effect 重新计算。
+- 搜索状态只存在于 `AppSidebar`（`searchOpen`、`inputValue`、`keyword`、`searchResults`）。`inputValue` 跟随输入框实时变化；`keyword` 是已提交的检索词。关键词变化触发 `useEffect`，用 `lib/session/search.ts` 过滤当前会话列表；会话列表因发送、删除或后台刷新变化时，同一 effect 重新计算。
 - 键盘拼音/中文输入法组合期间只更新 `inputValue`，不提交 `keyword`；等 `compositionend`（失焦作为移动端兜底）后再提交，避免 `xingji` 这类未转换拼音串提前触发过滤。直接以英文模式输入的拼音仍会即时检索。
 - 命中范围是标题、预览和 `ChatSessionSummary.artifact_shops`。机厅名称按普通文本匹配；带拼音的机厅再走一个独立分支，先去掉 `-`、空格等分隔符，再比较 `name_pinyin`，因此 `yin-he`、`yinhe` 都能命中“银河电玩城”。
 - 搜索结果沿用普通会话行样式，不另做反色区分；选中后该行使用普通激活样式。无论输入框是否有关键词，选中会话都会退出搜索模式并收起输入框。没有命中时显示“没有匹配的会话”。
 
 ## 信息流条目
 
-定义在 `lib/chatFeed.ts`：
+定义在 `lib/session/feed.ts`：
 
 ```ts
 type FeedItem =
@@ -59,7 +68,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 
 ## SSE 折叠规则
 
-传输层 `lib/sse/runStream.ts` 负责信封校验、按游标去重、有限次重连，并按 `output_id` 组装 `assistant.token`。`hooks/useRunStream.ts` 把回调转成对信息流的纯函数更新：
+传输层 `lib/session/sse/runStream.ts` 负责信封校验、按游标去重、有限次重连，并按 `output_id` 组装 `assistant.token`。`hooks/useRunStream.ts` 把回调转成对信息流的纯函数更新：
 
 | 输入 | 处理 |
 | --- | --- |
@@ -95,7 +104,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 
 ## 工具白名单
 
-`lib/sse/chatStream.ts` 的 `TOOL_LABEL` 是白名单：白名单工具显示中文别名，并在名称前显示对应的 lucide 图标（`FeedItems.tsx` 的 `TOOL_ICON`）。运行中图标高亮并带脉冲动画，结束后变为静态。非白名单工具（如 MCP 工具）照常列出，显示原名、不带图标。行尾状态图标都带 `role="img"` 和中文 `aria-label`（执行中/已完成/失败/已取消）。
+`lib/session/sse/chatStream.ts` 的 `TOOL_LABEL` 是白名单：白名单工具显示中文别名，并在名称前显示对应的 lucide 图标（`FeedItems.tsx` 的 `TOOL_ICON`）。运行中图标高亮并带脉冲动画，结束后变为静态。非白名单工具（如 MCP 工具）照常列出，显示原名、不带图标。行尾状态图标都带 `role="img"` 和中文 `aria-label`（执行中/已完成/失败/已取消）。
 
 新增内建工具时，在 `TOOL_LABEL` 和 `TOOL_ICON` 中同时登记。
 
@@ -128,7 +137,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 | `native-select.tsx` | `arcade/ArcadeSearchPanel`：省市区、游戏、排序等选择 | 原生 select、option、optgroup，配合 Lucide 下拉图标 | [Native Select](https://ui.shadcn.com/docs/components/radix/native-select) |
 | `checkbox.tsx` | `arcade/ArcadeSearchPanel`：机厅筛选条件 | Radix Checkbox | [Checkbox](https://ui.shadcn.com/docs/components/radix/checkbox) |
 | `label.tsx` | `arcade/ArcadeSearchPanel`：通过 `htmlFor` 关联表单字段 | Radix Label | [Label](https://ui.shadcn.com/docs/components/radix/label) |
-| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPanel`：检索与详情容器 | 原生 div 的结构和样式封装 | [Card](https://ui.shadcn.com/docs/components/radix/card) |
+| `card.tsx` | `arcade/ArcadeSearchPanel`、`arcade/ArcadeDetailPage`：检索与详情容器 | 原生 div 的结构和样式封装 | [Card](https://ui.shadcn.com/docs/components/radix/card) |
 | `badge.tsx` | `arcade/ArcadeSearchPanel`、`chat/FeedItems`、`map/AgentMapCard`：结果、阶段与地图状态标签 | 原生 span；本地变体表；支持 Radix Slot | [Badge](https://ui.shadcn.com/docs/components/radix/badge) |
 | `alert.tsx` | `chat/FeedItems` 的 `ErrorMessage`：信息流中的错误提示 | 带 alert 语义的容器；本地变体表 | [Alert](https://ui.shadcn.com/docs/components/radix/alert) |
 | `sheet.tsx` | `AppSidebar`：窄屏左侧导航；`chat/MapPanel`：宽屏右侧地图、窄屏底部地图面板 | Radix Dialog，封装遮罩、Portal、标题、描述和关闭按钮 | [Sheet](https://ui.shadcn.com/docs/components/radix/sheet) |

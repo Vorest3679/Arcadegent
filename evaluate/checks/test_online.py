@@ -1,21 +1,21 @@
 """No-network end-to-end online-runner tests using the production runtime and HTTP codec."""
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import httpx
 import pytest
 
 from evaluate.config import Case, load, Turn
-from evaluate.environment import MemorySessions, Budget, RecordedProvider
+from evaluate.environment import Budget, RecordedProvider
 from evaluate.online import Evidence, run, compatibility, judge, plan, report
-from evaluate.scoring import usage, cost, grade_turn
 from evaluate.review import export_review, import_review, compare
-from evaluate.scoring import aggregate
+from evaluate.scoring import aggregate, cost, grade_turn, usage
 
 
 def config(tmp_path, monkeypatch, extra=""):
-    for key in list(__import__("os").environ):
+    for key in list(os.environ):
         if key.startswith("EVAL_"):
             monkeypatch.delenv(key)
     env = tmp_path / "eval.env"
@@ -34,8 +34,33 @@ def test_live_runner_uses_real_tools_and_separate_sessions_and_redacts_secrets(t
     cfg.cases = [Case(id="runner-isolation", group="retrieval", turns=[Turn(
         message="查找上海市所有有 maimai 的机厅。", shop_ids=[900001, 900003], required_tools=["db_query_tool"]
     )])]
-    legacy = Path(__file__).resolve().parents[1] / "fixtures/arcades/legacy-contracts.jsonl"
-    cfg.data = legacy
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(
+        json.dumps(
+            {
+                "source": "bemanicn",
+                "id": 900001,
+                "name": "合成近点机厅",
+                "city_name": "上海市",
+                "arcades": [{"title_name": "maimai", "quantity": 2}],
+            },
+            ensure_ascii=False,
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "source": "bemanicn",
+                "id": 900003,
+                "name": "合成远点机厅",
+                "city_name": "上海市",
+                "arcades": [{"title_name": "maimai", "quantity": 4}],
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    cfg.data = data_path
     requests = []
     def handle(request):
         payload = json.loads(request.content)
@@ -69,10 +94,15 @@ def test_live_runner_uses_real_tools_and_separate_sessions_and_redacts_secrets(t
     assert "累计加权完整通过得分" in (tmp_path / "weighted-complete-score-over-time.svg").read_text()
 
 
-def test_model_queues_run_concurrently_but_keep_their_own_attempt_order(tmp_path, monkeypatch):
-    cfg = config(tmp_path, monkeypatch)
+@pytest.mark.parametrize(
+    ("extra", "expected_peak", "expected_limit"),
+    [("", 2, None), ("EVAL_MAX_MODEL_CONCURRENCY=1\n", 1, 1)],
+    ids=["concurrent", "serialized"],
+)
+def test_model_queues_respect_concurrency_limit(tmp_path, monkeypatch, extra, expected_peak, expected_limit):
+    cfg = config(tmp_path, monkeypatch, extra)
     cfg.models = {"alpha": cfg.models["default"], "beta": cfg.models["default"]}
-    cfg.cases = [Case(id="parallel-models", group="retrieval", turns=[Turn(message="直接回答即可。")])]
+    cfg.cases = [Case(id="model-concurrency", group="retrieval", turns=[Turn(message="直接回答即可。")])]
     cfg.max_requests = 4
     active = peak = 0
 
@@ -88,10 +118,40 @@ def test_model_queues_run_concurrently_but_keep_their_own_attempt_order(tmp_path
             active -= 1
 
     transport(monkeypatch, handle)
+    if expected_limit is not None:
+        assert plan(cfg)["max_model_concurrency"] == expected_limit
     assert asyncio.run(run(cfg, Evidence(tmp_path, cfg.values))) == 0
     rows = [json.loads(line) for line in (tmp_path / "attempts.jsonl").read_text().splitlines()]
     assert {row["model_profile"] for row in rows} == {"alpha", "beta"}
-    assert peak == 2
+    assert peak == expected_peak
+
+
+def test_defaults_match_the_template_output_and_attempt_limits(tmp_path, monkeypatch):
+    cfg = config(tmp_path, monkeypatch)
+    assert cfg.models["default"].max_tokens == 32768
+    assert cfg.wall_s == 300
+    assert cfg.model_concurrency == 0
+    assert plan(cfg)["max_model_concurrency"] == 1
+    template = {line.split("=", 1)[0]: line.split("=", 1)[1]
+                for line in (Path(__file__).resolve().parents[1] / ".env.example").read_text().splitlines()
+                if line and not line.startswith("#") and "=" in line}
+    assert template["EVAL_MAX_OUTPUT_TOKENS"] == "32768"
+    assert template["EVAL_ATTEMPT_TIMEOUT_S"] == "300"
+    assert template["EVAL_MAX_MODEL_CONCURRENCY"] == "0"
+    with pytest.raises(Exception):
+        config(tmp_path, monkeypatch, "EVAL_MAX_MODEL_CONCURRENCY=-1\n")
+
+
+def test_summary_tables_have_matching_header_and_separator_columns(tmp_path):
+    attempts = [{"attempt_id": "a", "model_profile": "m", "case_id": "c", "group": "retrieval",
+                 "status": "completed", "hard_pass": True, "quality_pass": None,
+                 "duration_ms": 1, "turn_scores": [{"failures": []}], "cost": None}]
+    report(Evidence(tmp_path, {}), attempts)
+    lines = (tmp_path / "summary.md").read_text().splitlines()
+    for index, line in enumerate(lines[:-1]):
+        following = lines[index + 1]
+        if line.startswith("| ") and following.startswith("| ---"):
+            assert line.count("|") == following.count("|"), line
 
 
 def test_missing_key_is_not_run_and_does_not_inherit_production_env(tmp_path, monkeypatch):
@@ -336,7 +396,7 @@ def test_benchmark_has_broad_city_and_landmark_coverage(tmp_path, monkeypatch):
     assert len(target_rows) >= 18
     assert all(sum(row["city_name"] == city for row in target_rows) >= 3 for city in requested_cities)
     expected_ids = {sid for case in cfg.cases for turn in case.turns for sid in (turn.shop_ids or [])}
-    targets = [row for row in target_rows if row["source_id"] in expected_ids]
+    targets = [row for row in target_rows if row["id"] in expected_ids]
     assert all(sum(row["city_name"] == city for row in targets) >= 3 for city in requested_cities)
 
 
@@ -363,12 +423,12 @@ def test_real_benchmark_targets_are_retrievable_by_production_store():
                                    city_name=target["city"], title_name=target["title"])
         # Name search is fuzzy: e.g. 南京鸽屋 also retrieves its 仙林 branch.
         # The case specifies 金銮大厦, so its final oracle remains the one ID.
-        assert target["source_id"] in [s["source_id"] for s in shops], target
-        assert [s["source_id"] for s in shops if s["address"] == target["address"]] == [target["source_id"]], target
+        assert target["id"] in [s["id"] for s in shops], target
+        assert [s["id"] for s in shops if s["address"] == target["address"]] == [target["id"]], target
     for city, lng, lat, ids in [("上海市", 121.47, 31.23, [6, 1]), ("北京市", 116.37, 39.90, [2, 4])]:
         shops, _ = store.list_shops(**defaults, city_name=city, title_name="maimai", sort_by="distance",
                                    sort_order="asc", origin_lng=lng, origin_lat=lat, origin_coord_system="wgs84")
-        assert [s["source_id"] for s in shops if s["source_id"] in ids] == ids
+        assert [s["id"] for s in shops if s["id"] in ids] == ids
 
 
 def test_empty_clarification_does_not_require_a_fake_query_artifact():
@@ -389,6 +449,13 @@ def test_judge_evidence_removes_recursive_raw_and_model_history():
     serialized = json.dumps(result)
     assert "private reasoning" not in serialized and "duplicate" not in serialized
     assert result["snapshots"][0]["tool_results"][0]["result"]["shops"][0]["price"] == "2"
+
+    # Current sessions store the tool output once, as the JSON content.
+    current = judge_evidence({"case": {}, "snapshots": [{"evidence_id": "e2", "state": {"turns": [
+        {"role": "tool", "name": "db_query_tool", "content": json.dumps({"shops": [{"source_id": 1, "price": "3"}]}),
+         "payload": {"status": "completed"}}
+    ]}, "response": {"reply": "3元"}}]})
+    assert current["snapshots"][0]["tool_results"][0]["result"]["shops"][0]["price"] == "3"
 
 
 def test_judge_has_independent_output_budget(tmp_path, monkeypatch):

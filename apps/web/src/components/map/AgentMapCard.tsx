@@ -1,22 +1,37 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  approximateWgs84ToGcj02,
-  getArcadeGcjPoint,
-  normalizePointToGcj02,
-  normalizeRouteToGcj02
-} from "../../lib/amap/coords";
+  getArcadeAnyPoint,
+  getArcadePointForEngine,
+  normalizePointForEngine,
+  normalizeRouteForEngine
+} from "../../lib/map/coords";
+import { mapEngineForArtifacts } from "../../lib/map/engine";
+import {
+  buildAppleMapsMarkerUri,
+  buildAppleMapsNavigationUri,
+  buildGoogleMapsMarkerUri,
+  buildGoogleMapsNavigationUri
+} from "../../lib/map/uri";
 import { buildAmapMarkerUri, buildAmapNavigationUri } from "../../lib/amap/uri";
-import { hasMapContent } from "../../lib/mapArtifacts";
-import type { AgentMapScene, ArcadeSummary, ChatMapArtifacts, GeoPoint, RouteSummary } from "../../types";
-import { AmapMapCanvas, type AmapRuntime } from "./AmapMapCanvas";
-import { AmapRouteOverlay } from "./AmapRouteOverlay";
-import { AmapShopMarkers } from "./AmapShopMarkers";
+import { hasMapContent } from "../../lib/session/mapArtifacts";
+import { shopIdOf } from "../../lib/arcade/shopId";
+import { arcadeDetailPath, isPlainLeftClick } from "../../lib/viewMode";
+import type {
+  AgentMapScene,
+  ArcadeSummary,
+  ChatMapArtifacts,
+  GeoPoint,
+  MapEngine,
+  RouteSummary
+} from "../../types";
 import { MapActionBar, type MapAction } from "./MapActionBar";
+import { UnifiedMapView, type UnifiedMapStatus } from "./UnifiedMapView";
 
 type MapStatus = {
-  state: "idle" | "loading" | "ready" | "disabled" | "error";
+  state: UnifiedMapStatus;
   message: string;
 };
 
@@ -24,6 +39,7 @@ type AgentMapCardProps = {
   artifacts: ChatMapArtifacts;
   // "preview": only the map with its route or markers, as a static thumbnail.
   variant?: "full" | "preview";
+  onOpenShopDetail?: (shop: ArcadeSummary) => void;
 };
 
 function readPayloadString(payload: Record<string, unknown> | null | undefined, key: string): string | null {
@@ -42,17 +58,6 @@ function readPayloadScene(payload: Record<string, unknown> | null | undefined): 
 function routeModeToUriMode(mode?: string | null): "walk" | "car" {
   const normalized = mode?.toLowerCase();
   return normalized === "driving" || normalized === "drive" || normalized === "car" ? "car" : "walk";
-}
-
-function routeModeLabel(mode?: string | null): string {
-  const normalized = mode?.toLowerCase();
-  if (normalized === "driving" || normalized === "drive" || normalized === "car") {
-    return "驾车";
-  }
-  if (normalized === "walking" || normalized === "walk") {
-    return "步行";
-  }
-  return mode || "路线";
 }
 
 function formatDistance(distance?: number | null): string {
@@ -78,89 +83,131 @@ function formatDuration(duration?: number | null): string {
   return `${minutes} 分钟`;
 }
 
-function firstShopWithGeo(shops: ArcadeSummary[]): ArcadeSummary | null {
-  return shops.find((shop) => Boolean(getArcadeGcjPoint(shop))) ?? null;
+function firstShopOnMap(shops: ArcadeSummary[], engine: MapEngine): ArcadeSummary | null {
+  return shops.find((shop) => Boolean(getArcadePointForEngine(shop, engine))) ?? null;
 }
 
-function findShop(shops: ArcadeSummary[], sourceId?: number | null): ArcadeSummary | null {
-  if (sourceId == null) {
+function findShop(shops: ArcadeSummary[], shopId?: number | null): ArcadeSummary | null {
+  if (shopId == null) {
     return null;
   }
-  return shops.find((shop) => shop.source_id === sourceId) ?? null;
+  return shops.find((shop) => shopIdOf(shop) === shopId) ?? null;
+}
+
+function defaultSelectedId(artifacts: ChatMapArtifacts, engine: MapEngine): number | null {
+  return shopIdOf(
+    artifacts.destination ?? firstShopOnMap(artifacts.shops, engine) ?? artifacts.shops[0] ?? null
+  );
 }
 
 function getFallbackRegionName(shop?: ArcadeSummary | null): string {
   return shop?.city_name?.trim() || shop?.province_name?.trim() || shop?.county_name?.trim() || "";
 }
 
-function routeDestinationPoint(route: RouteSummary | null, destination?: ArcadeSummary | null): GeoPoint | null {
-  return getArcadeGcjPoint(destination) ?? normalizePointToGcj02(route?.destination);
+function clientPoint(artifacts: ChatMapArtifacts): GeoPoint | null {
+  const location = artifacts.client_location;
+  if (!location) {
+    return null;
+  }
+  return {
+    lng: location.lng,
+    lat: location.lat,
+    coord_system: "wgs84",
+    source: "client",
+    precision: "approx"
+  };
 }
 
-export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "full" }: AgentMapCardProps) {
-  const [mapRuntime, setMapRuntime] = useState<AmapRuntime | null>(null);
-  const [mapStatus, setMapStatus] = useState<MapStatus>({ state: "idle", message: "" });
-  const [selectedSourceId, setSelectedSourceId] = useState<number | null>(() => {
-    return artifacts.destination?.source_id ?? firstShopWithGeo(artifacts.shops)?.source_id ?? artifacts.shops[0]?.source_id ?? null;
-  });
+function routeDestinationPoint(
+  route: RouteSummary | null,
+  destination: ArcadeSummary | null | undefined,
+  engine: MapEngine
+): GeoPoint | null {
+  return getArcadePointForEngine(destination, engine) ?? normalizePointForEngine(route?.destination, engine);
+}
 
-  const normalizedRoute = useMemo(() => normalizeRouteToGcj02(artifacts.route), [artifacts.route]);
+export const AgentMapCard = memo(function AgentMapCard({
+  artifacts,
+  variant = "full",
+  onOpenShopDetail
+}: AgentMapCardProps) {
+  const engine = useMemo(() => mapEngineForArtifacts(artifacts), [artifacts]);
+  const [mapStatus, setMapStatus] = useState<MapStatus>({ state: "idle", message: "" });
+  const [selectedShopId, setSelectedShopId] = useState<number | null>(() => defaultSelectedId(artifacts, engine));
+
+  const normalizedRoute = useMemo(() => normalizeRouteForEngine(artifacts.route, engine), [artifacts.route, engine]);
   const scene = readPayloadScene(artifacts.view_payload) ?? (normalizedRoute ? "agent_route" : "agent_candidates");
   const isRouteScene = scene === "agent_route";
   const hasRoute = isRouteScene && Boolean(normalizedRoute);
   const isRoutePending = isRouteScene && artifacts.route_pending && !normalizedRoute;
-  const destination = artifacts.destination ?? findShop(artifacts.shops, selectedSourceId) ?? artifacts.shops[0] ?? null;
-  const selectedShop = findShop(artifacts.shops, selectedSourceId) ?? destination ?? firstShopWithGeo(artifacts.shops);
-  const selectedPoint = getArcadeGcjPoint(selectedShop);
-  const destinationPoint = routeDestinationPoint(normalizedRoute, destination);
-  const clientOrigin = artifacts.client_location ? approximateWgs84ToGcj02(artifacts.client_location) : null;
+  const destination = artifacts.destination ?? findShop(artifacts.shops, selectedShopId) ?? artifacts.shops[0] ?? null;
+  const selectedShop = findShop(artifacts.shops, selectedShopId) ?? destination ?? firstShopOnMap(artifacts.shops, engine);
+  const selectedPoint = getArcadePointForEngine(selectedShop, engine);
+  const destinationPoint = routeDestinationPoint(normalizedRoute, destination, engine);
+  const clientOrigin = normalizePointForEngine(clientPoint(artifacts), engine);
   const routeOrigin = normalizedRoute?.origin ?? clientOrigin;
   const fallbackShop = destination ?? selectedShop;
-  const title =
-    readPayloadString(artifacts.view_payload, "title")
-    ?? (isRoutePending
-      ? "正在规划路线"
-      : hasRoute
-      ? `前往 ${destination?.name ?? "目标机厅"}`
-      : artifacts.shops.length
-        ? "候选机厅地图"
-        : "地图卡片");
-  const subtitle = hasRoute
-    ? `${routeModeLabel(normalizedRoute?.mode)} · ${formatDistance(normalizedRoute?.distance_m)} · ${formatDuration(normalizedRoute?.duration_s)}`
-    : isRoutePending
-      ? "正在确认起点、终点并计算导航路径"
-    : `${artifacts.shops.length} 个候选机厅，${artifacts.shops.filter((shop) => getArcadeGcjPoint(shop)).length} 个可定位`;
   const mapCenter = hasRoute
     ? destinationPoint ?? routeOrigin ?? selectedPoint
-    : selectedPoint ?? getArcadeGcjPoint(firstShopWithGeo(artifacts.shops));
+    : selectedPoint ?? getArcadePointForEngine(firstShopOnMap(artifacts.shops, engine), engine);
   const mapZoom = hasRoute ? 13 : selectedPoint ? 14 : 11;
 
+  const destinationId = shopIdOf(artifacts.destination);
   useEffect(() => {
-    const nextSelected =
-      artifacts.destination?.source_id ?? firstShopWithGeo(artifacts.shops)?.source_id ?? artifacts.shops[0]?.source_id ?? null;
-    setSelectedSourceId((current) => {
-      if (current != null && artifacts.shops.some((shop) => shop.source_id === current)) {
+    const nextSelected = defaultSelectedId(artifacts, engine);
+    setSelectedShopId((current) => {
+      if (current != null && artifacts.shops.some((shop) => shopIdOf(shop) === current)) {
         return current;
       }
       return nextSelected;
     });
-  }, [artifacts.destination?.source_id, artifacts.shops]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when the shops or destination change
+  }, [destinationId, artifacts.shops, engine]);
 
-  const handleMapRuntimeChange = useCallback((runtime: AmapRuntime | null) => {
-    setMapRuntime(runtime);
-  }, []);
-
-  const handleMapStatusChange = useCallback((state: MapStatus["state"], message?: string) => {
+  const handleMapStatusChange = useCallback((state: UnifiedMapStatus, message?: string) => {
     setMapStatus({ state, message: message ?? "" });
   }, []);
 
-  const actions = useMemo<MapAction[]>(() => {//定义地图操作按钮，优先展示路线相关操作，其次是候选机厅相关操作
+  const handleSelectShop = useCallback((shop: ArcadeSummary) => {
+    setSelectedShopId(shopIdOf(shop));
+  }, []);
+
+  const handlePreviewSelectShop = useCallback(() => undefined, []);
+
+  const actions = useMemo<MapAction[]>(() => {
     if (isRouteScene) {
       const target = destinationPoint;
       if (!target) {
         return [];
       }
       const destinationName = destination?.name ?? "目标机厅";
+      const originName = artifacts.client_location?.region_text || artifacts.client_location?.formatted_address || "我的位置";
+      if (engine === "maplibre") {
+        return [
+          {
+            key: "route-google",
+            label: "Google 地图导航",
+            href: buildGoogleMapsNavigationUri({
+              destination: target,
+              destinationName,
+              origin: routeOrigin,
+              mode: normalizedRoute?.mode
+            }),
+            emphasis: "primary"
+          },
+          {
+            key: "route-apple",
+            label: "Apple 地图",
+            href: buildAppleMapsNavigationUri({
+              destination: target,
+              destinationName,
+              origin: routeOrigin,
+              mode: normalizedRoute?.mode
+            }),
+            emphasis: "secondary"
+          }
+        ];
+      }
       return [
         {
           key: "route-web",
@@ -169,7 +216,7 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
             destination: target,
             destinationName,
             origin: routeOrigin,
-            originName: artifacts.client_location?.region_text || artifacts.client_location?.formatted_address || "我的位置",
+            originName,
             mode: routeModeToUriMode(normalizedRoute?.mode),
             callnative: false
           }),
@@ -182,7 +229,7 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
             destination: target,
             destinationName,
             origin: routeOrigin,
-            originName: artifacts.client_location?.region_text || artifacts.client_location?.formatted_address || "我的位置",
+            originName,
             mode: routeModeToUriMode(normalizedRoute?.mode),
             callnative: true
           }),
@@ -193,6 +240,22 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
 
     if (!selectedShop || !selectedPoint) {
       return [];
+    }
+    if (engine === "maplibre") {
+      return [
+        {
+          key: "candidate-google",
+          label: "Google 地图",
+          href: buildGoogleMapsMarkerUri(selectedPoint),
+          emphasis: "primary"
+        },
+        {
+          key: "candidate-apple",
+          label: "Apple 地图",
+          href: buildAppleMapsMarkerUri(selectedPoint, selectedShop.name),
+          emphasis: "secondary"
+        }
+      ];
     }
     return [
       {
@@ -213,6 +276,7 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
     artifacts.client_location?.region_text,
     destination?.name,
     destinationPoint,
+    engine,
     isRouteScene,
     normalizedRoute?.mode,
     routeOrigin,
@@ -222,10 +286,12 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
 
   const mapStatusText = useMemo(() => {
     if (mapStatus.state === "disabled") {
-      return mapStatus.message || "未配置高德地图 Web JS Key；已保留候选列表和高德跳转。";
+      return mapStatus.message || (engine === "amap"
+        ? "未配置高德地图 Web JS Key；已保留候选列表和高德跳转。"
+        : "全球地图样式暂不可用；已保留候选列表和外跳导航。");
     }
     if (mapStatus.state === "error") {
-      return mapStatus.message || "地图加载失败；已保留候选列表和高德跳转。";
+      return mapStatus.message || "地图加载失败；已保留候选列表和跳转。";
     }
     if (mapStatus.state === "loading") {
       return "地图加载中...";
@@ -239,11 +305,19 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
     if (hasRoute && !destinationPoint) {
       return "路线已生成，但终点坐标暂不可用。";
     }
-    if (!hasRoute && !artifacts.shops.some((shop) => getArcadeGcjPoint(shop))) {
+    if (!hasRoute && !artifacts.shops.some((shop) => getArcadePointForEngine(shop, engine))) {
       return "候选机厅暂时没有可地图定位的坐标。";
     }
+    if (!hasRoute) {
+      const hiddenOnEngine = artifacts.shops.filter(
+        (shop) => Boolean(getArcadeAnyPoint(shop)) && !getArcadePointForEngine(shop, engine)
+      ).length;
+      if (hiddenOnEngine > 0) {
+        return `当前底图已按主要区域切换至高德地图，另有 ${hiddenOnEngine} 家境外机厅未在此底图展示。`;
+      }
+    }
     return "";
-  }, [artifacts.route_pending, artifacts.shops, destinationPoint, hasRoute, isRoutePending, mapStatus]);
+  }, [artifacts.route_pending, artifacts.shops, destinationPoint, engine, hasRoute, isRoutePending, mapStatus]);
 
   if (!hasMapContent(artifacts)) {
     return null;
@@ -252,70 +326,45 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
   if (variant === "preview") {
     return (
       <div className="relative" data-testid="map-preview">
-        <AmapMapCanvas
+        <UnifiedMapView
+          engine={engine}
           center={mapCenter}
           zoom={mapZoom}
           fallbackRegionName={getFallbackRegionName(fallbackShop)}
           emptyMessage={hasRoute ? "路线地图" : "候选机厅地图"}
-          onRuntimeChange={handleMapRuntimeChange}
           onStatusChange={handleMapStatusChange}
           interactive={false}
           className="min-h-0 h-40 rounded-none border-0 sm:h-48"
+          route={hasRoute ? normalizedRoute : null}
+          shops={hasRoute || isRouteScene ? undefined : artifacts.shops}
+          selectedShopId={selectedShopId}
+          onSelectShop={handlePreviewSelectShop}
         />
-        {hasRoute ? (
-          <AmapRouteOverlay runtime={mapRuntime} route={normalizedRoute} />
-        ) : !isRouteScene ? (
-          <AmapShopMarkers
-            runtime={mapRuntime}
-            shops={artifacts.shops}
-            selectedSourceId={selectedSourceId}
-            onSelectShop={() => undefined}
-          />
-        ) : null}
       </div>
     );
   }
 
   return (
     <section className="grid gap-3" data-testid={isRouteScene ? "agent-route-card" : "agent-candidates-card"}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs tracking-wider text-muted-foreground">{isRouteScene ? "路线卡片" : "候选地图"}</p>
-          <h3 className="mt-0.5 text-base font-semibold">{title}</h3>
-          <span className="text-sm text-muted-foreground">{subtitle}</span>
-        </div>
-        {artifacts.route_pending ? (
-          <Badge variant="outline" className="shrink-0 border-highlight/40 bg-highlight-soft text-highlight-foreground">
-            渐进展示
-          </Badge>
-        ) : null}
-      </div>
-
       <div className="relative min-w-0">
         {isRoutePending ? (
-          <div className="amap-canvas-shell" data-testid="agent-route-pending">
-            <div className="amap-empty-copy">正在计算导航路线...</div>
+          <div className={engine === "maplibre" ? "maplibre-canvas-shell" : "amap-canvas-shell"} data-testid="agent-route-pending">
+            <div className={engine === "maplibre" ? "maplibre-empty-copy" : "amap-empty-copy"}>正在计算导航路线...</div>
           </div>
         ) : (
-          <AmapMapCanvas
+          <UnifiedMapView
+            engine={engine}
             center={mapCenter}
             zoom={mapZoom}
             fallbackRegionName={getFallbackRegionName(fallbackShop)}
             emptyMessage={hasRoute ? "路线地图" : "候选机厅地图"}
-            onRuntimeChange={handleMapRuntimeChange}
             onStatusChange={handleMapStatusChange}
+            route={hasRoute ? normalizedRoute : null}
+            shops={hasRoute || isRouteScene ? undefined : artifacts.shops}
+            selectedShopId={selectedShopId}
+            onSelectShop={handleSelectShop}
           />
         )}
-        {hasRoute ? (
-          <AmapRouteOverlay runtime={mapRuntime} route={normalizedRoute} />
-        ) : !isRouteScene ? (
-          <AmapShopMarkers
-            runtime={mapRuntime}
-            shops={artifacts.shops}
-            selectedSourceId={selectedSourceId}
-            onSelectShop={(shop) => setSelectedSourceId(shop.source_id)}
-          />
-        ) : null}
         {mapStatusText ? (
           <p className="mt-2 rounded-md bg-highlight-soft px-3 py-2 text-sm text-highlight-foreground">{mapStatusText}</p>
         ) : null}
@@ -323,7 +372,26 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
 
       {isRouteScene ? (
         <div className="grid gap-2 rounded-lg border bg-card p-3">
-          <strong className="font-medium">{isRoutePending ? "正在准备导航" : destination?.name ?? "目标机厅"}</strong>
+          <div className="flex items-start justify-between gap-2">
+            <strong className="min-w-0 font-medium">{isRoutePending ? "正在准备导航" : destination?.name ?? "目标机厅"}</strong>
+            {!isRoutePending && destination && shopIdOf(destination) !== null ? (
+              <a
+                href={arcadeDetailPath(shopIdOf(destination)!)}
+                onClick={(event) => {
+                  if (!onOpenShopDetail || !isPlainLeftClick(event)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  onOpenShopDetail(destination);
+                }}
+                data-testid={`agent-route-detail-${shopIdOf(destination)}`}
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+              >
+                查看详情
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
           <p className="text-sm text-muted-foreground">
             {isRoutePending ? "路线结果生成后会自动更新此卡片。" : destination?.address ?? "终点地址待补充"}
           </p>
@@ -339,24 +407,46 @@ export const AgentMapCard = memo(function AgentMapCard({ artifacts, variant = "f
       ) : (
         <ul className="grid gap-2">
           {artifacts.shops.slice(0, 6).map((shop) => {
-            const mapped = Boolean(getArcadeGcjPoint(shop));
-            const active = shop.source_id === selectedSourceId;
+            const mapped = Boolean(getArcadePointForEngine(shop, engine));
+            const shopId = shopIdOf(shop);
+            const active = shopId !== null && shopId === selectedShopId;
             return (
-              <li key={shop.source_id}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedSourceId(shop.source_id)}
-                  data-testid={`agent-candidate-${shop.source_id}`}
+              <li key={shopId ?? shop.name}>
+                <div
                   className={cn(
-                    "grid w-full gap-0.5 rounded-lg border bg-card px-3 py-2 text-left transition hover:border-primary/40",
+                    "flex items-center gap-2 rounded-lg border bg-card transition hover:border-primary/40",
                     active && "border-primary/60 ring-2 ring-primary/15"
                   )}
                 >
-                  <b className="font-medium">{shop.name}</b>
-                  <span className="text-sm text-muted-foreground">{shop.address || "暂无地址"}</span>
-                  <small className="text-xs text-muted-foreground">{mapped ? "地图已定位" : "暂无地图定位"}</small>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedShopId(shopId)}
+                    data-testid={`agent-candidate-${shopId}`}
+                    className="grid min-w-0 flex-1 gap-0.5 px-3 py-2 text-left"
+                  >
+                    <b className="truncate font-medium">{shop.name}</b>
+                    <span className="truncate text-sm text-muted-foreground">{shop.address || "暂无地址"}</span>
+                    <small className="text-xs text-muted-foreground">{mapped ? "地图已定位" : "暂无地图定位"}</small>
+                  </button>
+                  {shopId !== null ? (
+                    <a
+                      href={arcadeDetailPath(shopId)}
+                      onClick={(event) => {
+                        if (!onOpenShopDetail || !isPlainLeftClick(event)) {
+                          return;
+                        }
+                        event.preventDefault();
+                        onOpenShopDetail(shop);
+                      }}
+                      data-testid={`agent-candidate-detail-${shopId}`}
+                      className="mr-2 inline-flex shrink-0 items-center gap-0.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+                    >
+                      查看详情
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
               </li>
             );
           })}

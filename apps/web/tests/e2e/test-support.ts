@@ -2,9 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 const ARCADES = [
   {
+    id: 101,
     source: "bemanicn",
-    source_id: 101,
-    source_url: "https://map.bemanicn.com/s/101",
     name: "Arcade One",
     address: "Nanjing East Road",
     province_code: "310000000000",
@@ -15,6 +14,10 @@ const ARCADES = [
     county_name: "黄浦区",
     updated_at: "2026-04-13T00:00:00Z",
     arcade_count: 2,
+    titles: [
+      { title_name: "maimai DX", quantity: 2 },
+      { title_name: "炸弹少女", quantity: 1 }
+    ],
     geo: {
       gcj02: {
         lng: 121.475,
@@ -28,9 +31,8 @@ const ARCADES = [
     }
   },
   {
+    id: 102,
     source: "bemanicn",
-    source_id: 102,
-    source_url: "https://map.bemanicn.com/s/102",
     name: "Arcade No Geo",
     address: "Unknown Mall",
     province_code: "310000000000",
@@ -44,9 +46,8 @@ const ARCADES = [
     geo: null
   },
   {
+    id: 103,
     source: "bemanicn",
-    source_id: 103,
-    source_url: "https://map.bemanicn.com/s/103",
     name: "Arcade Three",
     address: "People Square",
     province_code: "310000000000",
@@ -71,24 +72,66 @@ const ARCADES = [
   }
 ];
 
-const DETAILS: Record<number, object> = {
-  101: {
+// A nearcade-only shop lives in the reserved id block (10000000 + nearcade id).
+const NEARCADE_ONLY = {
+  id: 10000101,
+  source: "nearcade",
+  country_code: "JP",
+  name: "Tokyo Arcade",
+  address: "Akihabara",
+  province_code: "JP-13",
+  province_name: "东京都",
+  city_code: "JP:64500",
+  city_name: "东京",
+  county_code: null,
+  county_name: null,
+  updated_at: "2026-07-01T00:00:00Z",
+  arcade_count: 1,
+  geo: {
+    gcj02: { lng: 139.77, lat: 35.69, coord_system: "gcj02", source: "catalog", precision: "exact" },
+    wgs84: { lng: 139.77, lat: 35.69, coord_system: "wgs84", source: "catalog", precision: "exact" },
+    source: "catalog",
+    precision: "exact"
+  }
+};
+
+export const DETAILS: Record<string, Record<string, unknown>> = {
+  "101": {
     ...ARCADES[0],
     transport: "Line 2",
-    comment: "First detail",
+    comment:
+      'First detail <a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=h4abIDffFPIhLdBNNIZgJySXtCQDbzKjx&authKey=zvHROVi4UrqEb4%2FZxyCxH4y2wW9aQ0k&noverify=0&group_code=1001069741">玩家交流群</a>',
+    comment_html:
+      'First detail <a href="http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=h4abIDffFPIhLdBNNIZgJySXtCQDbzKjx&authKey=zvHROVi4UrqEb4%2FZxyCxH4y2wW9aQ0k&noverify=0&group_code=1001069741" target="_blank" rel="noopener noreferrer">玩家交流群</a>' +
+      '<script>window.__ARCADE_COMMENT_PWNED__ = 1</script>' +
+      '<img src="/x" onerror="window.__ARCADE_COMMENT_PWNED__ = 2">',
+    opening_hours: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((day) => ({
+      day,
+      open: "10:00",
+      close: "+1 02:00"
+    })),
     arcades: [{ title_id: 1, title_name: "maimai DX", quantity: 2, version: "2026" }]
   },
-  102: {
+  "102": {
     ...ARCADES[1],
     transport: "Bus",
     comment: "No geo detail",
     arcades: [{ title_id: 2, title_name: "CHUNITHM", quantity: 1, version: "2026" }]
   },
-  103: {
+  "103": {
     ...ARCADES[2],
     transport: "Line 1",
     comment: "Third detail",
     arcades: [{ title_id: 3, title_name: "SDVX", quantity: 4, version: "2026" }]
+  },
+  "10000101": {
+    ...NEARCADE_ONLY,
+    comment: null,
+    opening_hours: [
+      ...["mon", "tue", "wed", "thu", "fri"].map((day) => ({ day, open: "10:00", close: "21:00" })),
+      ...["sat", "sun"].map((day) => ({ day, open: "09:30", close: "23:00" }))
+    ],
+    arcades: [{ title_id: 1, title_name: "maimai DX", quantity: 4, version: "PRiSM" }]
   }
 };
 
@@ -258,6 +301,129 @@ export async function installAmapMock(page: Page) {
   });
 }
 
+export async function installMapLibreMock(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).__ARCADEGENT_MAPLIBRE_LOADS__ = 0;
+
+    class MockMap {
+      container: HTMLElement;
+      center: [number, number] | null;
+      zoom: number;
+      sources = new Set<string>();
+      layers = new Set<string>();
+
+      constructor(options: any) {
+        this.container = options.container;
+        this.center = options.center ?? null;
+        this.zoom = options.zoom ?? 10;
+        this.container.setAttribute("data-mock-maplibre-root", "true");
+      }
+
+      on(eventName: string, handler: () => void) {
+        if (eventName === "load") {
+          window.setTimeout(handler, 0);
+        }
+      }
+
+      once(eventName: string, handler: () => void) {
+        this.on(eventName, handler);
+      }
+
+      off() {}
+
+      isStyleLoaded() {
+        return true;
+      }
+
+      addSource(id: string) {
+        this.sources.add(id);
+      }
+
+      getSource(id: string) {
+        return this.sources.has(id) ? {} : undefined;
+      }
+
+      removeSource(id: string) {
+        this.sources.delete(id);
+      }
+
+      addLayer(layer: { id: string }) {
+        this.layers.add(layer.id);
+      }
+
+      getLayer(id: string) {
+        return this.layers.has(id) ? {} : undefined;
+      }
+
+      removeLayer(id: string) {
+        this.layers.delete(id);
+      }
+
+      jumpTo(view: { center?: [number, number] }) {
+        if (view.center) {
+          this.center = view.center;
+        }
+      }
+
+      setCenter(center: [number, number]) {
+        this.center = center;
+      }
+
+      setZoom(zoom: number) {
+        this.zoom = zoom;
+      }
+
+      fitBounds() {}
+
+      remove() {
+        this.container.innerHTML = "";
+      }
+    }
+
+    class MockMarker {
+      element: HTMLElement;
+      coords: [number, number] | null = null;
+
+      constructor(options: { element: HTMLElement }) {
+        this.element = options.element;
+      }
+
+      setLngLat(coords: [number, number]) {
+        this.coords = coords;
+        return this;
+      }
+
+      addTo(map: MockMap) {
+        map.container.appendChild(this.element);
+        return this;
+      }
+
+      remove() {
+        this.element.remove();
+      }
+    }
+
+    window.__ARCADEGENT_MAPLIBRE_MOCK__ = {
+      Map: MockMap,
+      Marker: MockMarker
+    };
+    (window as any).__ARCADEGENT_MAPLIBRE_LOADS__ += 1;
+    window.localStorage.setItem(
+      "arcadegent.client_location.v1",
+      JSON.stringify({
+        lng: 139.76,
+        lat: 35.68,
+        accuracy_m: 25,
+        country_code: "JP",
+        province: "東京都",
+        city: "千代田区",
+        region_text: "东京 / 千代田区"
+      })
+    );
+  });
+}
+
+
 // One scripted SSE connection: frames are emitted `at` ms after the
 // connection opens. Envelope fields left out (session_id, run_id, kind, at)
 // are filled from the connection URL, so a frame may override run_id to
@@ -408,17 +574,66 @@ export async function releaseStreamFrame(page: Page, key: string) {
   await page.evaluate((name) => (window as any).__ARCADEGENT_RELEASE__?.(name), key);
 }
 
-export async function installApiMocks(page: Page, options: { totalPages?: number } = {}) {
+export async function installApiMocks(
+  page: Page,
+  options: { totalPages?: number; withNearcadeOnlyShop?: boolean } = {}
+) {
   const totalPages = options.totalPages ?? 1;
+  const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
   await page.route("**/api/chat/sessions**", async (route) => {
     await route.fulfill({ json: [] });
   });
-  await page.route("**/api/regions/provinces", async (route) => {
-    await route.fulfill({ json: [{ code: "310000000000", name: "上海市" }] });
+  await page.route("**/api/regions/countries", async (route) => {
+    await route.fulfill({
+      json: [
+        { code: "CN", name: "中国", name_en: "China", count: 4152 },
+        { code: "US", name: "美国", name_en: "United States", count: 960 },
+        { code: "JP", name: "日本", name_en: "Japan", count: 305 },
+        { code: "GB", name: "英国", name_en: "United Kingdom", count: 218 },
+        { code: "SG", name: "新加坡", name_en: "Singapore", count: 33 },
+        { code: "CL", name: "智利", name_en: "Chile", count: 12 }
+      ]
+    });
+  });
+  await page.route("**/api/regions/provinces**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    const cc = requestUrl.searchParams.get("country_code")?.toUpperCase();
+    if (cc === "JP") {
+      await route.fulfill({
+        json: [
+          { code: "JP-13", name: "东京都", count: 67 },
+          { code: "JP-27", name: "大阪府", count: 14 }
+        ]
+      });
+      return;
+    }
+    if (cc === "SG") {
+      await route.fulfill({
+        json: [{ code: "SG-01", name: "中区社区发展理事会", count: 33 }]
+      });
+      return;
+    }
+    await route.fulfill({ json: [{ code: "310000000000", name: "上海市", count: 120 }] });
   });
   await page.route("**/api/regions/cities**", async (route) => {
-    await route.fulfill({ json: [{ code: "310100000000", name: "上海市" }] });
+    const requestUrl = new URL(route.request().url());
+    const cc = requestUrl.searchParams.get("country_code")?.toUpperCase();
+    const prov = requestUrl.searchParams.get("province_code");
+    if (cc === "JP" || prov === "JP-13") {
+      await route.fulfill({
+        json: [
+          { code: "JP:64500", name: "东京", count: 45 },
+          { code: "JP:64078", name: "名古屋", count: 30 }
+        ]
+      });
+      return;
+    }
+    if (cc === "SG") {
+      await route.fulfill({ json: [{ code: "SG:104057", name: "新加坡", count: 33 }] });
+      return;
+    }
+    await route.fulfill({ json: [{ code: "310100000000", name: "上海市", count: 120 }] });
   });
   await page.route("**/api/regions/counties**", async (route) => {
     await route.fulfill({
@@ -441,20 +656,27 @@ export async function installApiMocks(page: Page, options: { totalPages?: number
   await page.route("**/api/arcades?**", async (route) => {
     const requestUrl = new URL(route.request().url());
     const pageNumber = Number(requestUrl.searchParams.get("page") ?? "1");
-    const items = totalPages > 1 && pageNumber > 1 ? [ARCADES[2]] : ARCADES;
+    const items = totalPages > 1 && pageNumber > 1 ? [ARCADES[2]] : firstPage;
     await route.fulfill({
       json: {
         items,
         page: pageNumber,
         page_size: 20,
-        total: totalPages > 1 ? 21 : ARCADES.length,
+        total: totalPages > 1 ? 21 : firstPage.length,
         total_pages: totalPages
       }
     });
   });
+  // Details are served by the single merged-id route; a regression to the
+  // composite route would hit an unmocked URL and fail loudly.
   await page.route("**/api/arcades/*", async (route) => {
-    const id = Number(route.request().url().split("/").pop());
-    await route.fulfill({ json: DETAILS[id] });
+    const rawId = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const detail = DETAILS[rawId];
+    if (!detail) {
+      await route.fulfill({ status: 404, json: { detail: "not found" } });
+      return;
+    }
+    await route.fulfill({ json: detail });
   });
 }
 
@@ -577,10 +799,55 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
       }
     });
   });
+  // Voice input is off unless a test installs explicit speech mocks.
+  await page.route("**/api/speech/config", async (route) => {
+    await route.fulfill({
+      json: { enabled: false, max_duration_seconds: 120, max_audio_bytes: 8 * 1024 * 1024 }
+    });
+  });
 
   return {
     detailCalls: () => detailCalls
   };
+}
+
+export type SpeechMockOptions = {
+  enabled?: boolean;
+  transcript?: string;
+  failureStatus?: number;
+  failureDetail?: string;
+  maxDurationSeconds?: number;
+};
+
+// Records every upload so tests can assert the browser sent a recorded audio container.
+export async function installSpeechMocks(page: Page, options: SpeechMockOptions = {}) {
+  const uploads: Buffer[] = [];
+  await page.route("**/api/speech/config", async (route) => {
+    await route.fulfill({
+      json: {
+        enabled: options.enabled ?? true,
+        max_duration_seconds: options.maxDurationSeconds ?? 120,
+        max_audio_bytes: 8 * 1024 * 1024
+      }
+    });
+  });
+  await page.route("**/api/speech/transcriptions", async (route) => {
+    const body = route.request().postDataBuffer();
+    if (body) {
+      uploads.push(body);
+    }
+    if (options.failureDetail) {
+      await route.fulfill({
+        status: options.failureStatus ?? 500,
+        json: { detail: options.failureDetail }
+      });
+      return;
+    }
+    await route.fulfill({
+      json: { text: options.transcript ?? "上海有哪些机厅", duration_ms: 1200 }
+    });
+  });
+  return { uploads };
 }
 
 // Feed items carry their kind and state as data attributes.

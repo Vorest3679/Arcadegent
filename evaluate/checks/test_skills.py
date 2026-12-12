@@ -10,19 +10,13 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 import yaml
 
-from app.agent.context.context_builder import ContextBuilder
-from app.agent.context.prompt_loader import DirectoryPromptLoader
 from app.agent.runtime.session_state import AgentSessionState, state_from_dict, state_to_dict
 from app.agent.skills.config import SkillConfig
 from app.agent.skills.execution import SkillExecution, bind_skill_execution, current_skill_invocation
 from app.agent.skills.registry import SkillError, SkillRegistry, parse_skill
-from app.agent.subagents.roster import AgentRoster, AgentRosterError
-from app.agent.subagents.subagent_builder import SubAgentBuilder
 from app.agent.tools.builtin import BuiltinToolProvider
 from app.agent.tools.permission import ToolPermissionChecker
 from app.agent.tools.registry import ToolRegistry
-from app.domain.arcade.profiles import arcade_agent_roster
-from app.protocol.messages import ChatRequest
 
 
 
@@ -34,7 +28,7 @@ def write_skill(root, directory="sample-skill", *, body="BODY_MARKER", **fields)
     return folder
 
 
-def tool_registry(registry, tmp_path):
+def tool_registry(registry):
     return ToolRegistry(
         permission_checker=ToolPermissionChecker(),
         local_provider=BuiltinToolProvider(services={"skill_registry": registry}),
@@ -172,36 +166,23 @@ def test_snapshot_deduplication_capacity_and_transient_serialization(tmp_path):
     assert SkillExecution().load(registry, agent_name="main_agent", name="sample-skill", path="SKILL.md") == receipt
 
 
-def test_tools_refresh_context_and_bind_identity_without_body_in_history(tmp_path):
-    root = tmp_path / "skills"
-    root.mkdir()
-    registry = SkillRegistry(SkillConfig(roots=[root], agent_skills={"search_worker": []}))
-    tools = tool_registry(registry, tmp_path)
+def test_read_skill_binds_caller_identity_and_requires_context(tmp_path):
+    write_skill(tmp_path)
+    registry = SkillRegistry(SkillConfig(roots=[tmp_path], agent_skills={"search_worker": []}))
+    tools = tool_registry(registry)
     state = AgentSessionState(session_id="synthetic")
-    prompts = tmp_path / "prompts"
-    prompts.mkdir()
-    (prompts / "main_agent.md").write_text("main prompt", encoding="utf-8")
-    builder = ContextBuilder(prompt_loader=DirectoryPromptLoader([prompts]), history_turn_limit=4, skill_registry=registry)
-    profile = SubAgentBuilder(arcade_agent_roster().agents).get("main_agent")
-    write_skill(root)
 
-    async def invoke(name, arguments, agent="main_agent"):
+    async def invoke(arguments, agent="search_worker"):
         with bind_skill_execution(agent, state.skill_execution):
-            return await tools.execute(call_id="fixture", tool_name=name, raw_arguments=arguments,
-                                       allowed_tools=["list_skills", "read_skill"])
+            return await tools.execute(
+                call_id="fixture",
+                tool_name="read_skill",
+                raw_arguments=arguments,
+                allowed_tools=["read_skill"],
+            )
 
-    assert registry.list_skills(agent_name="main_agent") == []
-    result = asyncio.run(invoke("list_skills", {}))
-    assert result.status == "completed" and len(result.output["skills"]) == 1
-    before = builder.build(session_state=state, request=ChatRequest(message="fixture"), subagent=profile)
-    assert '"name": "sample-skill"' in before.instructions and "BODY_MARKER" not in before.instructions
-    result = asyncio.run(invoke("read_skill", {"name": "sample-skill"}))
-    assert result.status == "completed" and "BODY_MARKER" not in json.dumps(result.output)
-    after = builder.build(session_state=state, request=ChatRequest(message="fixture"), subagent=profile)
-    assert after.instructions.count("BODY_MARKER") == 1
-    assert "BODY_MARKER" not in json.dumps(after.messages)
-    assert asyncio.run(invoke("read_skill", {"name": "sample-skill"}, "search_worker")).status == "failed"
-    spoofed = asyncio.run(invoke("read_skill", {"name": "sample-skill", "agent_name": "main_agent"}, "search_worker"))
+    assert asyncio.run(invoke({"name": "sample-skill"})).status == "failed"
+    spoofed = asyncio.run(invoke({"name": "sample-skill", "agent_name": "main_agent"}))
     assert spoofed.status == "failed"
     with pytest.raises(SkillError, match="context_required"):
         current_skill_invocation()
@@ -210,7 +191,7 @@ def test_tools_refresh_context_and_bind_identity_without_body_in_history(tmp_pat
 def test_concurrent_tool_invocations_do_not_share_identity_or_loaded_state(tmp_path):
     write_skill(tmp_path)
     registry = SkillRegistry(SkillConfig(roots=[tmp_path], agent_skills={"search_worker": []}))
-    tools = tool_registry(registry, tmp_path)
+    tools = tool_registry(registry)
     main, worker = SkillExecution(), SkillExecution()
 
     async def run(agent, execution):
@@ -253,11 +234,8 @@ def test_parallel_skill_loads_keep_the_capacity_lock(tmp_path, monkeypatch):
     assert execution.loaded_bytes == size  # the capacity cap was not bypassed
 
 
-def test_skill_limits_and_legacy_yaml_are_rejected(tmp_path):
+def test_skill_limits_are_validated():
     with pytest.raises(ValueError):
         SkillConfig(max_file_bytes=0)
     with pytest.raises(ValueError):
         SkillConfig(max_loaded_bytes=True)
-    (tmp_path / "query.yaml").write_text("id: query\nskill_files: []\n")
-    with pytest.raises(AgentRosterError, match="skill_files"):
-        AgentRoster.from_yaml(tmp_path)

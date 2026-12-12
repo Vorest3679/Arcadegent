@@ -12,6 +12,7 @@
       "arcade_count": 1,
       "city_code": "110100000000",
       "city_name": "Beijing",
+      "country_code": null,
       "county_code": "110101000000",
       "county_name": "Dongcheng",
       "distance_m": null,
@@ -30,6 +31,7 @@
           "source": "catalog"
         }
       },
+      "id": 10,
       "locked": null,
       "name": "Gamma Arcade",
       "name_pinyin": null,
@@ -38,10 +40,14 @@
       "province_code": "110000000000",
       "province_name": "Beijing",
       "source": "bemanicn",
-      "source_id": 10,
-      "source_url": "https://map.bemanicn.com/s/10",
       "start_time": null,
       "status": null,
+      "titles": [
+        {
+          "quantity": 2,
+          "title_name": "CHUNITHM"
+        }
+      ],
       "transport": null,
       "type": null,
       "updated_at": "<volatile>"
@@ -109,6 +115,7 @@
         "arcade_count": 1,
         "city_code": "110100000000",
         "city_name": "Beijing",
+        "country_code": null,
         "county_code": "110101000000",
         "county_name": "Dongcheng",
         "distance_m": null,
@@ -127,6 +134,7 @@
             "source": "catalog"
           }
         },
+        "id": 10,
         "locked": null,
         "name": "Gamma Arcade",
         "name_pinyin": null,
@@ -135,10 +143,14 @@
         "province_code": "110000000000",
         "province_name": "Beijing",
         "source": "bemanicn",
-        "source_id": 10,
-        "source_url": "https://map.bemanicn.com/s/10",
         "start_time": null,
         "status": null,
+        "titles": [
+          {
+            "quantity": 2,
+            "title_name": "CHUNITHM"
+          }
+        ],
         "transport": null,
         "type": null,
         "updated_at": "<volatile>"
@@ -200,6 +212,7 @@
             "arcade_count": 1,
             "city_code": "110100000000",
             "city_name": "Beijing",
+            "country_code": null,
             "county_code": "110101000000",
             "county_name": "Dongcheng",
             "distance_m": null,
@@ -218,6 +231,7 @@
                 "source": "catalog"
               }
             },
+            "id": 10,
             "locked": null,
             "name": "Gamma Arcade",
             "name_pinyin": null,
@@ -226,10 +240,14 @@
             "province_code": "110000000000",
             "province_name": "Beijing",
             "source": "bemanicn",
-            "source_id": 10,
-            "source_url": "https://map.bemanicn.com/s/10",
             "start_time": null,
             "status": null,
+            "titles": [
+              {
+                "quantity": 2,
+                "title_name": "CHUNITHM"
+              }
+            ],
             "transport": null,
             "type": null,
             "updated_at": "<volatile>"
@@ -293,6 +311,7 @@
               "arcade_count": 1,
               "city_code": "110100000000",
               "city_name": "Beijing",
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "distance_m": null,
@@ -311,6 +330,7 @@
                   "source": "catalog"
                 }
               },
+              "id": 10,
               "locked": null,
               "name": "Gamma Arcade",
               "name_pinyin": null,
@@ -319,10 +339,14 @@
               "province_code": "110000000000",
               "province_name": "Beijing",
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
+              "titles": [
+                {
+                  "quantity": 2,
+                  "title_name": "CHUNITHM"
+                }
+              ],
               "transport": null,
               "type": null,
               "updated_at": "<volatile>"
@@ -641,6 +665,7 @@
             "arcade_count": 1,
             "city_code": "110100000000",
             "city_name": "Beijing",
+            "country_code": null,
             "county_code": "110101000000",
             "county_name": "Dongcheng",
             "distance_m": null,
@@ -659,6 +684,7 @@
                 "source": "catalog"
               }
             },
+            "id": 10,
             "locked": null,
             "name": "Gamma Arcade",
             "name_pinyin": null,
@@ -667,10 +693,14 @@
             "province_code": "110000000000",
             "province_name": "Beijing",
             "source": "bemanicn",
-            "source_id": 10,
-            "source_url": "https://map.bemanicn.com/s/10",
             "start_time": null,
             "status": null,
+            "titles": [
+              {
+                "quantity": 2,
+                "title_name": "CHUNITHM"
+              }
+            ],
             "transport": null,
             "type": null,
             "updated_at": "<volatile>"
@@ -791,7 +821,7 @@
       {
         "agent": "navigation_worker",
         "call_id": "dest",
-        "content": "{\"shop\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
+        "content": "{\"shop\": {\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}",
         "created_at": "<volatile>",
         "name": "db_query_tool",
         "payload": {
@@ -815,85 +845,6 @@
             "page": 1,
             "page_size": 1,
             "shop_id": 10
-          },
-          "result": {
-            "shop": {
-              "_load_line": 1,
-              "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-              "address": "Test Address",
-              "arcade_count": 1,
-              "arcades": [
-                {
-                  "coin": null,
-                  "comment": null,
-                  "eacoin": null,
-                  "id": null,
-                  "quantity": 2,
-                  "title_id": null,
-                  "title_name": "CHUNITHM",
-                  "version": null
-                }
-              ],
-              "city_code": "110100000000",
-              "city_name": "Beijing",
-              "collab": null,
-              "comment": null,
-              "county_code": "110101000000",
-              "county_name": "Dongcheng",
-              "created_at": null,
-              "ea_status": null,
-              "end_time": null,
-              "events": [],
-              "fav_count": null,
-              "image_thumb": null,
-              "latitude_gcj02": null,
-              "latitude_wgs84": 39.90923,
-              "locked": null,
-              "longitude_gcj02": null,
-              "longitude_wgs84": 116.397428,
-              "name": "Gamma Arcade",
-              "name_pinyin": null,
-              "option1": null,
-              "option2": null,
-              "option3": null,
-              "option4": null,
-              "option5": null,
-              "pay_type": null,
-              "price": null,
-              "province_code": "110000000000",
-              "province_name": "Beijing",
-              "raw": {
-                "address": "Test Address",
-                "arcades": [
-                  {
-                    "quantity": 2,
-                    "title_name": "CHUNITHM"
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "latitude_wgs84": 39.90923,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "updated_at": "<volatile>"
-              },
-              "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
-              "start_time": null,
-              "status": null,
-              "transport": null,
-              "type": null,
-              "updated_at": "<volatile>",
-              "url": null
-            }
           },
           "status": "completed"
         },
@@ -960,9 +911,6 @@
           },
           "arguments": {
             "province_code": "110000000000"
-          },
-          "result": {
-            "provider": "amap"
           },
           "status": "completed"
         },
@@ -1057,61 +1005,6 @@
             },
             "provider": "amap"
           },
-          "result": {
-            "route": {
-              "degraded": false,
-              "destination": {
-                "coord_system": "gcj02",
-                "lat": 39.905,
-                "lng": 116.32,
-                "precision": "approx",
-                "source": "route"
-              },
-              "distance_m": 1350,
-              "duration_s": 960,
-              "hint": null,
-              "mode": "walking",
-              "origin": {
-                "coord_system": "gcj02",
-                "lat": 39.9,
-                "lng": 116.3,
-                "precision": "approx",
-                "source": "client"
-              },
-              "polyline": [
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.9,
-                  "lng": 116.3,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.905,
-                  "lng": 116.32,
-                  "precision": "approx",
-                  "source": "route"
-                }
-              ],
-              "provider": "amap",
-              "route_kind": "provider"
-            }
-          },
           "status": "completed"
         },
         "role": "tool",
@@ -1149,7 +1042,7 @@
       {
         "agent": "main_agent",
         "call_id": "w1",
-        "content": "{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"result\": {\"summary\": \"route ready\", \"destination\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}, \"route\": {\"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"origin\": {\"lng\": 116.3, \"lat\": 39.9, \"coord_system\": \"gcj02\", \"source\": \"client\", \"precision\": \"approx\"}, \"destination\": {\"lng\": 116.32, \"lat\": 39.905, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, \"polyline\": [{\"lng\": 116.3, \"lat\": 39.9, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.31, \"lat\": 39.901, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.31, \"lat\": 39.901, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.32, \"lat\": 39.905, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}], \"hint\": null, \"degraded\": false, \"route_kind\": \"provider\"}, \"provider\": \"amap\", \"needs_clarification\": false, \"missing_fields\": []}, \"artifacts\": {\"shop\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}, \"route\": {\"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960, \"origin\": {\"lng\": 116.3, \"lat\": 39.9, \"coord_system\": \"gcj02\", \"source\": \"client\", \"precision\": \"approx\"}, \"destination\": {\"lng\": 116.32, \"lat\": 39.905, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, \"polyline\": [{\"lng\": 116.3, \"lat\": 39.9, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.31, \"lat\": 39.901, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.31, \"lat\": 39.901, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}, {\"lng\": 116.32, \"lat\": 39.905, \"coord_system\": \"gcj02\", \"source\": \"route\", \"precision\": \"approx\"}], \"hint\": null, \"degraded\": false, \"route_kind\": \"provider\"}, \"destination\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"source_id\": 10, \"source_url\": \"https://map.bemanicn.com/s/10\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}}, \"missing_fields\": [], \"error\": null, \"task\": \"从起点步行到 Gamma Arcade\", \"task_preview\": \"从起点步行到 Gamma Arcade\", \"usage\": {\"calls\": 4, \"input_tokens\": 0, \"output_tokens\": 0, \"cached_input_tokens\": 0, \"reasoning_tokens\": 0, \"usage_missing\": 4}}",
+        "content": "{\"worker\": \"navigation_worker\", \"run_id\": \"<wrk1>\", \"status\": \"completed\", \"summary\": \"route ready\", \"result\": {\"destination\": {\"id\": 10, \"name\": \"Gamma Arcade\", \"province_name\": \"Beijing\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"arcade_count\": 1}, \"route\": {\"provider\": \"amap\", \"mode\": \"walking\", \"distance_m\": 1350, \"duration_s\": 960}, \"provider\": \"amap\"}, \"artifacts\": [\"destination\", \"route\", \"shop\"], \"missing_fields\": [], \"error\": null, \"task\": \"从起点步行到 Gamma Arcade\", \"task_preview\": \"从起点步行到 Gamma Arcade\", \"usage\": {\"calls\": 4, \"input_tokens\": 0, \"output_tokens\": 0, \"cached_input_tokens\": 0, \"reasoning_tokens\": 0, \"usage_missing\": 4}}",
         "created_at": "<volatile>",
         "name": "invoke_worker",
         "payload": {
@@ -1169,369 +1062,6 @@
           },
           "arguments": {
             "task": "从起点步行到 Gamma Arcade",
-            "worker": "navigation_worker"
-          },
-          "result": {
-            "artifacts": {
-              "destination": {
-                "_load_line": 1,
-                "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-                "address": "Test Address",
-                "arcade_count": 1,
-                "arcades": [
-                  {
-                    "coin": null,
-                    "comment": null,
-                    "eacoin": null,
-                    "id": null,
-                    "quantity": 2,
-                    "title_id": null,
-                    "title_name": "CHUNITHM",
-                    "version": null
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "collab": null,
-                "comment": null,
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "created_at": null,
-                "ea_status": null,
-                "end_time": null,
-                "events": [],
-                "fav_count": null,
-                "image_thumb": null,
-                "latitude_gcj02": null,
-                "latitude_wgs84": 39.90923,
-                "locked": null,
-                "longitude_gcj02": null,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "name_pinyin": null,
-                "option1": null,
-                "option2": null,
-                "option3": null,
-                "option4": null,
-                "option5": null,
-                "pay_type": null,
-                "price": null,
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "raw": {
-                  "address": "Test Address",
-                  "arcades": [
-                    {
-                      "quantity": 2,
-                      "title_name": "CHUNITHM"
-                    }
-                  ],
-                  "city_code": "110100000000",
-                  "city_name": "Beijing",
-                  "county_code": "110101000000",
-                  "county_name": "Dongcheng",
-                  "latitude_wgs84": 39.90923,
-                  "longitude_wgs84": 116.397428,
-                  "name": "Gamma Arcade",
-                  "province_code": "110000000000",
-                  "province_name": "Beijing",
-                  "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
-                  "updated_at": "<volatile>"
-                },
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "start_time": null,
-                "status": null,
-                "transport": null,
-                "type": null,
-                "updated_at": "<volatile>",
-                "url": null
-              },
-              "route": {
-                "degraded": false,
-                "destination": {
-                  "coord_system": "gcj02",
-                  "lat": 39.905,
-                  "lng": 116.32,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                "distance_m": 1350,
-                "duration_s": 960,
-                "hint": null,
-                "mode": "walking",
-                "origin": {
-                  "coord_system": "gcj02",
-                  "lat": 39.9,
-                  "lng": 116.3,
-                  "precision": "approx",
-                  "source": "client"
-                },
-                "polyline": [
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.9,
-                    "lng": 116.3,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.901,
-                    "lng": 116.31,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.901,
-                    "lng": 116.31,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.905,
-                    "lng": 116.32,
-                    "precision": "approx",
-                    "source": "route"
-                  }
-                ],
-                "provider": "amap",
-                "route_kind": "provider"
-              },
-              "shop": {
-                "_load_line": 1,
-                "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-                "address": "Test Address",
-                "arcade_count": 1,
-                "arcades": [
-                  {
-                    "coin": null,
-                    "comment": null,
-                    "eacoin": null,
-                    "id": null,
-                    "quantity": 2,
-                    "title_id": null,
-                    "title_name": "CHUNITHM",
-                    "version": null
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "collab": null,
-                "comment": null,
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "created_at": null,
-                "ea_status": null,
-                "end_time": null,
-                "events": [],
-                "fav_count": null,
-                "image_thumb": null,
-                "latitude_gcj02": null,
-                "latitude_wgs84": 39.90923,
-                "locked": null,
-                "longitude_gcj02": null,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "name_pinyin": null,
-                "option1": null,
-                "option2": null,
-                "option3": null,
-                "option4": null,
-                "option5": null,
-                "pay_type": null,
-                "price": null,
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "raw": {
-                  "address": "Test Address",
-                  "arcades": [
-                    {
-                      "quantity": 2,
-                      "title_name": "CHUNITHM"
-                    }
-                  ],
-                  "city_code": "110100000000",
-                  "city_name": "Beijing",
-                  "county_code": "110101000000",
-                  "county_name": "Dongcheng",
-                  "latitude_wgs84": 39.90923,
-                  "longitude_wgs84": 116.397428,
-                  "name": "Gamma Arcade",
-                  "province_code": "110000000000",
-                  "province_name": "Beijing",
-                  "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
-                  "updated_at": "<volatile>"
-                },
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "start_time": null,
-                "status": null,
-                "transport": null,
-                "type": null,
-                "updated_at": "<volatile>",
-                "url": null
-              }
-            },
-            "error": null,
-            "missing_fields": [],
-            "result": {
-              "destination": {
-                "_load_line": 1,
-                "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-                "address": "Test Address",
-                "arcade_count": 1,
-                "arcades": [
-                  {
-                    "coin": null,
-                    "comment": null,
-                    "eacoin": null,
-                    "id": null,
-                    "quantity": 2,
-                    "title_id": null,
-                    "title_name": "CHUNITHM",
-                    "version": null
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "collab": null,
-                "comment": null,
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "created_at": null,
-                "ea_status": null,
-                "end_time": null,
-                "events": [],
-                "fav_count": null,
-                "image_thumb": null,
-                "latitude_gcj02": null,
-                "latitude_wgs84": 39.90923,
-                "locked": null,
-                "longitude_gcj02": null,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "name_pinyin": null,
-                "option1": null,
-                "option2": null,
-                "option3": null,
-                "option4": null,
-                "option5": null,
-                "pay_type": null,
-                "price": null,
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "raw": {
-                  "address": "Test Address",
-                  "arcades": [
-                    {
-                      "quantity": 2,
-                      "title_name": "CHUNITHM"
-                    }
-                  ],
-                  "city_code": "110100000000",
-                  "city_name": "Beijing",
-                  "county_code": "110101000000",
-                  "county_name": "Dongcheng",
-                  "latitude_wgs84": 39.90923,
-                  "longitude_wgs84": 116.397428,
-                  "name": "Gamma Arcade",
-                  "province_code": "110000000000",
-                  "province_name": "Beijing",
-                  "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
-                  "updated_at": "<volatile>"
-                },
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "start_time": null,
-                "status": null,
-                "transport": null,
-                "type": null,
-                "updated_at": "<volatile>",
-                "url": null
-              },
-              "missing_fields": [],
-              "needs_clarification": false,
-              "provider": "amap",
-              "route": {
-                "degraded": false,
-                "destination": {
-                  "coord_system": "gcj02",
-                  "lat": 39.905,
-                  "lng": 116.32,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                "distance_m": 1350,
-                "duration_s": 960,
-                "hint": null,
-                "mode": "walking",
-                "origin": {
-                  "coord_system": "gcj02",
-                  "lat": 39.9,
-                  "lng": 116.3,
-                  "precision": "approx",
-                  "source": "client"
-                },
-                "polyline": [
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.9,
-                    "lng": 116.3,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.901,
-                    "lng": 116.31,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.901,
-                    "lng": 116.31,
-                    "precision": "approx",
-                    "source": "route"
-                  },
-                  {
-                    "coord_system": "gcj02",
-                    "lat": 39.905,
-                    "lng": 116.32,
-                    "precision": "approx",
-                    "source": "route"
-                  }
-                ],
-                "provider": "amap",
-                "route_kind": "provider"
-              },
-              "summary": "route ready"
-            },
-            "run_id": "<wrk1>",
-            "status": "completed",
-            "summary": "route ready",
-            "task": "从起点步行到 Gamma Arcade",
-            "task_preview": "从起点步行到 Gamma Arcade",
-            "usage": {
-              "cached_input_tokens": 0,
-              "calls": 4,
-              "input_tokens": 0,
-              "output_tokens": 0,
-              "reasoning_tokens": 0,
-              "usage_missing": 4
-            },
             "worker": "navigation_worker"
           },
           "status": "completed"
@@ -1600,6 +1130,7 @@
               "city_name": "Beijing",
               "collab": null,
               "comment": null,
+              "country_code": null,
               "county_code": "110101000000",
               "county_name": "Dongcheng",
               "created_at": null,
@@ -1607,6 +1138,7 @@
               "end_time": null,
               "events": [],
               "fav_count": null,
+              "id": 10,
               "image_thumb": null,
               "latitude_gcj02": null,
               "latitude_wgs84": 39.90923,
@@ -1615,6 +1147,7 @@
               "longitude_wgs84": 116.397428,
               "name": "Gamma Arcade",
               "name_pinyin": null,
+              "opening_hours": null,
               "option1": null,
               "option2": null,
               "option3": null,
@@ -1642,13 +1175,10 @@
                 "province_code": "110000000000",
                 "province_name": "Beijing",
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "updated_at": "<volatile>"
               },
+              "region_path": [],
               "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
               "start_time": null,
               "status": null,
               "transport": null,
@@ -1731,6 +1261,7 @@
                 "city_name": "Beijing",
                 "collab": null,
                 "comment": null,
+                "country_code": null,
                 "county_code": "110101000000",
                 "county_name": "Dongcheng",
                 "created_at": null,
@@ -1738,6 +1269,7 @@
                 "end_time": null,
                 "events": [],
                 "fav_count": null,
+                "id": 10,
                 "image_thumb": null,
                 "latitude_gcj02": null,
                 "latitude_wgs84": 39.90923,
@@ -1746,6 +1278,7 @@
                 "longitude_wgs84": 116.397428,
                 "name": "Gamma Arcade",
                 "name_pinyin": null,
+                "opening_hours": null,
                 "option1": null,
                 "option2": null,
                 "option3": null,
@@ -1773,13 +1306,10 @@
                   "province_code": "110000000000",
                   "province_name": "Beijing",
                   "source": "bemanicn",
-                  "source_id": 10,
-                  "source_url": "https://map.bemanicn.com/s/10",
                   "updated_at": "<volatile>"
                 },
+                "region_path": [],
                 "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
                 "start_time": null,
                 "status": null,
                 "transport": null,
@@ -1850,6 +1380,7 @@
           "city_name": "Beijing",
           "collab": null,
           "comment": null,
+          "country_code": null,
           "county_code": "110101000000",
           "county_name": "Dongcheng",
           "created_at": null,
@@ -1857,6 +1388,7 @@
           "end_time": null,
           "events": [],
           "fav_count": null,
+          "id": 10,
           "image_thumb": null,
           "latitude_gcj02": null,
           "latitude_wgs84": 39.90923,
@@ -1865,6 +1397,7 @@
           "longitude_wgs84": 116.397428,
           "name": "Gamma Arcade",
           "name_pinyin": null,
+          "opening_hours": null,
           "option1": null,
           "option2": null,
           "option3": null,
@@ -1892,13 +1425,10 @@
             "province_code": "110000000000",
             "province_name": "Beijing",
             "source": "bemanicn",
-            "source_id": 10,
-            "source_url": "https://map.bemanicn.com/s/10",
             "updated_at": "<volatile>"
           },
+          "region_path": [],
           "source": "bemanicn",
-          "source_id": 10,
-          "source_url": "https://map.bemanicn.com/s/10",
           "start_time": null,
           "status": null,
           "transport": null,
@@ -1980,6 +1510,7 @@
           "city_name": "Beijing",
           "collab": null,
           "comment": null,
+          "country_code": null,
           "county_code": "110101000000",
           "county_name": "Dongcheng",
           "created_at": null,
@@ -1987,6 +1518,7 @@
           "end_time": null,
           "events": [],
           "fav_count": null,
+          "id": 10,
           "image_thumb": null,
           "latitude_gcj02": null,
           "latitude_wgs84": 39.90923,
@@ -1995,6 +1527,7 @@
           "longitude_wgs84": 116.397428,
           "name": "Gamma Arcade",
           "name_pinyin": null,
+          "opening_hours": null,
           "option1": null,
           "option2": null,
           "option3": null,
@@ -2022,13 +1555,10 @@
             "province_code": "110000000000",
             "province_name": "Beijing",
             "source": "bemanicn",
-            "source_id": 10,
-            "source_url": "https://map.bemanicn.com/s/10",
             "updated_at": "<volatile>"
           },
+          "region_path": [],
           "source": "bemanicn",
-          "source_id": 10,
-          "source_url": "https://map.bemanicn.com/s/10",
           "start_time": null,
           "status": null,
           "transport": null,
@@ -2081,352 +1611,30 @@
       },
       "worker_runs": [
         {
-          "artifacts": {
-            "destination": {
-              "_load_line": 1,
-              "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-              "address": "Test Address",
-              "arcade_count": 1,
-              "arcades": [
-                {
-                  "coin": null,
-                  "comment": null,
-                  "eacoin": null,
-                  "id": null,
-                  "quantity": 2,
-                  "title_id": null,
-                  "title_name": "CHUNITHM",
-                  "version": null
-                }
-              ],
-              "city_code": "110100000000",
-              "city_name": "Beijing",
-              "collab": null,
-              "comment": null,
-              "county_code": "110101000000",
-              "county_name": "Dongcheng",
-              "created_at": null,
-              "ea_status": null,
-              "end_time": null,
-              "events": [],
-              "fav_count": null,
-              "image_thumb": null,
-              "latitude_gcj02": null,
-              "latitude_wgs84": 39.90923,
-              "locked": null,
-              "longitude_gcj02": null,
-              "longitude_wgs84": 116.397428,
-              "name": "Gamma Arcade",
-              "name_pinyin": null,
-              "option1": null,
-              "option2": null,
-              "option3": null,
-              "option4": null,
-              "option5": null,
-              "pay_type": null,
-              "price": null,
-              "province_code": "110000000000",
-              "province_name": "Beijing",
-              "raw": {
-                "address": "Test Address",
-                "arcades": [
-                  {
-                    "quantity": 2,
-                    "title_name": "CHUNITHM"
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "latitude_wgs84": 39.90923,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "updated_at": "<volatile>"
-              },
-              "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
-              "start_time": null,
-              "status": null,
-              "transport": null,
-              "type": null,
-              "updated_at": "<volatile>",
-              "url": null
-            },
-            "route": {
-              "degraded": false,
-              "destination": {
-                "coord_system": "gcj02",
-                "lat": 39.905,
-                "lng": 116.32,
-                "precision": "approx",
-                "source": "route"
-              },
-              "distance_m": 1350,
-              "duration_s": 960,
-              "hint": null,
-              "mode": "walking",
-              "origin": {
-                "coord_system": "gcj02",
-                "lat": 39.9,
-                "lng": 116.3,
-                "precision": "approx",
-                "source": "client"
-              },
-              "polyline": [
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.9,
-                  "lng": 116.3,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.905,
-                  "lng": 116.32,
-                  "precision": "approx",
-                  "source": "route"
-                }
-              ],
-              "provider": "amap",
-              "route_kind": "provider"
-            },
-            "shop": {
-              "_load_line": 1,
-              "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
-              "address": "Test Address",
-              "arcade_count": 1,
-              "arcades": [
-                {
-                  "coin": null,
-                  "comment": null,
-                  "eacoin": null,
-                  "id": null,
-                  "quantity": 2,
-                  "title_id": null,
-                  "title_name": "CHUNITHM",
-                  "version": null
-                }
-              ],
-              "city_code": "110100000000",
-              "city_name": "Beijing",
-              "collab": null,
-              "comment": null,
-              "county_code": "110101000000",
-              "county_name": "Dongcheng",
-              "created_at": null,
-              "ea_status": null,
-              "end_time": null,
-              "events": [],
-              "fav_count": null,
-              "image_thumb": null,
-              "latitude_gcj02": null,
-              "latitude_wgs84": 39.90923,
-              "locked": null,
-              "longitude_gcj02": null,
-              "longitude_wgs84": 116.397428,
-              "name": "Gamma Arcade",
-              "name_pinyin": null,
-              "option1": null,
-              "option2": null,
-              "option3": null,
-              "option4": null,
-              "option5": null,
-              "pay_type": null,
-              "price": null,
-              "province_code": "110000000000",
-              "province_name": "Beijing",
-              "raw": {
-                "address": "Test Address",
-                "arcades": [
-                  {
-                    "quantity": 2,
-                    "title_name": "CHUNITHM"
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "latitude_wgs84": 39.90923,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "updated_at": "<volatile>"
-              },
-              "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
-              "start_time": null,
-              "status": null,
-              "transport": null,
-              "type": null,
-              "updated_at": "<volatile>",
-              "url": null
-            }
-          },
+          "artifacts": [
+            "destination",
+            "route",
+            "shop"
+          ],
           "error": null,
           "missing_fields": [],
           "result": {
             "destination": {
-              "_load_line": 1,
-              "_search_blob": "gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  ",
               "address": "Test Address",
               "arcade_count": 1,
-              "arcades": [
-                {
-                  "coin": null,
-                  "comment": null,
-                  "eacoin": null,
-                  "id": null,
-                  "quantity": 2,
-                  "title_id": null,
-                  "title_name": "CHUNITHM",
-                  "version": null
-                }
-              ],
-              "city_code": "110100000000",
               "city_name": "Beijing",
-              "collab": null,
-              "comment": null,
-              "county_code": "110101000000",
               "county_name": "Dongcheng",
-              "created_at": null,
-              "ea_status": null,
-              "end_time": null,
-              "events": [],
-              "fav_count": null,
-              "image_thumb": null,
-              "latitude_gcj02": null,
-              "latitude_wgs84": 39.90923,
-              "locked": null,
-              "longitude_gcj02": null,
-              "longitude_wgs84": 116.397428,
+              "id": 10,
               "name": "Gamma Arcade",
-              "name_pinyin": null,
-              "option1": null,
-              "option2": null,
-              "option3": null,
-              "option4": null,
-              "option5": null,
-              "pay_type": null,
-              "price": null,
-              "province_code": "110000000000",
-              "province_name": "Beijing",
-              "raw": {
-                "address": "Test Address",
-                "arcades": [
-                  {
-                    "quantity": 2,
-                    "title_name": "CHUNITHM"
-                  }
-                ],
-                "city_code": "110100000000",
-                "city_name": "Beijing",
-                "county_code": "110101000000",
-                "county_name": "Dongcheng",
-                "latitude_wgs84": 39.90923,
-                "longitude_wgs84": 116.397428,
-                "name": "Gamma Arcade",
-                "province_code": "110000000000",
-                "province_name": "Beijing",
-                "source": "bemanicn",
-                "source_id": 10,
-                "source_url": "https://map.bemanicn.com/s/10",
-                "updated_at": "<volatile>"
-              },
-              "source": "bemanicn",
-              "source_id": 10,
-              "source_url": "https://map.bemanicn.com/s/10",
-              "start_time": null,
-              "status": null,
-              "transport": null,
-              "type": null,
-              "updated_at": "<volatile>",
-              "url": null
+              "province_name": "Beijing"
             },
-            "missing_fields": [],
-            "needs_clarification": false,
             "provider": "amap",
             "route": {
-              "degraded": false,
-              "destination": {
-                "coord_system": "gcj02",
-                "lat": 39.905,
-                "lng": 116.32,
-                "precision": "approx",
-                "source": "route"
-              },
               "distance_m": 1350,
               "duration_s": 960,
-              "hint": null,
               "mode": "walking",
-              "origin": {
-                "coord_system": "gcj02",
-                "lat": 39.9,
-                "lng": 116.3,
-                "precision": "approx",
-                "source": "client"
-              },
-              "polyline": [
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.9,
-                  "lng": 116.3,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.901,
-                  "lng": 116.31,
-                  "precision": "approx",
-                  "source": "route"
-                },
-                {
-                  "coord_system": "gcj02",
-                  "lat": 39.905,
-                  "lng": 116.32,
-                  "precision": "approx",
-                  "source": "route"
-                }
-              ],
-              "provider": "amap",
-              "route_kind": "provider"
-            },
-            "summary": "route ready"
+              "provider": "amap"
+            }
           },
           "run_id": "<wrk1>",
           "status": "completed",

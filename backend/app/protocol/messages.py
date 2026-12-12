@@ -11,7 +11,7 @@ from app.session.models import RunStatus
 
 IntentType = Literal["search_nearby", "navigate", "search"]
 ChatRoleType = Literal["user", "assistant", "tool"]
-ProviderType = Literal["amap", "google", "none"]
+ProviderType = Literal["amap", "tomtom", "geoapify", "google", "none"]
 ChatSessionStatusType = Literal["idle", "running", "completed", "failed"]
 CoordSystemType = Literal["gcj02", "wgs84"]
 GeoSourceType = Literal["catalog", "geocode", "client", "route"]
@@ -21,8 +21,9 @@ GeoPrecisionType = Literal["exact", "approx"]
 class Location(BaseModel):
     """Client-side location DTO."""
 
-    lng: float = Field(..., description="Longitude in WGS84.")
-    lat: float = Field(..., description="Latitude in WGS84.")
+    lng: float = Field(..., description="Longitude in WGS84 unless coord_system says otherwise.")
+    lat: float = Field(..., description="Latitude in WGS84 unless coord_system says otherwise.")
+    coord_system: CoordSystemType | None = None
 
 
 class GeoPoint(BaseModel):
@@ -63,6 +64,7 @@ class ClientLocationContext(BaseModel):
     lng: float = Field(..., description="Longitude in WGS84.")
     lat: float = Field(..., description="Latitude in WGS84.")
     accuracy_m: float | None = Field(default=None, ge=0, description="Browser-reported accuracy in meters.")
+    country_code: str | None = None
     province: str | None = None
     city: str | None = None
     district: str | None = None
@@ -86,6 +88,13 @@ class ReverseGeocodeResponse(ClientLocationContext):
     resolved: bool = False
 
 
+class ArcadeTitleSummaryDto(BaseModel):
+    """Compact title item included in arcade list summaries."""
+
+    title_name: str
+    quantity: int | None = None
+
+
 class ArcadeTitleDto(BaseModel):
     """Title machine item under a single shop."""
 
@@ -99,12 +108,20 @@ class ArcadeTitleDto(BaseModel):
     comment: str | None = None
 
 
+class ArcadeOpeningHoursDto(BaseModel):
+    """Opening interval for one weekday; ``close`` may be ``"+1 HH:MM"`` (next day)."""
+
+    day: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    open: str
+    close: str
+
+
 class ArcadeShopSummaryDto(BaseModel):
     """Summary representation for listing/search APIs."""
 
+    id: int
     source: str
-    source_id: int
-    source_url: str
+    country_code: str | None = None
     name: str
     name_pinyin: str | None = None
     address: str | None = None
@@ -121,11 +138,13 @@ class ArcadeShopSummaryDto(BaseModel):
     locked: int | str | None = None
     ea_status: int | str | None = None
     price: str | int | float | None = None
-    start_time: int | str | None = None
-    end_time: int | str | None = None
+    # Hours as numbers; fractions are minutes (23.5 = 23:30) and values past 24 run into the next day.
+    start_time: int | float | str | None = None
+    end_time: int | float | str | None = None
     fav_count: int | None = None
     updated_at: str | None = None
     arcade_count: int = 0
+    titles: list[ArcadeTitleSummaryDto] = Field(default_factory=list)
     distance_m: int | None = None
     geo: ArcadeGeoDto | None = None
 
@@ -134,7 +153,9 @@ class ArcadeShopDetailDto(ArcadeShopSummaryDto):
     """Detailed shop payload including titles/raw optional metadata."""
 
     comment: str | None = None
+    comment_html: str | None = None
     url: str | None = None
+    opening_hours: list[ArcadeOpeningHoursDto] | None = None
     image_thumb: dict[str, Any] | None = None
     events: list[dict[str, Any]] = Field(default_factory=list)
     arcades: list[ArcadeTitleDto] = Field(default_factory=list)
@@ -152,11 +173,21 @@ class PagedArcadeResponse(BaseModel):
     total_pages: int
 
 
+class CountryItemDto(BaseModel):
+    """Standardized country/region item with localized names and shop count."""
+
+    code: str
+    name: str
+    name_en: str | None = None
+    count: int = 0
+
+
 class RegionItemDto(BaseModel):
     """Standardized region item for province/city/county endpoints."""
 
     code: str
     name: str
+    count: int | None = None
 
 
 class RouteSummaryDto(BaseModel):

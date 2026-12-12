@@ -9,17 +9,23 @@ export type MapAction = {
   emphasis?: "primary" | "secondary";
 };
 
-export function MapActionBar({ actions }: { actions: MapAction[] }) {
+export function MapActionBar({ actions, compact = false }: { actions: MapAction[]; compact?: boolean }) {
   if (!actions.length) {
     return null;
   }
 
   return (
-    <div className="flex flex-wrap gap-2 py-1">
+    <div className={compact ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2 py-1"}>
       {actions.map((action) => {
         const primary = action.emphasis === "primary";
         return (
-          <Button key={action.key} asChild variant={primary ? "default" : "outline"} className={primary ? undefined : "bg-card"}>
+          <Button
+            key={action.key}
+            asChild
+            size={compact ? "xs" : "default"}
+            variant={primary ? "default" : "outline"}
+            className={primary ? undefined : "bg-card"}
+          >
             <a href={action.href} target="_blank" rel="noreferrer" data-testid={`map-action-${action.key}`}>
               {primary ? <Navigation aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
               {action.label}

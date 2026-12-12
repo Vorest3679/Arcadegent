@@ -36,17 +36,19 @@ from app.agent.tools.registry import ToolRegistry
 from app.agent_host.llm import resolve_llm_config
 from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
-from app.domain.arcade.plugin import ArcadePlugin
+from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
-from app.infra.db.local import LocalArcadeStore
+from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
 from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
-from app.services.amap_reverse_geocoder import AMapReverseGeocoder
-from app.services.arcade_geo_resolver import ArcadeGeoResolver
-from app.services.arcade_payload_mapper import ArcadePayloadMapper
-from app.services.chat_rate_limit import ChatRateLimiter
-from app.services.chat_run_service import ChatRunService
-from app.services.chat_session_detail import ChatSessionDetailService
+from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
+from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
+from app.services.chat.chat_rate_limit import ChatRateLimiter
+from app.services.chat.chat_run_service import ChatRunService
+from app.services.chat.chat_session_detail import ChatSessionDetailService
+from app.services.geo.global_reverse_geocoder import CompositeReverseGeocoder
+from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
+from app.services.speech.rate_limit import SpeechRateLimiter
 from app.session.run_log import RunLog
 from app.session.runs import RunManager
 
@@ -68,7 +70,7 @@ class AppContainer:
     run_log: RunLog
     run_manager: RunManager
     session_store: SessionStateRepository
-    reverse_geocoder: AMapReverseGeocoder
+    reverse_geocoder: CompositeReverseGeocoder
     arcade_geo_resolver: ArcadeGeoResolver
     arcade_payload_mapper: ArcadePayloadMapper
     chat_session_detail: ChatSessionDetailService
@@ -77,7 +79,10 @@ class AppContainer:
     plugin_set: PluginSet
     react_runtime: ReactRuntime
     chat_runs: ChatRunService
+    speech_asr: DeepSeekAsrClient
+    session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
+    speech_rate_limiter: SpeechRateLimiter = field(default_factory=SpeechRateLimiter)
 
 
 def build_container(
@@ -106,10 +111,15 @@ def build_container(
     run_log = RunLog(max_events_per_run=settings.replay_buffer_size)
     run_manager = RunManager(log=run_log)
     provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(resolve_llm_config(settings))
-    arcade = build_arcade_services(settings, payload_mapper=arcade_payload_mapper)
-
     configs = _resolve_plugin_configs(settings, plugin_configs)
     require_enabled_plugins(configs, REQUIRED_PLUGINS)
+    arcade_config = cast(ArcadeConfig, configs["arcade"])
+    arcade = build_arcade_services(
+        settings,
+        payload_mapper=arcade_payload_mapper,
+        global_map_overrides=arcade_config.global_map.explicit_overrides(),
+    )
+
     resources = resolve_plugin_resources(PLUGIN_TYPES, configs)
     core_config = cast(CoreConfig, configs["core"])
     skill_registry = SkillRegistry(
@@ -129,6 +139,9 @@ def build_container(
             normalizers=collect_mcp_normalizers(resources),
         )
     session_store = session_store if session_store is not None else _build_session_repository(settings)
+    session_storage_backend = (
+        "memory" if isinstance(session_store, InMemorySessionStateRepository) else "supabase"
+    )
     artifact_sink = ArtifactSink()
 
     plugins: dict[str, Plugin] = {
@@ -138,6 +151,7 @@ def build_container(
             payload_mapper=arcade.payload_mapper,
             artifact_sink=artifact_sink,
             mcp_tool_gateway=mcp_tool_gateway,
+            global_map_config=arcade.global_map,
         ),
     }
     plugin_set = install_configured(
@@ -181,6 +195,13 @@ def build_container(
         runs=run_manager,
         session_store=session_store,
     )
+    speech_asr = DeepSeekAsrClient(
+        AsrConfig(
+            api_key=settings.asr_api_key if settings.asr_enabled else "",
+            base_url=settings.asr_base_url,
+            timeout_seconds=settings.asr_timeout_seconds,
+        )
+    )
     return AppContainer(
         settings=settings,
         store=store,
@@ -196,6 +217,9 @@ def build_container(
         plugin_set=plugin_set,
         react_runtime=react_runtime,
         chat_runs=chat_runs,
+        speech_asr=speech_asr,
+        session_storage_backend=session_storage_backend,
+        speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
     )
 
 
@@ -213,9 +237,16 @@ def _resolve_plugin_configs(
 
 
 def _build_session_repository(settings: Settings) -> SessionStateRepository:
-    if not settings.supabase_url or not settings.supabase_service_role_key:
+    mode = settings.session_storage
+    if mode == "memory":
+        return InMemorySessionStateRepository()
+    has_supabase = bool(settings.supabase_url and settings.supabase_service_role_key)
+    if mode == "auto" and not has_supabase:
+        return InMemorySessionStateRepository()
+    if not has_supabase:
         raise ValueError(
-            "supabase_session_store_config_required: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
+            "supabase_session_store_config_required: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY "
+            "when SESSION_STORAGE=supabase (or set SESSION_STORAGE=memory for ephemeral local sessions)"
         )
     return build_supabase_session_repository(
         SupabaseRepositoryConfig(

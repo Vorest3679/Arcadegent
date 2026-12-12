@@ -1,74 +1,170 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Loader2, MapPin, Search } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  SlidersHorizontal
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { CustomSelect, type SelectOptionItem } from "@/components/ui/select";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { buildPaginationRange, formatSortSummary } from "@/lib/arcade/browserUtils";
+import { DEFAULT_COUNTRY_CODE, getCountryDisplayName } from "@/lib/arcade/regions";
 import { cn } from "@/lib/utils";
-import { getArcadeGcjPoint } from "../../lib/amap/coords";
-import { useArcadeBrowserStore } from "../../stores/arcadeBrowserStore";
-import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "../../types";
-import { ARCADE_TITLE_OPTIONS } from "./titleOptions";
-
-function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
-      {children(id)}
-    </div>
-  );
-}
+import { type ArcadeFilterDraft, useArcadeBrowserStore } from "@/stores/arcadeBrowserStore";
+import type { ArcadeSortBy, ArcadeSummary, SortOrder } from "@/types";
+import { ArcadeActiveFilters } from "./ArcadeActiveFilters";
+import { ArcadeFilterSidebar } from "./ArcadeFilterSidebar";
+import { ArcadeMobileFilterSheet } from "./ArcadeMobileFilterSheet";
+import { ArcadeEmptyState, ArcadeResultCard, ArcadeResultSkeletonList } from "./ArcadeResultCard";
+import { ArcadeSearchBar } from "./ArcadeSearchBar";
+import { ArcadeTitleRail } from "./ArcadeTitleRail";
 
 type ArcadeSearchPanelProps = {
   pageHint: string;
   onSubmit: (event: FormEvent) => Promise<void>;
-  onSelectShop: (item: ArcadeSummary) => void;
+  onQuickSearch: (query: string) => Promise<void>;
+  onApplyFilters: (patch: ArcadeFilterDraft) => Promise<void>;
+  onReset: () => Promise<void>;
+  onOpenShop: (item: ArcadeSummary) => void;
   onSearchPage: (page: number) => void;
 };
 
 export function ArcadeSearchPanel({
   pageHint,
   onSubmit,
-  onSelectShop,
+  onQuickSearch,
+  onApplyFilters,
+  onReset,
+  onOpenShop,
   onSearchPage
 }: ArcadeSearchPanelProps) {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const sortSelectId = useId();
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+
+  const countries = useArcadeBrowserStore((state) => state.countries);
   const provinces = useArcadeBrowserStore((state) => state.provinces);
   const cities = useArcadeBrowserStore((state) => state.cities);
+  const countryCities = useArcadeBrowserStore((state) => state.countryCities);
   const counties = useArcadeBrowserStore((state) => state.counties);
   const shopName = useArcadeBrowserStore((state) => state.shopName);
   const titleName = useArcadeBrowserStore((state) => state.titleName);
+  const countryCode = useArcadeBrowserStore((state) => state.countryCode);
   const provinceCode = useArcadeBrowserStore((state) => state.provinceCode);
   const cityCode = useArcadeBrowserStore((state) => state.cityCode);
   const countyCode = useArcadeBrowserStore((state) => state.countyCode);
   const hasArcadesOnly = useArcadeBrowserStore((state) => state.hasArcadesOnly);
   const sortBy = useArcadeBrowserStore((state) => state.sortBy);
   const sortOrder = useArcadeBrowserStore((state) => state.sortOrder);
+  const recentSearches = useArcadeBrowserStore((state) => state.recentSearches);
+  const clientLocation = useArcadeBrowserStore((state) => state.clientLocation);
   const loading = useArcadeBrowserStore((state) => state.loading);
+  const hasLoaded = useArcadeBrowserStore((state) => state.hasLoaded);
   const error = useArcadeBrowserStore((state) => state.error);
   const paged = useArcadeBrowserStore((state) => state.paged);
-  const selectedSourceId = useArcadeBrowserStore((state) => state.selectedSourceId);
+
   const setShopName = useArcadeBrowserStore((state) => state.setShopName);
-  const setTitleName = useArcadeBrowserStore((state) => state.setTitleName);
-  const setProvinceCode = useArcadeBrowserStore((state) => state.setProvinceCode);
-  const setCityCode = useArcadeBrowserStore((state) => state.setCityCode);
-  const setCountyCode = useArcadeBrowserStore((state) => state.setCountyCode);
-  const setHasArcadesOnly = useArcadeBrowserStore((state) => state.setHasArcadesOnly);
-  const setSortBy = useArcadeBrowserStore((state) => state.setSortBy);
-  const setSortOrder = useArcadeBrowserStore((state) => state.setSortOrder);
+  const deleteRecentSearch = useArcadeBrowserStore((state) => state.deleteRecentSearch);
+  const clearRecentSearches = useArcadeBrowserStore((state) => state.clearRecentSearches);
+
   const totalPages = Math.max(1, paged.total_pages);
   const [pageInput, setPageInput] = useState(String(paged.page));
-  const sortHint =
-    sortBy === "title_quantity" && titleName
-      ? ` | ${titleName} ${sortOrder.toUpperCase()}`
-      : "";
 
   useEffect(() => {
     setPageInput(String(paged.page));
   }, [paged.page]);
+
+  const countryLabel = useMemo(() => {
+    if (countryCode === DEFAULT_COUNTRY_CODE) {
+      return "";
+    }
+    if (!countryCode) {
+      return "全球全部";
+    }
+    return getCountryDisplayName(countryCode, countries);
+  }, [countries, countryCode]);
+
+  const regionLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (provinceCode) {
+      parts.push(provinces.find((item) => item.code === provinceCode)?.name ?? provinceCode);
+    }
+    if (cityCode) {
+      const cityMatch =
+        cities.find((item) => item.code === cityCode)
+        ?? countryCities.find((item) => item.code === cityCode);
+      parts.push(cityMatch?.name ?? cityCode);
+    }
+    if (countyCode) {
+      parts.push(counties.find((item) => item.code === countyCode)?.name ?? countyCode);
+    }
+    return parts.filter((part, idx, arr) => arr.indexOf(part) === idx).join(" / ");
+  }, [provinces, cities, countryCities, counties, provinceCode, cityCode, countyCode]);
+
+  const activeLocationSummary = useMemo(() => {
+    const baseName = countryCode ? getCountryDisplayName(countryCode, countries) : "全球";
+    const leafRegion = regionLabel ? regionLabel.split(" / ").pop() ?? "" : "";
+    if (baseName && leafRegion) {
+      return `${baseName} · ${leafRegion}`;
+    }
+    return baseName;
+  }, [countries, countryCode, regionLabel]);
+
+  const activeFacetCount = useMemo(() => {
+    let count = 0;
+    if (countryCode !== DEFAULT_COUNTRY_CODE || provinceCode || cityCode) count += 1;
+    if (titleName) count += 1;
+    if (!hasArcadesOnly) count += 1;
+    return count;
+  }, [countryCode, provinceCode, cityCode, titleName, hasArcadesOnly]);
+
+  const hasCustomFilters = Boolean(
+    shopName.trim()
+    || titleName
+    || countryCode !== DEFAULT_COUNTRY_CODE
+    || provinceCode
+    || cityCode
+    || countyCode
+    || !hasArcadesOnly
+    || sortBy !== "default"
+    || sortOrder !== "desc"
+  );
+
+  const paginationItems = useMemo(
+    () => buildPaginationRange(paged.page, totalPages),
+    [paged.page, totalPages]
+  );
+
+  const desktopSortOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "default", label: "综合默认" },
+      { value: "distance", label: "距离优先" },
+      ...(titleName
+        ? [{ value: "title_quantity", label: `${titleName}机台数` }]
+        : []),
+      { value: "arcade_count", label: "游戏种类数" },
+      { value: "updated_at", label: "更新时间" }
+    ],
+    [titleName]
+  );
+
+  const mobileSortOptions = useMemo<SelectOptionItem[]>(
+    () => [
+      { value: "default", label: "综合默认" },
+      { value: "distance", label: "距离优先" },
+      { value: "arcade_count", label: "游戏种类数" },
+      ...(titleName
+        ? [{ value: "title_quantity", label: `${titleName}机台数` }]
+        : []),
+      { value: "updated_at", label: "最近更新" }
+    ],
+    [titleName]
+  );
 
   function submitPageInput(): void {
     const parsedPage = Number.parseInt(pageInput, 10);
@@ -94,186 +190,368 @@ export function ArcadeSearchPanel({
     }
   }
 
-  const regionSelect = (
-    id: string,
-    value: string,
-    onChange: (value: string) => void,
-    rows: { code: string; name: string }[],
-    disabled = false
-  ) => (
-    <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="bg-card">
-      <NativeSelectOption value="">全部</NativeSelectOption>
-      {rows.map((row) => (
-        <NativeSelectOption value={row.code} key={row.code}>
-          {row.name}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
-  );
+  function handleSortFieldChange(nextSort: ArcadeSortBy): void {
+    const nextOrder: SortOrder = nextSort === "distance"
+      ? "asc"
+      : sortBy === "distance"
+        ? "desc"
+        : sortOrder;
+    void onApplyFilters({ sortBy: nextSort, sortOrder: nextOrder });
+  }
+
+  function handleToggleSortOrder(): void {
+    const nextOrder: SortOrder = sortOrder === "desc" ? "asc" : "desc";
+    void onApplyFilters({ sortOrder: nextOrder });
+  }
+
+  function handleToggleNearby(): void {
+    if (sortBy === "distance") {
+      void onApplyFilters({ sortBy: "default", sortOrder: "desc" });
+    } else {
+      void onApplyFilters({ sortBy: "distance", sortOrder: "asc" });
+    }
+  }
+
+  const sortSummary = sortBy !== "default" ? formatSortSummary(sortBy, sortOrder, titleName) : "";
 
   return (
-    <Card className="gap-4 p-4 sm:p-5">
-      <form onSubmit={(event) => void onSubmit(event)} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="col-span-2">
-          <Field label="机厅名称">
-            {(id) => (
-              <Input id={id} value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="星际传奇" className="bg-card" />
-            )}
-          </Field>
+    <div className="flex min-w-0 flex-col gap-4">
+      <section className="grid min-w-0 gap-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="grid gap-0.5">
+            <h2 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              探索全球音游机厅
+            </h2>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              支持全球 {countries.length > 1 ? `${countries.length} 个国家与地区` : "多地区"} 检索，按目的地、热门游戏种类或店名快速发现机厅。
+            </p>
+          </div>
+          {hasLoaded ? (
+            <span className="hidden text-xs font-medium text-muted-foreground lg:inline">
+              共收录匹配结果 <b className="text-foreground">{paged.total}</b> 家
+            </span>
+          ) : null}
         </div>
-        <div className="col-span-2">
-          <Field label="机种">
-            {(id) => (
-              <NativeSelect
-                id={id}
-                data-testid="arcade-title-filter"
-                value={titleName}
-                onChange={(e) => setTitleName(e.target.value)}
+
+        <ArcadeSearchBar
+          value={shopName}
+          loading={loading}
+          recentSearches={recentSearches}
+          activeTitleName={titleName}
+          countries={countries}
+          countryCode={countryCode}
+          activeLocationSummary={activeLocationSummary}
+          clientLocation={clientLocation}
+          onChange={setShopName}
+          onSubmit={onSubmit}
+          onSelectRecent={(query) => void onQuickSearch(query)}
+          onDeleteRecent={deleteRecentSearch}
+          onClearRecent={clearRecentSearches}
+          onSelectTitleSuggestion={(selected) => {
+            void onApplyFilters({ titleName: selected, shopName: "" });
+          }}
+          onSelectDestination={(selection) => {
+            void onApplyFilters({
+              shopName: "",
+              countryCode: selection.countryCode,
+              provinceCode: selection.provinceCode ?? "",
+              cityCode: selection.cityCode ?? "",
+              countyCode: ""
+            });
+          }}
+        />
+
+        <ArcadeTitleRail
+          selectedTitle={titleName}
+          disabled={loading}
+          onSelectTitle={(nextTitle) => void onApplyFilters({ titleName: nextTitle })}
+        />
+      </section>
+
+      {!wide ? (
+        <div className="flex items-center gap-2" data-testid="arcade-mobile-toolbar">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setMobileFilterOpen(true)}
+            data-testid="arcade-mobile-filter-trigger"
+            className="h-9 rounded-xl bg-card/95 px-3"
+          >
+            <SlidersHorizontal className="size-3.5 text-primary" aria-hidden="true" />
+            <span>筛选</span>
+            {activeFacetCount > 0 ? (
+              <Badge variant="default" className="h-4.5 min-w-4.5 rounded-full px-1 text-[10px]">
+                {activeFacetCount}
+              </Badge>
+            ) : null}
+          </Button>
+
+          <Button
+            type="button"
+            variant={sortBy === "distance" ? "default" : "outline"}
+            size="sm"
+            disabled={loading}
+            onClick={handleToggleNearby}
+            className={cn("h-9 rounded-xl px-3", sortBy !== "distance" && "bg-card/95")}
+          >
+            <Compass className="size-3.5" aria-hidden="true" />
+            <span>离我最近</span>
+          </Button>
+
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            <label htmlFor={sortSelectId} className="sr-only">排序字段</label>
+            <CustomSelect
+              id={sortSelectId}
+              aria-label="排序字段"
+              size="sm"
+              value={sortBy}
+              options={mobileSortOptions}
+              onValueChange={(next) => handleSortFieldChange(next as ArcadeSortBy)}
+              className="h-9 w-32 rounded-xl bg-card/95 text-xs"
+              contentClassName="min-w-40"
+            />
+          </div>
+
+          <ArcadeMobileFilterSheet
+            open={mobileFilterOpen}
+            onOpenChange={setMobileFilterOpen}
+            countries={countries}
+            initialProvinces={provinces}
+            initialCities={cities}
+            initialCountryCities={countryCities}
+            initialCounties={counties}
+            countryCode={countryCode}
+            provinceCode={provinceCode}
+            cityCode={cityCode}
+            countyCode={countyCode}
+            titleName={titleName}
+            hasArcadesOnly={hasArcadesOnly}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onApply={(patch) => void onApplyFilters(patch)}
+            onReset={() => void onReset()}
+          />
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        {wide ? (
+          <ArcadeFilterSidebar
+            countries={countries}
+            provinces={provinces}
+            cities={cities}
+            countryCities={countryCities}
+            counties={counties}
+            countryCode={countryCode}
+            provinceCode={provinceCode}
+            cityCode={cityCode}
+            countyCode={countyCode}
+            titleName={titleName}
+            hasArcadesOnly={hasArcadesOnly}
+            activeFilterCount={activeFacetCount}
+            loading={loading}
+            onApplyPatch={(patch) => void onApplyFilters(patch)}
+            onReset={() => void onReset()}
+          />
+        ) : null}
+
+        <div className="min-w-0 flex-1 grid gap-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border bg-card/85 px-4 py-2.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">检索结果</span>
+              <span aria-hidden="true" className="text-border">|</span>
+              <span data-testid="arcade-result-summary">
+                {pageHint}
+                {sortSummary ? ` · ${sortSummary}` : ""}
+              </span>
+            </div>
+
+            {wide ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant={sortBy === "distance" ? "default" : "outline"}
+                  size="xs"
+                  disabled={loading}
+                  onClick={handleToggleNearby}
+                  className={cn("h-8 rounded-lg px-2.5", sortBy !== "distance" && "bg-background/70")}
+                >
+                  <Compass className="size-3.5" aria-hidden="true" />
+                  离我最近
+                </Button>
+
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor={sortSelectId} className="sr-only">排序字段</label>
+                  <CustomSelect
+                    id={sortSelectId}
+                    aria-label="排序字段"
+                    size="sm"
+                    value={sortBy}
+                    options={desktopSortOptions}
+                    onValueChange={(next) => handleSortFieldChange(next as ArcadeSortBy)}
+                    className="w-36 bg-background/70"
+                    contentClassName="min-w-44"
+                  />
+
+                  {sortBy !== "default" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={loading}
+                      onClick={handleToggleSortOrder}
+                      aria-label={`排序方向：${sortOrder === "desc" ? "降序" : "升序"}，点击切换`}
+                      title={sortOrder === "desc" ? "当前降序，点击切换升序" : "当前升序，点击切换降序"}
+                      className="h-8 rounded-lg bg-background/70 px-2"
+                    >
+                      {sortOrder === "desc" ? (
+                        <ArrowDownWideNarrow className="size-3.5 text-primary" aria-hidden="true" />
+                      ) : (
+                        <ArrowUpNarrowWide className="size-3.5 text-primary" aria-hidden="true" />
+                      )}
+                      <span>{sortOrder === "desc" ? "降序" : "升序"}</span>
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <ArcadeActiveFilters
+            shopName={shopName}
+            titleName={titleName}
+            countryLabel={countryLabel}
+            regionLabel={regionLabel}
+            hasArcadesOnly={hasArcadesOnly}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            disabled={loading}
+            onRemoveShopName={() => void onApplyFilters({ shopName: "" })}
+            onRemoveTitleName={() => void onApplyFilters({ titleName: "" })}
+            onRemoveCountry={() => void onApplyFilters({ countryCode: DEFAULT_COUNTRY_CODE, provinceCode: "", cityCode: "", countyCode: "" })}
+            onRemoveRegion={() => void onApplyFilters({ provinceCode: "", cityCode: "", countyCode: "" })}
+            onRestoreHasArcadesOnly={() => void onApplyFilters({ hasArcadesOnly: true })}
+            onResetSort={() => void onApplyFilters({ sortBy: "default", sortOrder: "desc" })}
+            onResetAll={() => void onReset()}
+          />
+
+          {error ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <span>{error}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="bg-card text-foreground"
+                onClick={() => onSearchPage(paged.page)}
+              >
+                重试
+              </Button>
+            </div>
+          ) : null}
+
+          {loading && !hasLoaded ? <ArcadeResultSkeletonList count={5} /> : null}
+
+          {!loading && hasLoaded && paged.items.length === 0 ? (
+            <ArcadeEmptyState
+              hasCustomFilters={hasCustomFilters}
+              onReset={() => void onReset()}
+              onSelectTitle={(selected) => void onApplyFilters({ titleName: selected, shopName: "", provinceCode: "" })}
+            />
+          ) : null}
+
+          {paged.items.length > 0 ? (
+            <ul
+              className={cn("grid gap-3 transition-opacity", loading && "opacity-60")}
+              data-testid="arcade-result-list"
+            >
+              {paged.items.map((item) => (
+                <li key={item.id ?? item.source_id ?? item.name}>
+                  <ArcadeResultCard
+                    item={item}
+                    countries={countries}
+                    highlightedTitle={titleName}
+                    onOpenShop={onOpenShop}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {hasLoaded && paged.total > 0 ? (
+            <nav
+              aria-label="分页导航"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/85 px-4 py-3 shadow-2xs"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={paged.page <= 1 || loading}
+                onClick={() => onSearchPage(Math.max(1, paged.page - 1))}
                 className="bg-card"
               >
-                <NativeSelectOption value="">全部</NativeSelectOption>
-                {ARCADE_TITLE_OPTIONS.map((title) => (
-                  <NativeSelectOption value={title} key={title}>
-                    {title}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          </Field>
-        </div>
-        <Field label="省份">{(id) => regionSelect(id, provinceCode, setProvinceCode, provinces)}</Field>
-        <Field label="城市">{(id) => regionSelect(id, cityCode, setCityCode, cities, !provinceCode)}</Field>
-        <Field label="区县">{(id) => regionSelect(id, countyCode, setCountyCode, counties, !cityCode)}</Field>
-        <Field label="排序字段">
-          {(id) => (
-            <NativeSelect id={id} value={sortBy} onChange={(e) => setSortBy(e.target.value as ArcadeSortBy)} className="bg-card">
-              <NativeSelectOption value="default">默认</NativeSelectOption>
-              <NativeSelectOption value="distance">距离</NativeSelectOption>
-              <NativeSelectOption value="title_quantity">指定机种机台数</NativeSelectOption>
-              <NativeSelectOption value="arcade_count">机种数</NativeSelectOption>
-              <NativeSelectOption value="updated_at">更新时间</NativeSelectOption>
-              <NativeSelectOption value="source_id">来源 ID</NativeSelectOption>
-            </NativeSelect>
-          )}
-        </Field>
-        <Field label="排序方向">
-          {(id) => (
-            <NativeSelect id={id} value={sortOrder} onChange={(e) => setSortOrder(e.target.value as SortOrder)} className="bg-card">
-              <NativeSelectOption value="desc">降序</NativeSelectOption>
-              <NativeSelectOption value="asc">升序</NativeSelectOption>
-            </NativeSelect>
-          )}
-        </Field>
-        <div className="col-span-2 flex items-center gap-2 self-end pb-2 sm:col-span-1">
-          <Checkbox
-            id="arcade-has-arcades"
-            checked={hasArcadesOnly}
-            onCheckedChange={(checked) => setHasArcadesOnly(checked === true)}
-          />
-          <Label htmlFor="arcade-has-arcades" className="font-normal">仅看有机台</Label>
-        </div>
-        <Button type="submit" disabled={loading} className="col-span-2 self-end sm:col-span-2">
-          {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
-          {loading ? "检索中..." : "检索"}
-        </Button>
-      </form>
+                <ChevronLeft aria-hidden="true" />
+                上一页
+              </Button>
 
-      {error ? <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p> : null}
-
-      <div className="flex items-baseline justify-between border-t pt-3">
-        <h2 className="text-sm font-semibold">检索结果</h2>
-        <span className="text-xs text-muted-foreground">
-          {pageHint}
-          {sortHint}
-        </span>
-      </div>
-
-      <ul className="grid gap-2">
-        {paged.items.map((item) => {
-          const mapped = Boolean(getArcadeGcjPoint(item));
-          const active = item.source_id === selectedSourceId;
-          const distanceText =
-            typeof item.distance_m === "number"
-              ? item.distance_m >= 1000
-                ? `${(item.distance_m / 1000).toFixed(1)} km`
-                : `${Math.round(item.distance_m)} m`
-              : null;
-          return (
-            <li key={item.source_id}>
-              <button
-                type="button"
-                onClick={() => onSelectShop(item)}
-                aria-pressed={active}
-                data-testid={`arcade-list-item-${item.source_id}`}
-                className={cn(
-                  "grid w-full gap-1 rounded-lg border bg-card p-3 text-left transition hover:border-primary/40",
-                  active && "border-primary/60 bg-accent/50 ring-2 ring-primary/15"
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-medium leading-snug">{item.name}</h3>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "shrink-0 font-normal",
-                      mapped ? "border-primary/30 bg-accent text-primary" : "text-muted-foreground"
-                    )}
-                  >
-                    {mapped ? <MapPin aria-hidden="true" /> : null}
-                    {mapped ? "地图已定位" : "暂无地图定位"}
-                  </Badge>
+              <div className="flex flex-wrap items-center justify-center gap-1">
+                <div className="hidden items-center gap-1 sm:flex">
+                  {paginationItems.map((entry, idx) =>
+                    entry === "ellipsis" ? (
+                      <span key={`ellipsis-${idx}`} className="px-1.5 text-xs text-muted-foreground">
+                        …
+                      </span>
+                    ) : (
+                      <Button
+                        key={entry}
+                        type="button"
+                        variant={entry === paged.page ? "default" : "ghost"}
+                        size="icon-sm"
+                        disabled={loading}
+                        aria-current={entry === paged.page ? "page" : undefined}
+                        onClick={() => entry !== paged.page && onSearchPage(entry)}
+                        className="text-xs"
+                      >
+                        {entry}
+                      </Button>
+                    )
+                  )}
                 </div>
-                <p className="text-sm text-muted-foreground">{item.address || "暂无地址"}</p>
-                <small className="text-xs text-muted-foreground">
-                  {item.province_name || "-"} / {item.city_name || "-"} / {item.county_name || "-"} · 机种{" "}
-                  {item.arcade_count}
-                  {distanceText ? ` · ${distanceText}` : ""}
-                </small>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
 
-      <div className="flex items-center justify-between gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={paged.page <= 1 || loading}
-          onClick={() => onSearchPage(Math.max(1, paged.page - 1))}
-          className="bg-card"
-        >
-          <ChevronLeft aria-hidden="true" />
-          上一页
-        </Button>
-        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          第
-          <Input
-            aria-label="页码"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={pageInput}
-            disabled={loading || paged.total_pages === 0}
-            onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ""))}
-            onBlur={submitPageInput}
-            onKeyDown={onPageInputKeyDown}
-            className="h-8 w-14 bg-card text-center"
-          />
-          / {totalPages} 页
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={paged.page >= paged.total_pages || loading || paged.total_pages === 0}
-          onClick={() => onSearchPage(paged.page + 1)}
-          className="bg-card"
-        >
-          下一页
-          <ChevronRight aria-hidden="true" />
-        </Button>
+                <span className="flex items-center gap-1.5 pl-1 text-xs text-muted-foreground sm:ml-2 sm:border-l sm:pl-3">
+                  第
+                  <Input
+                    aria-label="页码"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={pageInput}
+                    disabled={loading || paged.total_pages === 0}
+                    onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ""))}
+                    onBlur={submitPageInput}
+                    onKeyDown={onPageInputKeyDown}
+                    className="h-7 w-12 bg-card px-1 text-center text-xs"
+                  />
+                  / {totalPages} 页
+                </span>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={paged.page >= paged.total_pages || loading || paged.total_pages === 0}
+                onClick={() => onSearchPage(paged.page + 1)}
+                className="bg-card"
+              >
+                下一页
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </nav>
+          ) : null}
+        </div>
       </div>
-    </Card>
+    </div>
   );
 }

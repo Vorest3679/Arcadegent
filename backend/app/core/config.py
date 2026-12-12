@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 
 _WINDOWS_ABS_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
@@ -51,6 +53,26 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _is_deepseek_url(url_like: str) -> bool:
+    try:
+        parsed = urlparse(url_like)
+    except ValueError:
+        return False
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or not re.fullmatch(r"[a-z0-9.-]+", host):
+        return False
+    return host == "deepseek.com" or host.endswith(".deepseek.com")
+
+
+def _choice(name: str, default: str, allowed: set[str]) -> str:
+    raw = (os.getenv(name) or default).strip().lower()
+    if raw not in allowed:
+        raise ValueError(f"invalid_{name.lower()}:{raw}")
+    return raw
+
+
 def _load_dotenv_if_exists() -> None:
     """加载项目根目录下的 .env 文件（如果存在），将其中的键值对设置到环境变量中，供后续配置加载使用。"""
     project_root = Path(__file__).resolve().parents[3]
@@ -85,7 +107,8 @@ class Settings:
     port: int = 8000
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     arcade_data_source: Literal["jsonl", "supabase"] = "jsonl"
-    data_jsonl_path: Path = Path("data/local/arcades.jsonl")
+    data_jsonl_path: Path = Path("datasets/arcades/arcades.jsonl")
+    session_storage: Literal["auto", "memory", "supabase"] = "auto"
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
@@ -100,6 +123,14 @@ class Settings:
     llm_temperature: float = 0.2
     llm_max_tokens: int = 500
     llm_stream: bool = False
+    asr_enabled: bool = True
+    # Empty falls back to LLM_API_KEY when LLM_BASE_URL points at DeepSeek.
+    asr_api_key: str = ""
+    asr_base_url: str = "https://api.deepseek.com"
+    asr_timeout_seconds: float = 60.0
+    asr_max_audio_bytes: int = 8 * 1024 * 1024
+    asr_max_duration_seconds: float = 120.0
+    asr_requests_per_minute: int = 15
     agent_max_steps: int = 20
     agent_context_window: int = 24
     agent_provider_profiles_file: Path = _AGENT_HOST_DIR / "provider_profiles.yaml"
@@ -109,6 +140,16 @@ class Settings:
     amap_api_key: str = ""
     amap_base_url: str = "https://restapi.amap.com"
     amap_timeout_seconds: float = 8.0
+    global_route_provider: Literal["auto", "tomtom", "geoapify"] = "auto"
+    global_reverse_geocoder: Literal["auto", "tomtom", "geoapify"] = "auto"
+    global_place_geocoder: Literal["auto", "geoapify", "tomtom"] = "auto"
+    tomtom_api_key: str = ""
+    tomtom_base_url: str = "https://api.tomtom.com"
+    geoapify_api_key: str = ""
+    geoapify_base_url: str = "https://api.geoapify.com"
+    global_map_timeout_seconds: float = 8.0
+    reverse_geocode_cache_seconds: float = 600.0
+    reverse_geocode_grid_degrees: float = 0.001
     arcade_geo_cache_path: Path = Path("data/runtime/arcade_geo_cache.json")
     arcade_geo_sync_limit: int = 8
     arcade_geo_max_workers: int = 4
@@ -121,6 +162,42 @@ class Settings:
         arcade_data_source = os.getenv("ARCADE_DATA_SOURCE", cls.arcade_data_source).strip().lower()
         if arcade_data_source not in {"jsonl", "supabase"}:
             raise ValueError(f"invalid_arcade_data_source:{arcade_data_source}")
+        llm_api_key = os.getenv("LLM_API_KEY", cls.llm_api_key)
+        llm_base_url = os.getenv("LLM_BASE_URL", cls.llm_base_url)
+        # Speech input calls DeepSeek's ASR endpoint. Reuse the chat key only
+        # when both providers are DeepSeek hosts; never forward the chat key to
+        # a custom ASR proxy or a lookalike host.
+        asr_base_url = os.getenv("ASR_BASE_URL", cls.asr_base_url).strip()
+        asr_api_key = os.getenv("ASR_API_KEY", cls.asr_api_key).strip()
+        if (
+            not asr_api_key
+            and _is_deepseek_url(llm_base_url)
+            and _is_deepseek_url(asr_base_url)
+        ):
+            asr_api_key = llm_api_key.strip()
+        asr_timeout_seconds = float(
+            os.getenv("ASR_TIMEOUT_SECONDS", str(cls.asr_timeout_seconds))
+        )
+        if not math.isfinite(asr_timeout_seconds) or asr_timeout_seconds <= 0:
+            raise ValueError("invalid_asr_timeout_seconds")
+        asr_max_audio_bytes = int(
+            os.getenv("ASR_MAX_AUDIO_BYTES", str(cls.asr_max_audio_bytes))
+        )
+        if asr_max_audio_bytes <= 0:
+            raise ValueError("invalid_asr_max_audio_bytes")
+        asr_max_duration_seconds = float(
+            os.getenv("ASR_MAX_DURATION_SECONDS", str(cls.asr_max_duration_seconds))
+        )
+        if (
+            not math.isfinite(asr_max_duration_seconds)
+            or asr_max_duration_seconds <= 0
+        ):
+            raise ValueError("invalid_asr_max_duration_seconds")
+        asr_requests_per_minute = int(
+            os.getenv("ASR_REQUESTS_PER_MINUTE", str(cls.asr_requests_per_minute))
+        )
+        if asr_requests_per_minute < 1:
+            raise ValueError("invalid_asr_requests_per_minute")
         return cls(
             app_name=os.getenv("APP_NAME", cls.app_name),
             app_version=os.getenv("APP_VERSION", cls.app_version),
@@ -130,7 +207,14 @@ class Settings:
             port=int(os.getenv("PORT", str(cls.port))),
             cors_allow_origins=os.getenv("CORS_ALLOW_ORIGINS", cls.cors_allow_origins),
             arcade_data_source=arcade_data_source,  # type: ignore[arg-type]
-            data_jsonl_path=_resolve_path(os.getenv("ARCADE_DATA_JSONL", str(cls.data_jsonl_path))),
+            data_jsonl_path=_resolve_path(
+                (os.getenv("ARCADE_DATA_JSONL") or "").strip() or str(cls.data_jsonl_path)
+            ),
+            session_storage=_choice(
+                "SESSION_STORAGE",
+                cls.session_storage,
+                {"auto", "memory", "supabase"},
+            ),  # type: ignore[arg-type]
             supabase_url=os.getenv("SUPABASE_URL", cls.supabase_url).strip(),
             supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", cls.supabase_anon_key).strip(),
             supabase_service_role_key=os.getenv(
@@ -147,7 +231,7 @@ class Settings:
                 "ENABLE_PROVIDER_FALLBACK", cls.enable_provider_fallback
             ),
             llm_api_key=os.getenv("LLM_API_KEY", cls.llm_api_key),
-            llm_base_url=os.getenv("LLM_BASE_URL", cls.llm_base_url),
+            llm_base_url=llm_base_url,
             llm_model=os.getenv("LLM_MODEL", cls.llm_model),
             llm_timeout_seconds=float(
                 os.getenv("LLM_TIMEOUT_SECONDS", str(cls.llm_timeout_seconds))
@@ -159,6 +243,13 @@ class Settings:
                 os.getenv("LLM_MAX_TOKENS", str(cls.llm_max_tokens))
             ),
             llm_stream=_env_bool("LLM_STREAM", cls.llm_stream),
+            asr_enabled=_env_bool("ASR_ENABLED", cls.asr_enabled),
+            asr_api_key=asr_api_key,
+            asr_base_url=asr_base_url,
+            asr_timeout_seconds=asr_timeout_seconds,
+            asr_max_audio_bytes=asr_max_audio_bytes,
+            asr_max_duration_seconds=asr_max_duration_seconds,
+            asr_requests_per_minute=asr_requests_per_minute,
             agent_max_steps=int(
                 os.getenv("AGENT_MAX_STEPS", str(cls.agent_max_steps))
             ),
@@ -185,6 +276,40 @@ class Settings:
             amap_base_url=os.getenv("AMAP_BASE_URL", cls.amap_base_url),
             amap_timeout_seconds=float(
                 os.getenv("AMAP_TIMEOUT_SECONDS", str(cls.amap_timeout_seconds))
+            ),
+            global_route_provider=_choice(
+                "GLOBAL_ROUTE_PROVIDER",
+                cls.global_route_provider,
+                {"auto", "tomtom", "geoapify"},
+            ),
+            global_reverse_geocoder=_choice(
+                "GLOBAL_REVERSE_GEOCODER",
+                cls.global_reverse_geocoder,
+                {"auto", "tomtom", "geoapify"},
+            ),
+            global_place_geocoder=_choice(
+                "GLOBAL_PLACE_GEOCODER",
+                cls.global_place_geocoder,
+                {"auto", "geoapify", "tomtom"},
+            ),
+            tomtom_api_key=os.getenv("TOMTOM_API_KEY", cls.tomtom_api_key).strip(),
+            tomtom_base_url=os.getenv("TOMTOM_BASE_URL", cls.tomtom_base_url).strip(),
+            geoapify_api_key=os.getenv("GEOAPIFY_API_KEY", cls.geoapify_api_key).strip(),
+            geoapify_base_url=os.getenv("GEOAPIFY_BASE_URL", cls.geoapify_base_url).strip(),
+            global_map_timeout_seconds=float(
+                os.getenv("GLOBAL_MAP_TIMEOUT_SECONDS", str(cls.global_map_timeout_seconds))
+            ),
+            reverse_geocode_cache_seconds=float(
+                os.getenv(
+                    "REVERSE_GEOCODE_CACHE_SECONDS",
+                    str(cls.reverse_geocode_cache_seconds),
+                )
+            ),
+            reverse_geocode_grid_degrees=float(
+                os.getenv(
+                    "REVERSE_GEOCODE_GRID_DEGREES",
+                    str(cls.reverse_geocode_grid_degrees),
+                )
             ),
             arcade_geo_cache_path=_resolve_project_path(
                 os.getenv("ARCADE_GEO_CACHE_PATH", str(cls.arcade_geo_cache_path))

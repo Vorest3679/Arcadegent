@@ -1,0 +1,19 @@
+{
+  "name": "arcadegent",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Root orchestration scripts for Arcadegent (not a pnpm workspace; frontend dependencies live in apps/web).",
+  "scripts": {
+    "bootstrap": "node scripts/dev/bootstrap.mjs",
+    "dev": "node scripts/dev/dev.mjs",
+    "doctor": "node scripts/dev/doctor.mjs",
+    "supabase:init": "node scripts/dev/supabase-init.mjs",
+    "supabase:init:local": "node scripts/dev/supabase-init.mjs --local",
+    "test": "node scripts/dev/test.mjs"
+  },
+  "devDependencies": {
+    "supabase": "3.6.0"
+  }
+}

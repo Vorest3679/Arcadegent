@@ -1,11 +1,24 @@
+export type CountryItem = {
+  code: string;
+  name: string;
+  name_en?: string | null;
+  count: number;
+};
+
 export type RegionItem = {
   code: string;
   name: string;
+  count?: number | null;
 };
 
 export type ViewMode = "chat" | "arcades";
 
-export type ArcadeSortBy = "default" | "updated_at" | "source_id" | "arcade_count" | "title_quantity" | "distance";
+export type AppRoute =
+  | { view: "chat"; sessionId?: string | null }
+  | { view: "arcades" }
+  | { view: "arcade_detail"; shopId: number | null; rawShopId: string };
+
+export type ArcadeSortBy = "default" | "updated_at" | "id" | "arcade_count" | "title_quantity" | "distance";
 export type SortOrder = "asc" | "desc";
 export type CoordSystem = "gcj02" | "wgs84";
 export type GeoSource = "catalog" | "geocode" | "client" | "route";
@@ -26,10 +39,24 @@ export type ArcadeGeo = {
   precision: GeoPrecision;
 };
 
+export type ArcadeOpeningHours = {
+  day: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+  open: string;
+  // "HH:MM", or "+1 HH:MM" when the shop closes after midnight.
+  close: string;
+};
+
+export type ArcadeTitleSummary = {
+  title_name: string;
+  quantity?: number | null;
+};
+
 export type ArcadeSummary = {
+  id: number;
   source: string;
-  source_id: number;
-  source_url: string;
+  // Legacy single-source sessions stored only this field; new rows use `id`.
+  source_id?: number;
+  country_code?: string | null;
   name: string;
   name_pinyin?: string | null;
   address?: string | null;
@@ -51,6 +78,7 @@ export type ArcadeSummary = {
   fav_count?: number | null;
   updated_at?: string | null;
   arcade_count: number;
+  titles?: ArcadeTitleSummary[];
   distance_m?: number | null;
   geo?: ArcadeGeo | null;
 };
@@ -68,7 +96,9 @@ export type ArcadeTitle = {
 
 export type ArcadeDetail = ArcadeSummary & {
   comment?: string | null;
+  comment_html?: string | null;
   url?: string | null;
+  opening_hours?: ArcadeOpeningHours[] | null;
   image_thumb?: Record<string, unknown> | null;
   events: Array<Record<string, unknown>>;
   arcades: ArcadeTitle[];
@@ -90,6 +120,7 @@ export type ClientLocationContext = {
   lng: number;
   lat: number;
   accuracy_m?: number | null;
+  country_code?: string | null;
   province?: string | null;
   city?: string | null;
   district?: string | null;
@@ -123,8 +154,11 @@ export type ChatRequest = {
   page_size?: number;
 };
 
+export type MapEngine = "amap" | "maplibre";
+export type MapProvider = "amap" | "tomtom" | "geoapify" | "google" | "none";
+
 export type RouteSummary = {
-  provider: "amap" | "google" | "none";
+  provider: MapProvider;
   mode: string;
   distance_m?: number | null;
   duration_s?: number | null;

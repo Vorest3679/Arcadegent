@@ -1,1 +1,1 @@
-"""Service layer package."""
+"""Application service layer packages (`arcade`, `chat`, `geo`)."""
