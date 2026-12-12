@@ -267,3 +267,12 @@ def test_worker_search_without_selection_clears_previous_selection(tmp_path, cha
     assert _ids(second["shops"]) == [11]
     state = client.app.state.container.session_store.get_session(first["session_id"])
     assert "selected_shops" not in state.working_memory["artifacts"]
+
+
+def test_container_injects_one_artifact_sink(tmp_path) -> None:
+    client = _build_client_with_rows(tmp_path, _rows())
+    container = client.app.state.container
+
+    arcade_domain = dict(container.plugin_set.domain.plugin_domains())["arcade"]
+    assert container.react_runtime._artifacts is arcade_domain.artifact_sink
+    assert container.chat_session_detail._display_source._artifact_sink is arcade_domain.artifact_sink

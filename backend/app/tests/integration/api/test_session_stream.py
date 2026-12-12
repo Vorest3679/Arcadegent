@@ -132,6 +132,8 @@ def test_cancel_of_stale_run_does_not_touch_the_new_run(tmp_path: Path, chat_clo
 
     stale = client.post(f"/api/chat/sessions/s_stale1/runs/{first['run_id']}/cancel")
     assert stale.status_code == 409
+    assert client.post("/api/chat/sessions/s_stale1/cancel").status_code == 404
+    assert client.get("/api/stream/s_stale1").status_code == 422
     detail = client.get("/api/chat/sessions/s_stale1").json()
     assert detail["status"] == "running"
     assert detail["current_run"] == {"run_id": second["run_id"], "status": "running"}

@@ -189,17 +189,32 @@ def test_summary_preparer_hydrates_navigation_context() -> None:
 def test_build_worker_memory_snapshot_copies_promotable_artifacts() -> None:
     domain = _domain()
     state = AgentSessionState(session_id="s_snapshot")
-    set_working_memory_artifact(state.working_memory, "shops", [{"name": "Alpha"}])
-    set_working_memory_artifact(state.working_memory, "route", {"provider": "amap", "mode": "walking"})
+    set_working_memory_artifact(state.working_memory, "shops", [{"name": "Alpha"}], turn_index=1)
+    set_working_memory_artifact(state.working_memory, "route", {"provider": "amap", "mode": "walking"}, turn_index=1)
     state.working_memory["keyword"] = "maimai"
     state.working_memory["last_db_query"] = {"keyword": "maimai"}
+    state.working_memory["last_route_endpoints"] = {
+        "origin": {"lng": 116.3, "lat": 39.9},
+        "destination": {"lng": 116.4, "lat": 39.91},
+    }
 
-    worker_memory = domain.worker_memory_snapshot(state.working_memory)
+    prepared = domain.prepare_turn_memory(state.working_memory)
+    assert "route" not in prepared["artifacts"]
 
+    worker_memory = domain.worker_memory_snapshot(prepared)
     assert get_working_memory_artifact(worker_memory, "shops")[0]["name"] == "Alpha"
     assert get_working_memory_artifact(worker_memory, "route") is None
     assert worker_memory["keyword"] == "maimai"
     assert worker_memory["last_db_query"]["keyword"] == "maimai"
+    assert worker_memory["last_route_endpoints"] == state.working_memory["last_route_endpoints"]
+
+    # Unchanged snapshot artifacts are not re-promoted as new turn results.
+    assert domain.artifact_sink.promote(child_memory=worker_memory, parent_memory=state.working_memory, turn_index=2) == {}
+    assert state.working_memory["artifact_meta"]["shops"]["turn_index"] == 1
+    set_working_memory_artifact(worker_memory, "shops", [], turn_index=2)
+    assert domain.artifact_sink.promote(child_memory=worker_memory, parent_memory=state.working_memory, turn_index=2) == {
+        "shops": []
+    }
 
 
 def test_apply_tool_memory_keeps_mcp_resolved_locations() -> None:
