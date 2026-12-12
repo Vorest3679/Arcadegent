@@ -194,7 +194,6 @@ def test_mcp_gateway_reports_discovery_failure_without_crashing() -> None:
 
 @pytest.mark.requires_mcp
 def test_mcp_gateway_discovers_and_executes_tools_from_json_directory(tmp_path: Path) -> None:
-    pytest.importorskip("fastmcp")
     fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
     config_dir = tmp_path / "mcp_servers"
     config_dir.mkdir()
@@ -233,7 +232,11 @@ def test_mcp_gateway_discovers_and_executes_tools_from_json_directory(tmp_path: 
 
 @pytest.mark.requires_mcp
 def test_mcp_gateway_discovers_and_executes_http_tools() -> None:
-    FastMCP = pytest.importorskip("fastmcp").FastMCP
+    from fastmcp import FastMCP
+    from app.agent.tools.local import LocalToolProvider
+    from app.agent.tools.permission import ToolPermissionChecker
+    from app.agent.tools.registry import ToolRegistry
+
     mcp = FastMCP("HTTP MCP")
 
     @mcp.tool(
@@ -275,12 +278,13 @@ def test_mcp_gateway_discovers_and_executes_http_tools() -> None:
         )
 
         asyncio.run(gateway.refresh())
-        definitions = asyncio.run(
-            gateway.build_tool_definitions(
-                allowed_tools=["mcp__*"],
-                strict=True,
-            )
+        assert "mcp__amap__maps_direction_walking" in asyncio.run(gateway.get_tools())
+        registry = ToolRegistry(
+            providers={"mcp": gateway},
+            permission_checker=ToolPermissionChecker(),
+            local_provider=LocalToolProvider(),
         )
+        definitions = asyncio.run(registry.tool_definitions(allowed_tools=["mcp__*"]))
         names = [item["function"]["name"] for item in definitions]
         assert "mcp__amap__maps_direction_walking" in names
 

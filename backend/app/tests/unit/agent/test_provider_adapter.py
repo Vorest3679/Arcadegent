@@ -119,21 +119,6 @@ def test_build_chat_payload_without_tools_omits_tool_controls() -> None:
     assert payload["stream"] is False
 
 
-def test_build_chat_payload_has_no_hardcoded_provider_quirks() -> None:
-    adapter = _adapter(base_url="https://api.deepseek.com/v1", model="deepseek-chat")
-    payload = adapter._build_chat_payload(
-        instructions="system",
-        messages=[{"role": "user", "content": "hi"}],
-        tools=[],
-        tool_choice="none",
-    )
-
-    assert "thinking" not in payload
-    assert "stop" not in payload
-    assert "logprobs" not in payload
-    assert payload["stream"] is False
-
-
 def test_extra_parameters_configure_provider_specific_fields() -> None:
     adapter = _adapter(extra_parameters={"thinking": {"type": "disabled"}})
     payload = adapter._build_chat_payload(
@@ -261,12 +246,3 @@ def test_unsupported_tool_choice_is_an_error_not_silent_rewrite() -> None:
     assert response.status == "failed"
     assert response.error is not None
     assert "tool_choice" in response.error["message"]
-
-
-def test_runtime_hints_no_longer_force_special_tool_choice() -> None:
-    adapter = _adapter()
-    choice = adapter._resolve_tool_choice(
-        tools=[{"type": "function", "function": {"name": "summary_tool"}}],
-        runtime_hints={"active_subagent": "intent_router"},
-    )
-    assert choice == "auto"

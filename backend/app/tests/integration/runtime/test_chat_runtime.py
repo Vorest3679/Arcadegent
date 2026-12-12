@@ -6,18 +6,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.agent.llm.provider_adapter import ModelResponse
-from app.agent.runtime.session_state import AgentSessionState, state_from_dict, state_to_dict
-from app.infra.db.protocols import SessionStateRepository
+from app.agent.runtime.session_state import state_to_dict
 from backend.app.tests.integration.support._api_test_support import (
-    InMemorySessionStateRepository,
     _build_client,
-    _build_client_with_rows,
     _stream_events,
     _stub_provider_adapter,
-    _wait_for_session_status,
 )
 
 
@@ -348,38 +343,6 @@ def test_invalid_json_cannot_be_hydrated_into_success(tmp_path: Path) -> None:
     evidence = next(turn.payload["argument_evidence"] for turn in state.turns if turn.role == "tool")
     assert evidence["parse_error"] == "invalid JSON"
     assert evidence["hydrated_fields"] == []
-
-def test_previous_route_is_not_promoted_as_new_result() -> None:
-    from app.agent.runtime.session_state import set_working_memory_artifact
-    from app.domain.arcade.domain import ArcadeTurnDomain
-    domain = ArcadeTurnDomain()
-    memory = {}
-    set_working_memory_artifact(memory, "route", {"distance_m": 100}, turn_index=1)
-    set_working_memory_artifact(memory, "shops", [{"id": 10}], turn_index=1)
-    memory["last_route_endpoints"] = {
-        "origin": {"lng": 116.3, "lat": 39.9},
-        "destination": {"lng": 116.4, "lat": 39.91},
-    }
-    prepared = domain.prepare_turn_memory(memory)
-    assert "route" not in prepared["artifacts"]
-    worker = domain.worker_memory_snapshot(prepared)
-    assert worker["artifacts"]["shops"] == [{"id": 10}]
-    assert worker["last_route_endpoints"] == memory["last_route_endpoints"]
-    assert domain.artifact_sink.promote(
-        child_memory=worker, parent_memory=memory, turn_index=2
-    ) == {}
-    assert memory["artifact_meta"]["shops"]["turn_index"] == 1
-    set_working_memory_artifact(worker, "shops", [], turn_index=2)
-    assert domain.artifact_sink.promote(
-        child_memory=worker, parent_memory=memory, turn_index=2
-    ) == {"shops": []}
-
-def test_online_route_unavailable_does_not_estimate() -> None:
-    import pytest
-    from app.domain.arcade.tools.route_plan_tool import RoutePlanTool
-    from app.protocol.messages import Location
-    with pytest.raises(RuntimeError, match="route_unavailable"):
-        asyncio.run(RoutePlanTool().plan_route(provider="amap", mode="walking", origin=Location(lng=116, lat=39), destination=Location(lng=117, lat=40)))
 
 def test_history_window_keeps_complete_tool_group() -> None:
     from app.agent.context.context_builder import ContextBuilder

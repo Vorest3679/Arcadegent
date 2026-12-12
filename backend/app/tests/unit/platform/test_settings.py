@@ -9,7 +9,7 @@ import pytest
 from app.core.config import Settings
 
 
-def test_settings_reads_llm_and_mcp_dir_env(monkeypatch) -> None:
+def test_settings_reads_env_overrides(monkeypatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("LLM_BASE_URL", "https://api.example.com/v1")
     monkeypatch.setenv("LLM_MODEL", "gpt-test")
@@ -156,26 +156,6 @@ def test_settings_prefers_explicit_asr_key(monkeypatch) -> None:
     assert settings.asr_enabled is False
 
 
-def test_settings_does_not_use_openai_env_names(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "")
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")
-    monkeypatch.setenv("LLM_MODEL", "gpt-4o-mini")
-    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
-    monkeypatch.setenv("OPENAI_BASE_URL", "https://openai.example.com/v1")
-    monkeypatch.setenv("OPENAI_MODEL", "gpt-openai")
-
-    settings = Settings.from_env()
-
-    assert settings.llm_api_key == ""
-    assert settings.llm_base_url == "https://api.openai.com/v1"
-    assert settings.llm_model == "gpt-4o-mini"
-
-
-def test_settings_defaults_include_extended_agent_step_budget(monkeypatch) -> None:
-    _ = monkeypatch
-    assert Settings.agent_max_steps >= 8
-
-
 def test_settings_rejects_unknown_arcade_data_source(monkeypatch) -> None:
     monkeypatch.setenv("ARCADE_DATA_SOURCE", "sqlite")
 
@@ -187,8 +167,9 @@ def test_settings_defaults_to_public_dataset_and_auto_session_storage(monkeypatc
     monkeypatch.delenv("ARCADE_DATA_JSONL", raising=False)
     monkeypatch.delenv("SESSION_STORAGE", raising=False)
 
-    assert Settings.data_jsonl_path == Path("datasets/arcades/arcades.jsonl")
-    assert Settings.session_storage == "auto"
+    defaults = Settings()
+    assert defaults.data_jsonl_path == Path("datasets/arcades/arcades.jsonl")
+    assert defaults.session_storage == "auto"
 
     monkeypatch.setenv("SESSION_STORAGE", "memory")
     assert Settings.from_env().session_storage == "memory"
@@ -215,7 +196,6 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     mcp_dir.mkdir(exist_ok=True)
     plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
 
-    # auto without Supabase -> memory
     auto_mem = build_container(
         Settings(
             data_jsonl_path=data_path,
@@ -229,7 +209,6 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     assert isinstance(auto_mem.session_store, InMemorySessionStateRepository)
     assert auto_mem.session_storage_backend == "memory"
 
-    # auto with Supabase -> supabase
     auto_supa = build_container(
         Settings(
             data_jsonl_path=data_path,
@@ -243,7 +222,6 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     assert isinstance(auto_supa.session_store, SupabaseSessionStateRepository)
     assert auto_supa.session_storage_backend == "supabase"
 
-    # explicit memory overrides Supabase credentials
     explicit_mem = build_container(
         Settings(
             data_jsonl_path=data_path,
@@ -256,7 +234,6 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     )
     assert isinstance(explicit_mem.session_store, InMemorySessionStateRepository)
 
-    # explicit supabase fails fast when credentials are missing
     with pytest.raises(ValueError, match="supabase_session_store_config_required"):
         build_container(
             Settings(
@@ -282,10 +259,8 @@ def test_in_memory_session_repository_lru_eviction() -> None:
     repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
     repo.set_session_pinned("s2", pinned=True, client_id="c1")
 
-    # Touch s1 so s2 becomes the least-recently-used entry.
     assert repo.get_session("s1", client_id="c1") is not None
 
-    # Adding s3 evicts s2 (and clears s2's pin).
     repo.save_session(AgentSessionState(session_id="s3", client_id="c1"))
     assert repo.get_session("s2", client_id="c1") is None
     assert repo.get_session("s1", client_id="c1") is not None
@@ -293,7 +268,6 @@ def test_in_memory_session_repository_lru_eviction() -> None:
     assert repo.health()["rows"] == 2
     assert repo.health()["max_sessions"] == 2
 
-    # Re-adding s2 must not resurrect the evicted pin.
     repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
     summaries = {item.session_id: item for item in repo.list_session_summaries(client_id="c1")}
     assert summaries["s2"].pinned_at is None

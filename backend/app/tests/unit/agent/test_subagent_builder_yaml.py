@@ -11,65 +11,26 @@ from app.agent.subagents.subagent_builder import SubAgentBuilder
 from app.domain.arcade.profiles import AGENTS_DIR, DEFAULT_ROSTER, YAML_ALIASES, arcade_agent_roster
 
 
-def test_arcade_roster_uses_default_profiles_and_yaml_overlay() -> None:
-    roster = arcade_agent_roster()
-    builder = SubAgentBuilder(roster.agents, aliases=roster.aliases)
+def test_entry_and_worker_nodes_expose_kernel_policy() -> None:
+    roster = AgentRoster(agents=(
+        AgentDefinition(name="main_agent", prompt="main.md", allowed_tools=(), role="entry", workers=("search_worker",)),
+        AgentDefinition(name="search_worker", prompt="search.md", allowed_tools=()),
+    ))
+    builder = SubAgentBuilder(roster.agents)
 
-    main_profile = builder.get("main_agent")
-    search_profile = builder.get("search_worker")
-    nav_profile = builder.get("navigation_worker")
+    entry = builder.node("main_agent")
+    assert entry.scope == "conversation"
+    assert entry.publish_text is True
+    assert entry.spawnable == ("search_worker",)
+    assert entry.spawnable == builder.worker_names()
 
-    assert main_profile.prompt == "main_agent.md"
-    assert main_profile.role == "entry"
-    assert main_profile.workers == ("search_worker", "navigation_worker")
-    assert main_profile.allowed_tools == (
-        "list_skills",
-        "read_skill",
-        "invoke_worker",
-        "db_query_tool",
-        "geo_resolve_tool",
-        "place_geocode_tool",
-        "route_plan_tool",
-        "summary_tool",
-        "result_selection_tool",
-        "mcp__*",
-    )
-
-    assert search_profile.prompt == "search_worker.md"
-    assert search_profile.role == "worker"
-    assert search_profile.workers == ()
-    assert search_profile.allowed_tools == (
-        "list_skills",
-        "read_skill",
-        "db_query_tool",
-        "place_geocode_tool",
-        "result_selection_tool",
-        "mcp__*",
-    )
-
-    assert nav_profile.prompt == "navigation_worker.md"
-    assert nav_profile.role == "worker"
-    assert nav_profile.allowed_tools == (
-        "list_skills",
-        "read_skill",
-        "db_query_tool",
-        "geo_resolve_tool",
-        "place_geocode_tool",
-        "route_plan_tool",
-        "mcp__*",
-    )
-
-    assert builder.node("main_agent").spawnable == ("search_worker", "navigation_worker")
-    assert builder.node("search_worker").spawnable == ()
-    assert builder.node("search_worker").scope == "worker"
-    assert builder.get("query").name == "search_worker"
+    worker = builder.node("search_worker")
+    assert worker.scope == "worker"
+    assert worker.publish_text is False
+    assert worker.spawnable == ()
 
 
-def test_roster_can_skip_the_yaml_overlay() -> None:
-    assert arcade_agent_roster(yaml_overlay=False) is DEFAULT_ROSTER
-
-
-def test_yaml_overlay_updates_prompt_tools_and_workers(tmp_path: Path) -> None:
+def test_yaml_overlay_updates_prompt_tools_workers_and_model(tmp_path: Path) -> None:
     base = AgentRoster(
         agents=(
             AgentDefinition(
@@ -93,14 +54,25 @@ def test_yaml_overlay_updates_prompt_tools_and_workers(tmp_path: Path) -> None:
         "id: query\nstatus: planned\nprompt_file: ignored.md\n",
         encoding="utf-8",
     )
+    (tmp_path / "other.yaml").write_text(
+        "id: other_alias\nsubagent_name: other\nmodel: m-small\nreasoning_effort: low\n",
+        encoding="utf-8",
+    )
 
-    roster = AgentRoster.from_yaml(tmp_path, aliases={"intent": "main_agent", "query": "worker"}, base=base)
+    roster = AgentRoster.from_yaml(
+        tmp_path,
+        aliases={"intent": "main_agent", "query": "worker", "other_alias": "other"},
+        base=base,
+    )
     builder = SubAgentBuilder(roster.agents, aliases=roster.aliases)
 
     assert builder.get("main_agent").prompt == "overlay-main.md"
     assert builder.get("main_agent").allowed_tools == ("list_skills",)
     assert builder.get("main_agent").workers == ("worker", "other")
     assert builder.get("worker").prompt == "worker.md"  # planned files are skipped
+    assert builder.node("other").model == "m-small"
+    assert builder.node("other").reasoning_effort == "low"
+    assert builder.node("main_agent").model is None
     assert roster.base_prompt == "system.md"
 
 

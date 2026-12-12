@@ -157,8 +157,14 @@ def test_amap_failure_diagnostics_do_not_expose_key(monkeypatch):
     from app.domain.arcade.tools.route_plan_tool import AMapConfig
 
     original = httpx.AsyncClient
+    with pytest.raises(RuntimeError, match="route_unavailable"):
+        _run(RoutePlanTool().plan_route(
+            provider="amap", mode="walking", origin=Location(lng=121, lat=31),
+            destination=Location(lng=122, lat=31)))
+
     for body, expected in [({"status": "0", "infocode": "10001"}, "amap_api_error_10001"),
-                           ({"status": "0", "infocode": "secret-key"}, "amap_api_error_unknown")]:
+                           ({"status": "0", "infocode": "secret-key"}, "amap_api_error_unknown"),
+                           ({"status": "1", "route": {"paths": []}}, "route_unavailable")]:
         monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
             transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body)), **kwargs))
         with pytest.raises(RuntimeError, match=expected) as error:
@@ -232,4 +238,9 @@ def test_route_uses_explicit_plugin_config_not_process_env(tmp_path, monkeypatch
                        "destination": {"lng":121.473024,"lat":31.228048}}))
     assert result.status == "completed"
     assert result.output["route"]["distance_m"] == 2000
-    assert len(result.output["route"]["polyline"]) == 2
+    assert result.output["route"]["duration_s"] == 1500
+    assert [(point["lng"], point["lat"]) for point in result.output["route"]["polyline"]] == [
+        (121.455483, 31.229618),
+        (121.473024, 31.228048),
+    ]
+    assert all(point["coord_system"] == "gcj02" for point in result.output["route"]["polyline"])

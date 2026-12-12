@@ -2,11 +2,7 @@
 
 from pathlib import Path
 
-import pytest
-
-from app.domain.arcade.tools.route_plan_tool import RoutePlanTool
 from app.agent.tools.registry import _is_strict_compatible
-from app.protocol.messages import Location
 from backend.app.tests.unit.support._tool_registry_test_support import _build_registry, _run
 
 
@@ -62,12 +58,6 @@ def test_tool_definitions_do_not_claim_strict_for_loose_business_schema(tmp_path
     # The business schema keeps its own shape; only the remote strict flag is gated.
     assert len(function["parameters"]["properties"]) > 2
     assert function["strict"] is False
-
-def test_route_plan_unavailable_fails_without_estimate() -> None:
-    import pytest
-    with pytest.raises(RuntimeError, match="route_unavailable"):
-        _run(RoutePlanTool().plan_route(provider="amap", mode="walking",
-            origin=Location(lng=116.3, lat=39.9), destination=Location(lng=116.4, lat=39.91)))
 
 def test_tool_registry_returns_validation_error_for_bad_args(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path)

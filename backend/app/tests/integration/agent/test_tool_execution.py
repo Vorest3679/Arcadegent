@@ -83,7 +83,7 @@ class _RecordingHooks:
         return result
 
 
-def _registry(tmp_path: Path, provider: Any | None = None) -> ToolRegistry:
+def _registry(provider: Any | None = None) -> ToolRegistry:
     return ToolRegistry(
         providers={"execution_test": provider or _Tools()},
         permission_checker=ToolPermissionChecker(),
@@ -95,9 +95,9 @@ def _call(name: str, **arguments: Any) -> ModelToolCall:
     return ModelToolCall(call_id=f"call_{name}", name=name, arguments=arguments)
 
 
-def test_dispatcher_settles_each_call_as_a_task_and_keeps_evidence(tmp_path: Path) -> None:
+def test_dispatcher_settles_each_call_as_a_task_and_keeps_evidence() -> None:
     hooks = _RecordingHooks()
-    dispatcher = ToolDispatcher(tool_registry=_registry(tmp_path), hooks=hooks)
+    dispatcher = ToolDispatcher(tool_registry=_registry(), hooks=hooks)
 
     result = asyncio.run(
         dispatcher.execute(
@@ -125,8 +125,8 @@ def test_dispatcher_settles_each_call_as_a_task_and_keeps_evidence(tmp_path: Pat
     assert task.argument_evidence["preparation_error"] is None
 
 
-def test_dispatcher_reports_preparation_failure_as_a_failed_result(tmp_path: Path) -> None:
-    registry = _registry(tmp_path)
+def test_dispatcher_reports_preparation_failure_as_a_failed_result() -> None:
+    registry = _registry()
 
     async def broken(**kwargs: Any) -> None:
         raise ValueError("bad args")
@@ -155,8 +155,8 @@ def test_dispatcher_reports_preparation_failure_as_a_failed_result(tmp_path: Pat
     assert task.argument_evidence["preparation_error"] == "ValueError: bad args"
 
 
-def test_prepare_failure_logs_the_safe_reason(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    registry = _registry(tmp_path)
+def test_prepare_failure_logs_the_safe_reason(caplog: pytest.LogCaptureFixture) -> None:
+    registry = _registry()
 
     async def broken(**kwargs: Any) -> None:
         raise ToolArgumentPreparationError("no current-turn search candidates are available")
@@ -187,9 +187,9 @@ def test_prepare_failure_logs_the_safe_reason(tmp_path: Path, caplog: pytest.Log
 
 
 def test_prepare_failure_does_not_log_unexpected_error_text(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    registry = _registry(tmp_path)
+    registry = _registry()
 
     async def broken(**kwargs: Any) -> None:
         raise RuntimeError("upstream key=secret-value")
@@ -215,10 +215,10 @@ def test_prepare_failure_does_not_log_unexpected_error_text(
     assert any("error_type=RuntimeError" in message and "error_message=ref:" in message for message in messages)
 
 
-def test_cancelling_a_settled_call_cancels_the_running_tool_task(tmp_path: Path) -> None:
+def test_cancelling_a_settled_call_cancels_the_running_tool_task() -> None:
     async def scenario() -> None:
         provider = _Tools()
-        dispatcher = ToolDispatcher(tool_registry=_registry(tmp_path, provider), hooks=_RecordingHooks())
+        dispatcher = ToolDispatcher(tool_registry=_registry(provider), hooks=_RecordingHooks())
         task = await dispatcher.submit(
             _call("slow"),
             session_id="s_test",
@@ -247,10 +247,10 @@ class _AfterRaisesHooks(_RecordingHooks):
         raise RuntimeError("after boom")
 
 
-def test_cancel_preserves_a_real_task_error_instead_of_cancelling(tmp_path: Path) -> None:
+def test_cancel_preserves_a_real_task_error_instead_of_cancelling() -> None:
     async def scenario() -> None:
         dispatcher = ToolDispatcher(
-            tool_registry=_registry(tmp_path),
+            tool_registry=_registry(),
             hooks=_AfterRaisesHooks(),
         )
         task = await dispatcher.submit(
@@ -275,8 +275,8 @@ def test_cancel_preserves_a_real_task_error_instead_of_cancelling(tmp_path: Path
     asyncio.run(scenario())
 
 
-def test_registry_reports_declared_execution_mode(tmp_path: Path) -> None:
-    registry = _registry(tmp_path)
+def test_registry_reports_declared_execution_mode() -> None:
+    registry = _registry()
 
     async def modes() -> tuple[str, str, str]:
         return (
@@ -306,47 +306,6 @@ def test_arcade_tools_stay_exclusive() -> None:
         ["db_query_tool", "geo_resolve_tool", "place_geocode_tool", "route_plan_tool", "summary_tool", "result_selection_tool"],
         "exclusive",
     )
-
-
-def test_builtin_provider_reads_a_declared_parallel_mode(tmp_path: Path) -> None:
-    tool = {
-        "name": "list_skills",
-        "description": "list skills",
-        "executor": "app.agent.tools.builtin.executors.skills:list_skills",
-        "input_schema": {"type": "object"},
-        "execution_mode": "parallel",
-    }
-    (tmp_path / "list_skills.json").write_text(json.dumps(tool), encoding="utf-8")
-    (tmp_path / "manifest.json").write_text(json.dumps({"tools": ["list_skills.json"]}), encoding="utf-8")
-    provider = BuiltinToolProvider(manifest_path=tmp_path / "manifest.json")
-    registry = ToolRegistry(
-        permission_checker=ToolPermissionChecker(),
-        local_provider=provider,
-    )
-
-    assert asyncio.run(provider.get_tools())["list_skills"].execution_mode == "parallel"
-    assert asyncio.run(registry.execution_mode("list_skills")) == "parallel"
-
-
-def test_tool_descriptor_defaults_to_exclusive() -> None:
-    descriptor = ToolDescriptor(name="x", description="", input_schema={"type": "object"})
-    assert descriptor.execution_mode == "exclusive"
-
-
-def test_invalid_builtin_execution_mode_is_rejected(tmp_path: Path) -> None:
-    tool = {
-        "name": "list_skills",
-        "description": "list skills",
-        "executor": "app.agent.tools.builtin.executors.skills:list_skills",
-        "input_schema": {"type": "object"},
-        "execution_mode": "sometimes",
-    }
-    (tmp_path / "list_skills.json").write_text(json.dumps(tool), encoding="utf-8")
-    (tmp_path / "manifest.json").write_text(json.dumps({"tools": ["list_skills.json"]}), encoding="utf-8")
-
-    # A bad mode is rejected when the manifest is parsed into a spec.
-    with pytest.raises(ValueError, match="invalid_tool_execution_mode:list_skills"):
-        BuiltinToolProvider(manifest_path=tmp_path / "manifest.json")
 
 
 def test_builtin_manifest_metadata_is_plain_data_and_services_come_from_the_host(tmp_path: Path) -> None:

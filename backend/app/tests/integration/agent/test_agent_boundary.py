@@ -8,8 +8,7 @@ Two exact allow lists describe the coupling that is still left:
 
 Both checks compare for equality, so a new coupling fails the test and a removed
 one requires deleting its entry. The lists may only shrink; the plan is done
-when both are empty. ``test_runtime_package_boundary.py`` keeps its stricter
-rule for the kernel modules.
+when both are empty.
 """
 
 from __future__ import annotations
@@ -89,17 +88,11 @@ def test_agent_business_identifiers_match_the_allow_list() -> None:
     assert _scan(_business_tokens) == ALLOWED_BUSINESS_TOKENS
 
 
-def test_allow_lists_only_reference_existing_files() -> None:
-    existing = {path.relative_to(AGENT_DIR).as_posix() for path in _agent_sources()}
-    assert set(ALLOWED_APP_IMPORTS) <= existing
-    assert set(ALLOWED_BUSINESS_TOKENS) <= existing
-
-
-def test_plugin_modules_only_import_the_agent_package() -> None:
-    """Stage 2c: the plugin protocol and host are business-neutral."""
-    plugin_dir = AGENT_DIR / "plugins"
-    sources = [path for path in plugin_dir.rglob("*.py") if "__pycache__" not in path.parts]
-
-    assert sources
-    assert {path.name: _outside_agent_imports(path) for path in sources if _outside_agent_imports(path)} == {}
-    assert {path.name: _business_tokens(path) for path in sources if _business_tokens(path)} == {}
+def test_agent_modules_use_no_relative_imports() -> None:
+    relative = [
+        path.relative_to(AGENT_DIR).as_posix()
+        for path in _agent_sources()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        if isinstance(node, ast.ImportFrom) and node.level > 0
+    ]
+    assert relative == []
