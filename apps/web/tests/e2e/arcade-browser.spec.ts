@@ -205,6 +205,8 @@ test("ArcadeBrowser and ArcadeDetailPage use merged ids for nearcade and bemanic
   const nearcade = page.getByTestId("arcade-list-item-10000101");
   await expect(bemanicn).toBeVisible();
   await expect(nearcade).toBeVisible();
+  await expect(nearcade).not.toContainText("Nearcade");
+  await expect(bemanicn).not.toContainText("BEMANICN");
 
   await nearcade.click();
   await expect(page).toHaveURL(/\/arcade\/10000101$/);

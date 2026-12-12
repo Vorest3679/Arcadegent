@@ -11,7 +11,6 @@ import { ArcadeTitleIcon, ArcadeTitleStrip } from "./ArcadeTitleIcon";
 import {
   formatDistance,
   formatOpeningHours,
-  formatSourceLabel,
   getTotalMachineCount
 } from "@/lib/arcade/browserUtils";
 import { POPULAR_ARCADE_TITLES } from "./titleOptions";
@@ -36,7 +35,6 @@ export function ArcadeResultCard({
   const regionText = formatShopLocationLabel(item, countries);
   const totalMachines = getTotalMachineCount(item);
   const hoursPreview = formatOpeningHours(null, item.start_time, item.end_time)[0] ?? null;
-  const sourceLabel = item.source && item.source !== "bemanicn" ? formatSourceLabel(item.source) : null;
   const addressText = item.address?.trim() || (mapped ? "已精确标注地图位置" : "暂无地址");
 
   return (
@@ -59,16 +57,9 @@ export function ArcadeResultCard({
     >
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1 grid gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
-              {item.name}
-            </h3>
-            {sourceLabel ? (
-              <span className="inline-flex items-center rounded-md border bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {sourceLabel}
-              </span>
-            ) : null}
-          </div>
+          <h3 className="truncate text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
+            {item.name}
+          </h3>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1 rounded-md bg-muted/80 px-2 py-0.5 font-medium text-foreground/80">

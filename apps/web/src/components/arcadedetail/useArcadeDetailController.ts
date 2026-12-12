@@ -23,7 +23,6 @@ import type { MapAction } from "../map/MapActionBar";
 import type { UnifiedMapStatus } from "../map/UnifiedMapView";
 import {
   formatOpeningHours,
-  formatSourceLabel,
   formatUpdatedDate,
   getArcadeFallbackRegionName,
   getArcadeRegionParts,
@@ -423,7 +422,6 @@ export function useArcadeDetailController(shopId: number | null) {
     overviewTitles,
     totalMachines: getTotalMachineCount(selectedArcade),
     updatedDate: formatUpdatedDate(selectedArcade?.updated_at),
-    sourceLabel: formatSourceLabel(selectedArcade?.source),
     externalUrl: getSafeExternalUrl(selectedDetail?.url),
     priceText,
     copiedField,

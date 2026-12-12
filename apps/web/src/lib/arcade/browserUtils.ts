@@ -173,20 +173,6 @@ export function formatUpdatedDate(iso?: string | null): string | null {
   return `${year}-${month}-${day}`;
 }
 
-export function formatSourceLabel(source?: string | null): string | null {
-  const normalized = source?.trim().toLowerCase();
-  if (!normalized) {
-    return null;
-  }
-  if (normalized === "bemanicn") {
-    return "BEMANICN";
-  }
-  if (normalized === "nearcade") {
-    return "Nearcade";
-  }
-  return source?.trim() ?? null;
-}
-
 export function getSafeExternalUrl(raw?: string | null): string | null {
   if (!raw?.trim()) {
     return null;
