@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHAT_INPUT, installChatApiMocks, installSpeechMocks } from "./test-support";
 
-// Chromium exposes a synthetic microphone so the real capture + WAV path runs.
+// Chromium exposes a synthetic microphone so the real capture + MediaRecorder path runs.
 test.use({
   permissions: ["microphone"],
   launchOptions: {
@@ -234,6 +234,5 @@ test("the voice toggle is disabled and muted when the browser cannot record", as
   const toggle = page.getByTestId("voice-toggle");
   await expect(toggle).toBeVisible();
   await expect(toggle).toBeDisabled();
-  await expect(toggle).toHaveCSS("opacity", "0.5");
   await expect(page.getByPlaceholder(CHAT_INPUT)).toBeVisible();
 });

@@ -819,7 +819,7 @@ export type SpeechMockOptions = {
   maxDurationSeconds?: number;
 };
 
-// Records every upload so tests can assert the browser sent a WAV container.
+// Records every upload so tests can assert the browser sent a recorded audio container.
 export async function installSpeechMocks(page: Page, options: SpeechMockOptions = {}) {
   const uploads: Buffer[] = [];
   await page.route("**/api/speech/config", async (route) => {

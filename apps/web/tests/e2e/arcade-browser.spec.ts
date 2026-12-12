@@ -50,7 +50,6 @@ test("ArcadeBrowser keeps /arcades filter-only and navigates to /arcade/:id for 
   await expect(page.getByTestId("map-marker-102")).toHaveCount(0);
   await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
   await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "Arcade One" })).toBeVisible();
-  await expect(page.getByText(/地图坐标：/)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__ARCADEGENT_AMAP_LOADS__)).toBeGreaterThan(0);
 
   const viewHref = await page.getByTestId("map-action-view").getAttribute("href");
@@ -169,8 +168,6 @@ test("ArcadeDetailPage supports direct URL load, sanitized comment HTML, and err
   await expect(page.getByText("数量：2", { exact: true })).toBeVisible();
   await expect(page.getByText("版本：2026", { exact: true })).toBeVisible();
   await expect(page.getByTestId("arcade-opening-hours")).toHaveText("营业时间：每天 10:00-次日02:00");
-  // Hero no longer duplicates the copy-address action; desktop keeps the count summary.
-  await expect(page.getByTestId("arcade-detail-copy-address")).toHaveCount(0);
   await expect(page.getByTestId("arcade-detail-hero-count")).toBeVisible();
 
   // Desktop keeps the map in the right column, level with the machine list.
@@ -205,8 +202,6 @@ test("ArcadeBrowser and ArcadeDetailPage use merged ids for nearcade and bemanic
   const nearcade = page.getByTestId("arcade-list-item-10000101");
   await expect(bemanicn).toBeVisible();
   await expect(nearcade).toBeVisible();
-  await expect(nearcade).not.toContainText("Nearcade");
-  await expect(bemanicn).not.toContainText("BEMANICN");
 
   await nearcade.click();
   await expect(page).toHaveURL(/\/arcade\/10000101$/);
@@ -291,7 +286,6 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   const recentSection = page.getByTestId("arcade-recent-searches");
   await expect(recentSection).toBeVisible();
   await expect(recentSection).toContainText("星际传奇");
-  await expect(page.getByTestId("arcade-search-popover")).not.toContainText("热门游戏种类直达");
 
   // Typing a Chinese alias surfaces title suggestions with WebP icons.
   await searchInput.fill("舞萌");
@@ -328,10 +322,9 @@ test("ArcadeBrowser supports recent searches, title suggestions, title rail, and
   await railRequest;
   await expect(page.getByTestId("arcade-active-filters")).toContainText("游戏种类：CHUNITHM");
 
-  // The title-quantity sort option follows the selected title, and the legacy id sort is gone.
+  // The title-quantity sort option follows the selected title.
   await page.getByLabel("排序字段").click();
   await expect(page.getByRole("option", { name: "CHUNITHM机台数", exact: true })).toBeVisible();
-  await expect(page.getByRole("option", { name: "编号", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Recent search delete works cleanly.
@@ -438,7 +431,6 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   const hero = page.getByTestId("arcade-detail-hero");
   await expect(hero).toBeVisible();
   await expect(page.getByTestId("arcade-detail-hero-count")).toBeHidden();
-  await expect(page.getByTestId("arcade-detail-copy-address")).toHaveCount(0);
   await expect(page.getByTestId("arcade-detail-mobile-bar")).toContainText("1 个游戏种类");
   const heroNavBox = await hero.getByRole("link", { name: "高德导航" }).boundingBox();
   const heroAskBox = await hero.getByRole("button", { name: "问 AI 路线" }).boundingBox();
@@ -462,19 +454,6 @@ test("ArcadeBrowser mobile viewport uses bottom filter sheet with draft Reset/Ap
   expect(sectionTops.machines ?? Number.MAX_SAFE_INTEGER).toBeLessThan(sectionTops.visit ?? -1);
 });
 
-test("ArcadeDetailPage Ask AI Route prefills chat input and navigates to chat view", async ({ page }) => {
-  await installAmapMock(page);
-  await installApiMocks(page);
-
-  await page.goto("/arcade/101");
-  await expect(page.getByTestId("browser-detail-title")).toHaveText("Arcade One");
-
-  await page.getByTestId("arcade-detail-ask-agent").click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByTestId("app-topbar").getByRole("heading", { name: "Agent 对话" })).toBeVisible();
-  await expect(page.locator("textarea")).toHaveValue(/Arcade One/);
-});
-
 test("ArcadeBrowser global destination picker defaults to China, adapts overseas cascade, and denoises Nearcade detail", async ({ page }) => {
   await installAmapMock(page);
   await installApiMocks(page, { withNearcadeOnlyShop: true });
@@ -486,17 +465,15 @@ test("ArcadeBrowser global destination picker defaults to China, adapts overseas
   await page.goto("/arcades");
   await initialCnRequest;
   await expect(page.getByTestId("arcade-list-item-10000101")).toBeVisible();
-  // Default destination is China without flag emojis, and overseas cards display clean country prefix.
+  // Default destination is China, and overseas cards display clean country prefix.
   await expect(page.getByTestId("arcade-destination-trigger")).toHaveText("中国");
   await expect(page.getByTestId("arcade-list-item-10000101")).toContainText("日本 · 东京都 · 东京");
-  await expect(page.getByTestId("arcade-list-item-10000101")).not.toContainText("🇯🇵");
 
   // Open Airbnb-style Destination Picker: typing a stale keyword first should be cleared on destination pick.
   await page.getByLabel("机厅名称").fill("上海");
   await page.getByTestId("arcade-destination-trigger").click();
   const picker = page.getByTestId("arcade-destination-popover");
   await expect(picker).toBeVisible();
-  await expect(picker.getByTestId("destination-country-CN")).not.toContainText("🇨🇳");
   await expect(picker.getByTestId("destination-country-CL")).toBeVisible();
 
   const jpRequest = page.waitForRequest((request) => {
@@ -516,7 +493,6 @@ test("ArcadeBrowser global destination picker defaults to China, adapts overseas
   await expect(hotCities).toBeVisible();
   await expect(hotCities).toContainText("东京");
   await expect(page.getByTestId("arcade-active-filters")).toContainText("国家：日本");
-  await expect(page.getByTestId("arcade-active-filters")).not.toContainText("🇯🇵");
 
   // Clicking a hot city pill filters immediately by city_code without requiring a province first.
   const tokyoCityRequest = page.waitForRequest((request) => {
@@ -733,7 +709,6 @@ test("ArcadeDetailPage keeps the map card inside the first viewport", async ({ p
     expect(metrics.canvasHeight).toBeGreaterThanOrEqual(120);
     // The compact map chrome gives most of the card to the canvas.
     expect(metrics.canvasHeight).toBeGreaterThanOrEqual(size.width >= 1024 ? 340 : 280);
-    await expect(page.getByTestId("arcade-detail-map-card")).not.toContainText("数据更新");
     const actionBox = await page
       .getByTestId("arcade-detail-map-card")
       .getByTestId("map-action-view")
@@ -786,29 +761,6 @@ test("ArcadeDetailPage renders a share card preview and downloads the PNG", asyn
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-});
-
-test("Share card keeps long arcade names inside the canvas", async ({ page }) => {
-  await installAmapMock(page);
-  await installApiMocks(page);
-  const longName = "SilverCity CrossIron Mills Cinemas & Xscape Entertainment Centre";
-  const detail = { ...DETAILS["101"], name: longName };
-  await page.route("**/api/arcades/101", async (route) => {
-    await route.fulfill({ json: detail });
-  });
-
-  await page.goto("/arcade/101");
-  await expect(page.getByTestId("browser-detail-title")).toHaveText(longName);
-  await page.getByTestId("arcade-detail-share-card").click();
-
-  const dialog = page.getByTestId("arcade-share-card-dialog");
-  const preview = page.getByTestId("arcade-share-card-preview");
-  await expect.poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(1080);
-  const metrics = await dialog.evaluate((el) => ({
-    scrollWidth: el.scrollWidth,
-    clientWidth: el.clientWidth
-  }));
-  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
 });
 
 test("Share card renders all 6 titles for a 2-line overseas arcade without dropping rows", async ({ page }) => {

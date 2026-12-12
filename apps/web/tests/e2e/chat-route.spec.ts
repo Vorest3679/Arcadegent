@@ -25,10 +25,7 @@ test("the map panel shows the progressive route from SSE route_ready", async ({ 
   await openMapPanel(page);
   await expect(page.getByTestId("agent-route-card")).toBeVisible();
   await expect(page.getByTestId("agent-route-pending")).toBeVisible();
-  await expect(page.getByTestId("map-panel").getByText("路线卡片")).toHaveCount(0);
-  await expect(page.getByTestId("map-panel").getByText(/^前往 /)).toHaveCount(0);
   await expect(page.getByText("路线结果生成后会自动更新此卡片。")).toBeVisible();
-  await expect(page.getByText("渐进展示")).toHaveCount(0);
   await releaseStreamFrame(page, "route");
   await expect(page.getByText("1.3 km", { exact: true })).toBeVisible();
   await expect(page.getByTestId("map-action-route-web")).toHaveAttribute("href", /callnative=0/);

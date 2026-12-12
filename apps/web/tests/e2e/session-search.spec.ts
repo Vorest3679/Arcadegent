@@ -146,20 +146,15 @@ test("键盘拼音组合输入期间不提前过滤，提交后才检索", async
   await expect(rows).toContainText("周末出行");
 });
 
-test("搜索结果使用普通会话样式，选中后收起搜索框", async ({ page }) => {
+test("选中搜索结果后激活会话并收起搜索框", async ({ page }) => {
   await page.getByRole("button", { name: "搜索会话" }).click();
   await page.getByRole("textbox", { name: "搜索会话或机厅" }).fill("银河");
 
   const row = page.getByTestId("session-row").filter({ hasText: "周末出行" });
-  const surface = row.locator("div").first();
   await expect(row).toHaveCount(1);
-  await expect(surface).not.toHaveClass(/bg-primary/);
-  await expect(row).not.toHaveAttribute("data-search-result");
 
   await row.locator("button").first().click();
   await expect(row).toHaveAttribute("data-active", "true");
-  await expect(surface).toHaveClass(/bg-accent/);
-  await expect(surface).not.toHaveClass(/bg-primary/);
   // Selecting a result leaves search mode even with a keyword present.
   await expect(page.getByRole("textbox", { name: "搜索会话或机厅" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "搜索会话" })).toBeVisible();

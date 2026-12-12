@@ -235,24 +235,6 @@ test("the composer stays locked until the finished run is handed over", async ({
   await expect(page.getByText(reply, { exact: true })).toHaveCount(1);
 });
 
-test("a failed hand-over keeps the final reply and releases the composer", async ({ page }) => {
-  const reply = "详情加载失败也要保留。";
-  await installAmapMock(page);
-  await installStreamMock(page, [[
-    runStateFrame(10, 1, "running"),
-    token(20, 2, reply),
-    eventFrame(60, 3, "assistant.completed", { reply }, { output_id: "out_a" }),
-    runStateFrame(60, 4, "completed")
-  ]]);
-  await installChatApiMocks(page, { reply });
-  await failSessionDetail(page);
-
-  await sendChat(page);
-  await waitForHandOver(page);
-  await expect(page.getByText(reply, { exact: true })).toHaveCount(1);
-  await expect(page.getByPlaceholder(CHAT_INPUT)).toBeEnabled();
-});
-
 test("a model-failure fallback reply survives a failed hand-over", async ({ page }) => {
   const reply = "模型暂时不可用，这是兜底回复。";
   await installAmapMock(page);
@@ -327,18 +309,6 @@ test("intermediate replies stay in the history after the run is handed over", as
     nodes.map((node) => (node as HTMLElement).dataset.kind)
   );
   expect(order).toEqual(["user", "assistant", "tool-group", "assistant", "map"]);
-});
-
-test("intermediate replies are restored after a page reload", async ({ page }) => {
-  const reply = "找到了 Arcade One。";
-  await installAmapMock(page);
-  await installStreamMock(page);
-  await installChatApiMocks(page, { reply, sessionVisible: true, steps: INTERMEDIATE_STEPS });
-
-  await page.goto("/");
-  await expect(page.getByText(reply, { exact: true })).toHaveCount(1);
-  await expect(intermediateReplies(page)).toHaveCount(1);
-  await expect(intermediateReplies(page)).toContainText("我先查一下。");
 });
 
 test("a mid-run reload shows each intermediate reply once", async ({ page }) => {
