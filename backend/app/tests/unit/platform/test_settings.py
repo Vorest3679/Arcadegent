@@ -72,58 +72,27 @@ def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:
     assert settings.asr_requests_per_minute == 3
 
 
-def test_settings_does_not_forward_non_deepseek_key_to_asr(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "openai-key")
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")
+@pytest.mark.parametrize(
+    ("llm_key", "llm_base_url", "asr_base_url"),
+    [
+        ("openai-key", "https://api.openai.com/v1", None),
+        ("deepseek-key", "https://api.deepseek.com", "https://asr-proxy.example.com"),
+        ("not-a-deepseek-key", "https://api.deepseek.com.evil.example", "https://api.deepseek.com"),
+        ("deepseek-key", "https://api.deepseek.com", "http://api.deepseek.com"),
+        ("not-a-deepseek-key", r"https://evil.example\.deepseek.com", "https://api.deepseek.com"),
+    ],
+    ids=["non-deepseek", "custom-asr-host", "lookalike-host", "requires-https", "backslash-host"],
+)
+def test_settings_does_not_reuse_llm_key_for_asr_when_host_mismatches(
+    monkeypatch, llm_key: str, llm_base_url: str, asr_base_url: str | None
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", llm_key)
+    monkeypatch.setenv("LLM_BASE_URL", llm_base_url)
     monkeypatch.setenv("ASR_API_KEY", "")
+    if asr_base_url is not None:
+        monkeypatch.setenv("ASR_BASE_URL", asr_base_url)
 
-    settings = Settings.from_env()
-
-    assert settings.asr_api_key == ""
-
-
-def test_settings_does_not_reuse_deepseek_key_for_custom_asr_host(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
-    monkeypatch.setenv("ASR_API_KEY", "")
-    monkeypatch.setenv("ASR_BASE_URL", "https://asr-proxy.example.com")
-
-    settings = Settings.from_env()
-
-    assert settings.asr_api_key == ""
-
-
-def test_settings_does_not_treat_lookalike_host_as_deepseek(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com.evil.example")
-    monkeypatch.setenv("ASR_API_KEY", "")
-    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
-
-    settings = Settings.from_env()
-
-    assert settings.asr_api_key == ""
-
-
-def test_settings_requires_https_for_key_reuse(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
-    monkeypatch.setenv("ASR_API_KEY", "")
-    monkeypatch.setenv("ASR_BASE_URL", "http://api.deepseek.com")
-
-    settings = Settings.from_env()
-
-    assert settings.asr_api_key == ""
-
-
-def test_settings_rejects_deepseek_host_with_backslash(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_API_KEY", "not-a-deepseek-key")
-    monkeypatch.setenv("LLM_BASE_URL", r"https://evil.example\.deepseek.com")
-    monkeypatch.setenv("ASR_API_KEY", "")
-    monkeypatch.setenv("ASR_BASE_URL", "https://api.deepseek.com")
-
-    settings = Settings.from_env()
-
-    assert settings.asr_api_key == ""
+    assert Settings.from_env().asr_api_key == ""
 
 
 @pytest.mark.parametrize(

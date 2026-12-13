@@ -130,12 +130,18 @@ def test_events_outside_the_catalog_are_refused() -> None:
         channel.publish("tool.progress")  # not in the catalog
         channel.publish("run.state")  # a control name is not a business event
         channel.publish(RunEvent.TOOL_STARTED)
+        channel.publish("domain.coding.file_read", {"path": "a.py"})
+        channel.publish("domain.Coding.bad")
         assert log.append("s1", "r1", kind="control", event="tool.started") is None
         assert log.append("s1", "r1", kind="control", event=ControlEvent.RUN_STATE) is not None
         log.seal("s1", "r1")
 
         items = await _collect(log, "s1", "r1")
-        assert [(item.kind, item.event) for item in items] == [("event", "tool.started"), ("control", "run.state")]
+        assert [(item.kind, item.event, item.data) for item in items] == [
+            ("event", "tool.started", {}),
+            ("event", "domain.coding.file_read", {"path": "a.py"}),
+            ("control", "run.state", {}),
+        ]
 
     asyncio.run(scenario())
 
@@ -156,18 +162,3 @@ def test_domain_namespace_is_accepted_as_business_events_only() -> None:
     for namespace, name in (("arcade", ""), ("Arcade", "x"), ("arcade.x", "y"), ("1x", "y")):
         with pytest.raises(ValueError):
             domain_event(namespace, name)
-
-
-def test_domain_events_reach_subscribers() -> None:
-    async def scenario() -> None:
-        log = RunLog()
-        log.open("s1", "r1")
-        channel = log.channel("s1", "r1")
-        channel.publish("domain.coding.file_read", {"path": "a.py"})
-        channel.publish("domain.Coding.bad")
-        log.seal("s1", "r1")
-
-        items = await _collect(log, "s1", "r1")
-        assert [(item.event, item.data) for item in items] == [("domain.coding.file_read", {"path": "a.py"})]
-
-    asyncio.run(scenario())

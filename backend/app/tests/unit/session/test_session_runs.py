@@ -332,20 +332,13 @@ def test_executor_failure_and_hook_failure_keep_terminal_semantics() -> None:
         assert inline.error_code == "persist_failed"
         assert not manager.is_active("s2")
 
-    asyncio.run(scenario())
-
-
-def test_run_inline_propagates_errors_after_finishing() -> None:
-    async def scenario() -> None:
-        manager, _log = _manager()
-
-        async def broken(context: RunContext) -> None:
+        async def bad_input(context: RunContext) -> None:
             raise ValueError("bad input")
 
         with pytest.raises(ValueError):
-            await manager.run_inline("s1", broken)
-        assert manager.current("s1").status == "failed"
-        assert not manager.is_active("s1")
+            await manager.run_inline("s3", bad_input)
+        assert manager.current("s3").status == "failed"
+        assert not manager.is_active("s3")
 
     asyncio.run(scenario())
 
