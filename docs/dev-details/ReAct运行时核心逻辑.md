@@ -182,12 +182,12 @@ worker 还多一条规则：循环结束时如果仍有未被后续成功批次�
 
 这一节回答三个问题：模型收到的请求长什么样；它提出的工具调用如何被执行；结果如何回到下一次请求里。
 
-### 4.1 组装上下文：`ContextBuilder`
+### 4.1 组装上下文：`ContextAssembler` 与 `ContextRenderer`
 
-`agent/context/context_builder.py` 每一步都会重新构建一次上下文，分两部分：
+`agent/context/assembler.py`（兼容别名 `ContextBuilder`）每一步构建上下文，配合 `agent/context/renderer.py` 保持前缀缓存稳定，分两部分：
 
-- **instructions（系统指令）**：依次拼接 `system_base.md`、已加载技能的说明、当前 agent 的提示词（如 `main_agent.md`）、浏览器定位信息，以及一段 `Runtime state (JSON)`。这段 JSON 包含会话 id、意图、记忆摘要、已完成 worker 的摘要、`context_payload`（整理过的机厅与路线数据）和最近的工具结果。
-- **messages（对话历史）**：从 `state.turns` 中取当前作用域最近的若干回合（`history_turn_limit`），转换成模型消息。主 agent 看 `conversation` 作用域，worker 只看 `worker` 作用域，彼此不可见。截断历史时会回退到某个 user 回合的开头，避免把“工具调用—工具结果”这一对拆开。
+- **instructions（静态系统指令）**：依次拼接 `system_base.md`、当前 agent 自己的提示词（如 `main_agent.md`，主 agent 不加载子 agent prompt）以及当前 agent 可用的静态 `Available skills (JSON)` 目录。不再写入动态的 `Runtime state (JSON)`、定位或已读技能正文。
+- **messages（Append-Only 对话历史）**：从 `state.turns` 中取当前作用域的回合（`history_turn_limit` 高低水位分块裁剪），转换成模型消息。主 agent 看 `conversation` 作用域，worker 只看 `worker` 作用域，彼此不可见。由 `ContextRenderer` 在 `user_turn`、`worker_mount`、`tool_result` 节点捕获的领域状态增量（`runtime_state.<key> has updated:<json>`，清除时输出 `null`）固化在对应 turn 的 `payload["context_updates"]` 中；分块裁剪移出旧消息时自动把仍有效的状态重附到窗口首条 `user` 消息，并回退对齐到 `user` 边界避免拆开“工具调用—工具结果”配对。详见 [智能体上下文增量渲染与 KV Cache 优化](./智能体上下文增量渲染与KVCache优化.md)。
 
 **工具列表**来自 `ToolRegistry.tool_definitions(allowed_tools=profile.allowed_tools)`。每个 agent 的可用工具由它的配置决定（`subagents/subagent_builder.py` 中的默认值，可被 `agent/nodes/definitions/*.yaml` 覆盖），例如 `search_worker` 不能调用 `route_plan_tool`，只有 `main_agent` 能调用 `invoke_worker`。执行时 `ToolRegistry` 会再做一次权限检查，模型即使“编造”了名单外的工具也会被拒绝。
 

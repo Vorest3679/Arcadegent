@@ -182,12 +182,12 @@ worker には追加のルールがあります。ループ終了時に、後続�
 
 この節では 3 つの問いに答えます：モデルが受け取るリクエストはどんな形か、モデルが出したツール呼び出しはどう実行されるか、結果はどう次のリクエストに戻るか。
 
-### 4.1 コンテキストの構築：`ContextBuilder`
+### 4.1 コンテキストの構築：`ContextAssembler` と `ContextRenderer`
 
-`agent/context/context_builder.py` は毎ステップ、コンテキストを作り直します。2 つの部分からなります。
+`agent/context/assembler.py`（互換エイリアス `ContextBuilder`）は `agent/context/renderer.py` と連携し、プレフィックスキャッシュを保ちながら毎ステップのコンテキストを構築します。2 つの部分からなります。
 
-- **instructions（システム指示）**：`system_base.md`、読み込み済みスキルの説明、現在の agent のプロンプト（例：`main_agent.md`）、ブラウザーの位置情報、そして `Runtime state (JSON)` ブロックを順に連結します。この JSON にはセッション id、意図、メモリの要約、完了した worker の要約、`context_payload`（整理済みの店舗・ルートデータ）、最近のツール結果が入ります。
-- **messages（対話履歴）**：`state.turns` から現在のスコープの直近ターン（`history_turn_limit`）を取り出し、モデルメッセージに変換します。主 agent は `conversation` スコープ、worker は `worker` スコープだけを見るので、互いに見えません。履歴を切り詰めるときは user ターンの先頭まで戻り、「ツール呼び出しとその結果」の組を分断しません。
+- **instructions（静的なシステム指示）**：`system_base.md`、現在の agent 自身のプロンプト（例：`main_agent.md`、主 agent は子 agent のプロンプトを読み込まない）、現在の agent で利用可能な静的 `Available skills (JSON)` カタログを順に連結します。動的な状態、位置情報、読み込み済みスキル本文は `instructions` には入れません。
+- **messages（追記専用の対話履歴）**：`state.turns` から現在のスコープのターン（`history_turn_limit` によるチャンク単位のプルーニング）を取り出してモデルメッセージに変換します。主 agent は `conversation` スコープ、worker は `worker` スコープだけを見ます。`ContextRenderer` が `user_turn`・`worker_mount`・`tool_result` で捕捉したドメイン状態の差分（`runtime_state.<key> has updated:<json>`、クリア時は `null`）は各ターンの `payload["context_updates"]` に固定されます。履歴が切り詰められた場合も、有効な状態キーはウィンドウ先頭の `user` ターンに引き継がれ、切り詰め位置は常に `user` ターンの先頭まで戻してツール呼び出しと結果の組を分断しません。
 
 **ツール一覧**は `ToolRegistry.tool_definitions(allowed_tools=profile.allowed_tools)` から得ます。各 agent が使えるツールはその設定で決まります（`subagents/subagent_builder.py` のデフォルト値を `agent/nodes/definitions/*.yaml` で上書き可能）。たとえば `search_worker` は `route_plan_tool` を呼べず、`invoke_worker` を呼べるのは `main_agent` だけです。実行時に `ToolRegistry` が権限を再確認するので、モデルが一覧外のツールを「でっち上げて」も拒否されます。
 

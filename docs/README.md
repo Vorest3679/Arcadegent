@@ -36,6 +36,7 @@
 | [机厅查询 SQL 与检索性能优化](./dev-details/机厅查询SQL与检索性能优化.md) | 机厅目录生成列/触发器/复合与 trigram/GiST 索引、动态 SQL RPC 改写、地区 TTL 缓存与基准验证 |
 | [ReAct 运行时核心逻辑](./dev-details/ReAct运行时核心逻辑.md) | 从 ReAct 出发讲解运行时：工具调用、artifact、多 agent、生命周期与领域注入、并发、SSE 事件 |
 | [智能体上下文载荷设计](./dev-details/智能体上下文载荷设计.md) | Agent 上下文 payload 结构与约束 |
+| [智能体上下文增量渲染与 KV Cache 优化](./dev-details/智能体上下文增量渲染与KVCache优化.md) | 静态前缀冻结、`ContextRenderer` 增量追加、子 Agent 状态 fork、工具输出瘦身与缓存命中率实测 |
 | [动态工具注册实现说明](./dev-details/动态工具注册实现.md) | 代码注册、`LocalToolProvider`、插件装配与内建/MCP 工具注册链路 |
 | [插件装配实现](./dev-details/插件装配实现.md) | 通用插件协议、静态安装流程、资源合并与密钥校验实现 |
 | [技能资源目录支持](./dev-details/技能资源目录支持.md) | 技能资源目录能力与扩展边界 |
