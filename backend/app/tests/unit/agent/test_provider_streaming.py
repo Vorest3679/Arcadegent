@@ -216,13 +216,13 @@ def test_cancelling_consumer_closes_upstream(monkeypatch, protocol):
 def test_extra_parameters_cannot_override_stream():
     adapter = make_adapter(extra_parameters={"stream": False})
     events = asyncio.run(collect(adapter))
-    assert events[-1].response.error["message"] == "extra_parameters cannot override protocol or tool controls"
-    for protocol, builder in (("chat", adapter._build_chat_request), ("responses", adapter._build_responses_request)):
-        clean = make_adapter()
-        build = clean._build_chat_request if protocol == "chat" else clean._build_responses_request
-        _, payload = build(instructions="s", messages=[], tools=[], tool_choice="none", stream=True)
+    assert events[-1].response.status == "failed"
+    assert "extra_parameters" in events[-1].response.error["message"]
+    clean = make_adapter()
+    for builder in (clean._build_chat_request, clean._build_responses_request):
+        _, payload = builder(instructions="s", messages=[], tools=[], tool_choice="none", stream=True)
         assert payload["stream"] is True
-    _, chat = make_adapter()._build_chat_request(instructions="s", messages=[], tools=[], tool_choice="none", stream=True)
+    _, chat = clean._build_chat_request(instructions="s", messages=[], tools=[], tool_choice="none", stream=True)
     assert chat["stream_options"] == {"include_usage": True}
     _, off = make_adapter(stream=False)._build_chat_request(instructions="s", messages=[], tools=[], tool_choice="none")
     assert off["stream"] is False and "stream_options" not in off

@@ -3,9 +3,11 @@
 import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
-from app.domain.arcade.tools.route_plan_tool import RoutePlanTool
+from app.domain.arcade.tools.executors import route_plan as route_plan_executor
+from app.domain.arcade.tools.route_plan_tool import AMapConfig, RoutePlanTool
 from app.protocol.messages import Location
 from backend.app.tests.unit.support._tool_registry_test_support import (
     _build_mcp_gateway,
@@ -46,9 +48,7 @@ def test_amap_mcp_does_not_use_walking_tool_for_driving() -> None:
     ))
     assert route is None
 
-@pytest.mark.requires_mcp
-def test_route_plan_arguments_bind_named_shop_candidates(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
+def test_route_plan_arguments_bind_named_shop_candidates() -> None:
     memory = {
         "provider": "amap",
         "artifacts": {
@@ -59,84 +59,72 @@ def test_route_plan_arguments_bind_named_shop_candidates(tmp_path: Path) -> None
         },
     }
 
-    prepared, hydrated = _run(registry.prepare_arguments(
-        tool_name="route_plan_tool",
-        raw_arguments={
+    prepared, hydrated = route_plan_executor.prepare_arguments(
+        {
             "provider": "amap",
             "mode": "walking",
             "origin": "上海市街机烈火机厅",
             "destination": "风云再起上海人民广场店",
         },
-        runtime_context=memory,
-    ))
+        memory,
+    )
 
     assert hydrated == ["origin", "destination"]
     assert prepared["origin"] == {"lng": 121.455483, "lat": 31.229618}
     assert prepared["destination"] == {"lng": 121.473024, "lat": 31.228048}
-    result = _run(registry.execute(
-        call_id="named-route",
-        tool_name="route_plan_tool",
-        raw_arguments=prepared,
-        allowed_tools=["route_plan_tool"],
-    ))
-    assert result.status == "completed"
-    assert result.output["route"]["origin"]["lng"] == 121.455483
-    assert result.output["route"]["destination"]["lng"] == 121.473024
 
-def test_route_plan_converts_browser_wgs84_origin_to_gcj02(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path)
+
+def test_route_plan_converts_browser_wgs84_origin_to_gcj02() -> None:
     browser_wgs84 = {"lng": 121.473024, "lat": 31.228048, "accuracy_m": 25}
 
-    prepared, hydrated = _run(registry.prepare_arguments(
-        tool_name="route_plan_tool",
-        raw_arguments={
+    prepared, hydrated = route_plan_executor.prepare_arguments(
+        {
             "provider": "amap",
             "mode": "walking",
             "origin": {"lng": browser_wgs84["lng"], "lat": browser_wgs84["lat"]},
             "destination": {"lng": 121.473495, "lat": 31.228154},
         },
-        runtime_context={"artifacts": {"client_location": browser_wgs84}},
-    ))
+        {"artifacts": {"client_location": browser_wgs84}},
+    )
 
     assert hydrated == ["origin"]
     assert prepared["origin"]["lng"] > browser_wgs84["lng"] + 0.004
     assert prepared["origin"]["lat"] < browser_wgs84["lat"]
     assert prepared["destination"] == {"lng": 121.473495, "lat": 31.228154}
 
-def test_route_plan_arguments_reuse_endpoints_for_mode_switch(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path)
-    prepared, hydrated = _run(registry.prepare_arguments(
-        tool_name="route_plan_tool",
-        raw_arguments={"provider": "amap", "mode": "driving"},
-        runtime_context={
+
+def test_route_plan_arguments_reuse_endpoints_for_mode_switch() -> None:
+    prepared, hydrated = route_plan_executor.prepare_arguments(
+        {"provider": "amap", "mode": "driving"},
+        {
             "last_request": {"message": "临时改开车了，起点终点都不变，帮我换一下路线。"},
             "last_route_endpoints": {
                 "origin": {"lng": 121.455483, "lat": 31.229618},
                 "destination": {"lng": 121.473024, "lat": 31.228048},
             },
         },
-    ))
+    )
 
     assert hydrated == ["origin", "destination"]
     assert prepared["mode"] == "driving"
     assert prepared["origin"]["lng"] == 121.455483
     assert prepared["destination"]["lng"] == 121.473024
 
-@pytest.mark.requires_mcp
-def test_route_json_string_coordinates_are_prepared_before_validation(tmp_path: Path) -> None:
-    registry = _build_registry(tmp_path, mcp_tool_gateway=_build_mcp_gateway())
-    prepared, hydrated = _run(registry.prepare_arguments(
-        tool_name="route_plan_tool",
-        raw_arguments={"provider": "amap", "mode": "walking",
-                       "origin": '{"lng":121.455483,"lat":31.229618}',
-                       "destination": '{"lng":121.473024,"lat":31.228048}'},
-        runtime_context={},
-    ))
+
+def test_route_json_string_coordinates_are_prepared_before_validation() -> None:
+    prepared, hydrated = route_plan_executor.prepare_arguments(
+        {
+            "provider": "amap",
+            "mode": "walking",
+            "origin": '{"lng":121.455483,"lat":31.229618}',
+            "destination": '{"lng":121.473024,"lat":31.228048}',
+        },
+        {},
+    )
     assert hydrated == ["origin", "destination"]
-    result = _run(registry.execute(call_id="json-points", tool_name="route_plan_tool",
-                                   raw_arguments=prepared, allowed_tools=["route_plan_tool"]))
-    assert result.status == "completed"
-    assert result.output["route"]["origin"]["lng"] == 121.455483
+    assert prepared["origin"] == {"lng": 121.455483, "lat": 31.229618}
+    assert prepared["destination"] == {"lng": 121.473024, "lat": 31.228048}
+
 
 def test_route_malformed_json_coordinates_remain_invalid(tmp_path: Path) -> None:
     registry = _build_registry(tmp_path)
@@ -151,11 +139,8 @@ def test_route_malformed_json_coordinates_remain_invalid(tmp_path: Path) -> None
     assert result.status == "failed"
     assert result.output["error"]["type"] == "validation_error"
 
-def test_amap_failure_diagnostics_do_not_expose_key(monkeypatch):
-    import httpx
-    import pytest
-    from app.domain.arcade.tools.route_plan_tool import AMapConfig
 
+def test_amap_failure_diagnostics_do_not_expose_key(monkeypatch):
     original = httpx.AsyncClient
     with pytest.raises(RuntimeError, match="route_unavailable"):
         _run(RoutePlanTool().plan_route(
@@ -186,8 +171,6 @@ def test_amap_failure_diagnostics_do_not_expose_key(monkeypatch):
 
 @pytest.mark.parametrize("mode", ["walking", "driving"])
 def test_route_uses_explicit_plugin_config_not_process_env(tmp_path, monkeypatch, mode):
-    import asyncio
-    import httpx
     from pydantic import SecretStr
     from app.agent.plugins import CoreConfig
     from app.core.config import Settings

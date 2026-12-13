@@ -191,24 +191,16 @@ def test_disabled_provider_returns_structured_error_not_error_text() -> None:
     assert response.protocol in {"responses", "chat_completions"}
 
 
-def test_parse_arguments_keeps_raw_value_and_parse_error() -> None:
+def test_parse_arguments_and_tool_call_preserve_raw_value_and_parse_error() -> None:
     adapter = _adapter()
 
-    args, error = adapter._parse_arguments('{"city": ')
-    assert args == {}
-    assert error is not None
-
-    args, error = adapter._parse_arguments('["not-an-object"]')
-    assert args == {}
-    assert error is not None
+    for bad in ('{"city": ', '["not-an-object"]'):
+        args, error = adapter._parse_arguments(bad)
+        assert args == {} and error is not None
 
     args, error = adapter._parse_arguments('{"city": "shanghai"}')
-    assert args == {"city": "shanghai"}
-    assert error is None
+    assert args == {"city": "shanghai"} and error is None
 
-
-def test_tool_call_preserves_raw_arguments_and_parse_error() -> None:
-    adapter = _adapter()
     call = adapter._parse_chat_tool_call(
         {
             "id": "call_1",
@@ -216,7 +208,6 @@ def test_tool_call_preserves_raw_arguments_and_parse_error() -> None:
             "function": {"name": "db_query_tool", "arguments": '{"city": '},
         }
     )
-
     assert isinstance(call, ModelToolCall)
     assert call.arguments == {}
     assert call.raw_arguments == '{"city": '

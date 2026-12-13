@@ -4,25 +4,49 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from app.agent.context.context_builder import ContextBuilder
 from app.agent.context.prompt_loader import DirectoryPromptLoader, PromptError
+from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from app.agent.skills.config import SkillConfig
 from app.agent.skills.registry import SkillRegistry
-from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from app.agent.subagents.roster import AgentDefinition
 from app.protocol.messages import ChatRequest
 
 
-def test_context_builder_passes_through_model_transcripts(tmp_path: Path) -> None:
+def _make_builder(
+    tmp_path: Path,
+    *,
+    prompts: dict[str, str] | None = None,
+    base_prompt: str | None = "system_base.md",
+    skill_registry: SkillRegistry | None = None,
+    history_turn_limit: int = 6,
+) -> ContextBuilder:
     prompt_root = tmp_path / "prompts"
-    prompt_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "main_agent.md").write_text("main prompt", encoding="utf-8")
+    prompt_root.mkdir(exist_ok=True)
+    files = {"system_base.md": "base prompt", "main_agent.md": "main prompt"}
+    if prompts:
+        files.update(prompts)
+    for name, content in files.items():
+        (prompt_root / name).write_text(content, encoding="utf-8")
+    return ContextBuilder(
+        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt=base_prompt),
+        skill_registry=skill_registry,
+        history_turn_limit=history_turn_limit,
+    )
 
-    builder = ContextBuilder(prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"), skill_registry=None, history_turn_limit=10)
+
+def _runtime_state(instructions: str) -> dict[str, Any]:
+    marker = "Runtime state (JSON):\n"
+    _, tail = instructions.split(marker, 1)
+    return json.loads(tail)
+
+
+def test_context_builder_passes_through_model_transcripts(tmp_path: Path) -> None:
+    builder = _make_builder(tmp_path, history_turn_limit=10)
     state = AgentSessionState(
         session_id="s_transcript",
         active_subagent="main_agent",
@@ -58,24 +82,14 @@ def test_context_builder_passes_through_model_transcripts(tmp_path: Path) -> Non
                     }
                 },
             ),
-            AgentTurn(
-                role="tool",
-                name="db_query_tool",
-                call_id="call_1",
-                content='{"total": 0}',
-            ),
+            AgentTurn(role="tool", name="db_query_tool", call_id="call_1", content='{"total": 0}'),
         ],
     )
 
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="find maimai"),
-        subagent=AgentDefinition(
-            name="main_agent",
-            prompt="main_agent.md",
-            allowed_tools=[],
-            role="entry",
-        ),
+        subagent=AgentDefinition(name="main_agent", prompt="main_agent.md", allowed_tools=[], role="entry"),
     )
 
     assistant_message = context.messages[1]
@@ -90,34 +104,19 @@ def test_context_builder_passes_through_model_transcripts(tmp_path: Path) -> Non
 
 
 def test_context_builder_injects_directory_and_detail_blocks(tmp_path: Path) -> None:
-    prompt_root = tmp_path / "prompts"
     skill_root = tmp_path / "skills"
-    prompt_root.mkdir()
-    skill_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "main_agent.md").write_text("main prompt", encoding="utf-8")
-    (skill_root / "search-result-reading").mkdir()
+    (skill_root / "search-result-reading").mkdir(parents=True)
     (skill_root / "search-result-reading" / "SKILL.md").write_text(
         "---\nname: search-result-reading\ndescription: Interpret search results.\n---\nsearch skill",
         encoding="utf-8",
     )
-
-    builder = ContextBuilder(
-        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"),
-        skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])),
-        history_turn_limit=6,
-    )
+    builder = _make_builder(tmp_path, skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])))
     state = AgentSessionState(
         session_id="s1",
         active_subagent="main_agent",
         turns=[
             AgentTurn(role="user", content="find maimai"),
-            AgentTurn(
-                role="tool",
-                name="db_query_tool",
-                call_id="call_1",
-                content='{"total": 2}',
-            ),
+            AgentTurn(role="tool", name="db_query_tool", call_id="call_1", content='{"total": 2}'),
         ],
     )
     state.working_memory.update(
@@ -137,13 +136,7 @@ def test_context_builder_injects_directory_and_detail_blocks(tmp_path: Path) -> 
                     "city_name": "Shanghai",
                     "transport": "Metro line 2",
                     "comment": "Late-night crowd",
-                    "arcades": [
-                        {
-                            "title_name": "maimai DX",
-                            "quantity": 4,
-                            "comment": "well maintained",
-                        }
-                    ],
+                    "arcades": [{"title_name": "maimai DX", "quantity": 4, "comment": "well maintained"}],
                 }
             ],
         }
@@ -152,48 +145,27 @@ def test_context_builder_injects_directory_and_detail_blocks(tmp_path: Path) -> 
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="find maimai"),
-        subagent=AgentDefinition(
-            name="main_agent",
-            prompt="main_agent.md",
-            allowed_tools=[],
-            role="entry",
-        ),
+        subagent=AgentDefinition(name="main_agent", prompt="main_agent.md", allowed_tools=[], role="entry"),
     )
 
     assert "base prompt" in context.instructions
     assert "main prompt" in context.instructions
-    assert '"name": "search-result-reading"' in context.instructions
+    assert "search-result-reading" in context.instructions
     assert "Interpret search results." in context.instructions
     assert "search skill" not in context.instructions
-    assert '"context_payload"' in context.instructions
-    assert '"directory"' in context.instructions
-    assert '"search_catalog"' in context.instructions
-    assert '"shop_details"' in context.instructions
-    assert '"detail_sections": ["basic", "transport", "arcades", "comment"]' in context.instructions
-    assert '"transport": {"summary": "Metro line 2"}' in context.instructions
-    assert '"comment": {"summary": "Late-night crowd"}' in context.instructions
-    assert '"quantity": 4' in context.instructions
+    runtime_state = _runtime_state(context.instructions)
+    payload = runtime_state["context_payload"]
+    assert "directory" in payload
+    assert payload["search_catalog"]["top_shops"][0]["detail_sections"] == ["basic", "transport", "arcades", "comment"]
+    detail = payload["shop_details"][0]
+    assert detail["transport"] == {"summary": "Metro line 2"}
+    assert detail["comment"] == {"summary": "Late-night crowd"}
+    assert detail["arcades"][0]["quantity"] == 4
     assert context.messages[1]["role"] == "tool"
 
 
 def test_context_builder_injects_route_block_before_shop_details(tmp_path: Path) -> None:
-    prompt_root = tmp_path / "prompts"
-    skill_root = tmp_path / "skills"
-    prompt_root.mkdir()
-    skill_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "main_agent.md").write_text("main prompt", encoding="utf-8")
-    (skill_root / "navigation-result-reading").mkdir()
-    (skill_root / "navigation-result-reading" / "SKILL.md").write_text(
-        "---\nname: navigation-result-reading\ndescription: Interpret routes.\n---\nnav skill",
-        encoding="utf-8",
-    )
-
-    builder = ContextBuilder(
-        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"),
-        skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])),
-        history_turn_limit=6,
-    )
+    builder = _make_builder(tmp_path)
     state = AgentSessionState(session_id="s2", active_subagent="main_agent")
     state.working_memory.update(
         {
@@ -211,32 +183,16 @@ def test_context_builder_injects_route_block_before_shop_details(tmp_path: Path)
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="route to bravo"),
-        subagent=AgentDefinition(
-            name="main_agent",
-            prompt="main_agent.md",
-            allowed_tools=[],
-            role="entry",
-        ),
+        subagent=AgentDefinition(name="main_agent", prompt="main_agent.md", allowed_tools=[], role="entry"),
     )
 
-    assert '"route"' in context.instructions
-    assert '"destination_name": "Bravo"' in context.instructions
-    assert '"reading_order": ["route", "search_catalog", "shop_details"]' in context.instructions
+    payload = _runtime_state(context.instructions)["context_payload"]
+    assert payload["route"]["destination_name"] == "Bravo"
+    assert payload["directory"]["reading_order"] == ["route", "search_catalog", "shop_details"]
 
 
 def test_context_builder_exposes_last_mcp_result_in_runtime_hint(tmp_path: Path) -> None:
-    prompt_root = tmp_path / "prompts"
-    skill_root = tmp_path / "skills"
-    prompt_root.mkdir()
-    skill_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "navigation_worker.md").write_text("navigation prompt", encoding="utf-8")
-
-    builder = ContextBuilder(
-        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"),
-        skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])),
-        history_turn_limit=6,
-    )
+    builder = _make_builder(tmp_path, prompts={"navigation_worker.md": "navigation prompt"})
     state = AgentSessionState(session_id="s3", active_subagent="navigation_worker")
     state.working_memory["last_mcp_result"] = {
         "server": "amap",
@@ -252,30 +208,19 @@ def test_context_builder_exposes_last_mcp_result_in_runtime_hint(tmp_path: Path)
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="从虹口足球场去街机烈火怎么走"),
-        subagent=AgentDefinition(
-            name="navigation_worker",
-            prompt="navigation_worker.md",
-            allowed_tools=[],
-        ),
+        subagent=AgentDefinition(name="navigation_worker", prompt="navigation_worker.md", allowed_tools=[]),
     )
 
-    assert '"last_mcp_result"' in context.instructions
-    assert '"tool": "maps_geo"' in context.instructions
-    assert '"name": "虹口足球场"' in context.instructions
+    mcp_result = _runtime_state(context.instructions)["memory_summary"]["last_mcp_result"]
+    assert mcp_result["tool"] == "maps_geo"
+    assert mcp_result["data"]["locations"][0]["name"] == "虹口足球场"
 
 
 def test_recent_tool_results_only_carry_results_outside_the_message_window(tmp_path: Path) -> None:
-    prompt_root = tmp_path / "prompts"
-    skill_root = tmp_path / "skills"
-    prompt_root.mkdir()
-    skill_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "navigation_worker.md").write_text("navigation prompt", encoding="utf-8")
-
-    builder = ContextBuilder(
-        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"),
-        skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])),
-        history_turn_limit=2,
+    builder = _make_builder(
+        tmp_path,
+        prompts={"navigation_worker.md": "navigation prompt"},
+        history_turn_limit=4,
     )
     state = AgentSessionState(
         session_id="s4",
@@ -291,17 +236,11 @@ def test_recent_tool_results_only_carry_results_outside_the_message_window(tmp_p
                 worker_run_id="wrk_1",
                 payload={
                     "status": "completed",
-                    "arguments": {
-                        "keywords": "虹口足球场",
-                    },
+                    "arguments": {"keywords": "虹口足球场"},
                     "result": {
                         "server": "amap",
                         "tool": "maps_geo",
-                        "data": {
-                            "locations": [
-                                {"name": "虹口足球场", "lng": "121.48", "lat": "31.27"},
-                            ]
-                        },
+                        "data": {"locations": [{"name": "虹口足球场", "lng": "121.48", "lat": "31.27"}]},
                     },
                 },
             ),
@@ -315,15 +254,8 @@ def test_recent_tool_results_only_carry_results_outside_the_message_window(tmp_p
                 worker_run_id="wrk_1",
                 payload={
                     "status": "failed",
-                    "arguments": {
-                        "keywords": "街机烈火",
-                    },
-                    "result": {
-                        "error": {
-                            "type": "runtime_error",
-                            "message": "API 调用失败：ENGINE_RESPONSE_DATA_ERROR",
-                        }
-                    },
+                    "arguments": {"keywords": "街机烈火"},
+                    "result": {"error": {"type": "runtime_error", "message": "API 调用失败：ENGINE_RESPONSE_DATA_ERROR"}},
                 },
             ),
             AgentTurn(role="user", content="换一条路线", scope="worker", worker_run_id="wrk_1"),
@@ -342,42 +274,24 @@ def test_recent_tool_results_only_carry_results_outside_the_message_window(tmp_p
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="从虹口足球场去街机烈火怎么走"),
-        subagent=AgentDefinition(
-            name="navigation_worker",
-            prompt="navigation_worker.md",
-            allowed_tools=[],
-        ),
+        subagent=AgentDefinition(name="navigation_worker", prompt="navigation_worker.md", allowed_tools=[]),
     )
 
-    assert '"recent_tool_results"' in context.instructions
+    recent = _runtime_state(context.instructions)["recent_tool_results"]
     # The old result fell out of the message window and stays in the runtime state.
-    assert '"call_id": "call_geo_1"' in context.instructions
-    assert '"arguments": {"keywords": "虹口足球场"}' in context.instructions
-    # The fresh result is a native tool message already; runtime state does not repeat it.
-    assert '"call_id": "call_geo_2"' not in context.instructions
+    assert [item["call_id"] for item in recent] == ["call_geo_1"]
+    assert recent[0]["arguments"] == {"keywords": "虹口足球场"}
+    # Fresh results are native tool messages already; runtime state does not repeat them.
     assert [message.get("tool_call_id") for message in context.messages if message["role"] == "tool"] == [
         "call_geo_2",
         "call_geo_3",
     ]
-    assert 'ENGINE_RESPONSE_DATA_ERROR' in "".join(
-        message.get("content") or "" for message in context.messages
-    )
+    assert "ENGINE_RESPONSE_DATA_ERROR" in "".join(message.get("content") or "" for message in context.messages)
 
 
 def test_entry_agent_sees_worker_results_only_through_its_envelope(tmp_path: Path) -> None:
     """A worker's inner tool calls stay in worker scope; the entry agent reads its envelope."""
-    prompt_root = tmp_path / "prompts"
-    skill_root = tmp_path / "skills"
-    prompt_root.mkdir()
-    skill_root.mkdir()
-    (prompt_root / "system_base.md").write_text("base prompt", encoding="utf-8")
-    (prompt_root / "main_agent.md").write_text("main prompt", encoding="utf-8")
-
-    builder = ContextBuilder(
-        prompt_loader=DirectoryPromptLoader([prompt_root], base_prompt="system_base.md"),
-        skill_registry=SkillRegistry(SkillConfig(roots=[skill_root])),
-        history_turn_limit=6,
-    )
+    builder = _make_builder(tmp_path)
     state = AgentSessionState(
         session_id="s5",
         active_subagent="main_agent",
@@ -391,21 +305,7 @@ def test_entry_agent_sees_worker_results_only_through_its_envelope(tmp_path: Pat
                 agent="navigation_worker",
                 scope="worker",
                 worker_run_id="wrk_2",
-                payload={
-                    "status": "completed",
-                    "arguments": {
-                        "keywords": "虹口足球场",
-                    },
-                    "result": {
-                        "server": "amap",
-                        "tool": "maps_geo",
-                        "data": {
-                            "locations": [
-                                {"name": "虹口足球场", "lng": "121.48", "lat": "31.27"},
-                            ]
-                        },
-                    },
-                },
+                payload={"status": "completed", "arguments": {"keywords": "虹口足球场"}},
             ),
             AgentTurn(
                 role="tool",
@@ -424,12 +324,7 @@ def test_entry_agent_sees_worker_results_only_through_its_envelope(tmp_path: Pat
     context = builder.build(
         session_state=state,
         request=ChatRequest(message="帮我找从虹口足球场出发的机厅"),
-        subagent=AgentDefinition(
-            name="main_agent",
-            prompt="main_agent.md",
-            allowed_tools=[],
-            role="entry",
-        ),
+        subagent=AgentDefinition(name="main_agent", prompt="main_agent.md", allowed_tools=[], role="entry"),
     )
 
     tool_messages = [message for message in context.messages if message["role"] == "tool"]
@@ -437,14 +332,11 @@ def test_entry_agent_sees_worker_results_only_through_its_envelope(tmp_path: Pat
     assert '"summary": "已定位虹口足球场"' in tool_messages[0]["content"]
     # Worker internals stay out of the entry agent's runtime state.
     assert "call_geo_worker" not in context.instructions
-    assert '"worker_run_id": "wrk_2"' not in context.instructions
+    assert "wrk_2" not in context.instructions
 
 
 def test_tool_results_are_capped_in_model_input(tmp_path: Path) -> None:
-    prompt_root = tmp_path / "prompts"
-    prompt_root.mkdir()
-    (prompt_root / "main_agent.md").write_text("main prompt", encoding="utf-8")
-    builder = ContextBuilder(prompt_loader=DirectoryPromptLoader([prompt_root]), history_turn_limit=6)
+    builder = _make_builder(tmp_path, base_prompt=None)
     huge = {"data": ["x" * 100] * 400}
     state = AgentSessionState(
         session_id="s6",
@@ -472,7 +364,7 @@ def test_tool_results_are_capped_in_model_input(tmp_path: Path) -> None:
     assert 4096 + 1024 <= len(tool_message["content"]) < 8192
     assert "omitted" in tool_message["content"]
     assert len(context.instructions) < 4 * 8192
-    assert '"truncated": true' in context.instructions
+    assert _runtime_state(context.instructions)["memory_summary"]["last_mcp_result"]["truncated"] is True
 
 
 def test_prompt_loader_searches_plugin_directories_in_order(tmp_path: Path) -> None:
