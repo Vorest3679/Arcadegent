@@ -302,6 +302,31 @@ def test_comparison_retains_unpaired_and_rejects_different_data(tmp_path):
         compare(before, after)
 
 
+def test_comparison_reports_cache_hit_rate_and_cost_deltas(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir(); after.mkdir()
+    manifest = {"data_sha256": "d", "case_sha256": "c", "map_mode": "live"}
+    attempt = {"model_profile": "deepseek", "case_id": "c1", "repeat_index": 0, "status": "completed", "hard_pass": True}
+    for path in [before, after]:
+        (path / "manifest.json").write_text(json.dumps(manifest))
+        (path / "attempts.jsonl").write_text(json.dumps(attempt))
+    (before / "model-cost-summary.json").write_text(json.dumps({"models": {"deepseek": {
+        "complete_score": 81.6, "judge_score_mean": 89.3, "duration_ms_p50": 7600.0, "agent_cost": 3.5, "average_task_cost": 0.09,
+        "agent_usage": {"requests": 200, "known_input_tokens": 1000, "known_cached_input_tokens": 300},
+    }}}))
+    (after / "model-cost-summary.json").write_text(json.dumps({"models": {"deepseek": {
+        "complete_score": 84.2, "judge_score_mean": 90.0, "duration_ms_p50": 5100.0, "agent_cost": 1.4, "average_task_cost": 0.04,
+        "agent_usage": {"requests": 200, "known_input_tokens": 800, "known_cached_input_tokens": 720},
+    }}}))
+    result = compare(before, after)
+    metrics = result["metrics"]["deepseek"]
+    assert metrics["baseline"]["cache_hit_rate"] == 0.3
+    assert metrics["candidate"]["cache_hit_rate"] == 0.9
+    assert metrics["cache_hit_rate_delta"] == 0.6
+    assert metrics["input_tokens_change_pct"] == -20.0
+    assert metrics["agent_cost_change_pct"] == -60.0
+
+
 def test_judge_high_score_does_not_override_hard_failure(tmp_path, monkeypatch):
     cfg = config(tmp_path, monkeypatch, "EVAL_JUDGE_ENABLED=true\nEVAL_JUDGE_API_KEY=judge-secret\n"
                  "EVAL_JUDGE_BASE_URL=https://fixture.invalid/v1\nEVAL_JUDGE_MODEL=judge\n")
@@ -373,6 +398,60 @@ def test_route_oracle_rejects_wrong_origin_and_forged_geometry():
     result = grade_turn(oracle, snapshot)
     assert "route_origin_mismatch" in result["failures"]
     assert "route_not_from_tool_result" in result["failures"]
+
+
+def test_route_oracle_reads_the_current_content_only_tool_turn():
+    oracle = Turn(message="route", route_mode="walking", route_origin=[121.47, 31.23],
+                  route_destination=[121.49, 31.23], forbid_route=False, required_tools=["route_plan_tool"])
+    point = lambda lng: {"lng": lng, "lat": 31.23, "coord_system": "gcj02", "source": "route", "precision": "approx"}
+    route = {"origin": point(121.47), "destination": point(121.49), "polyline": [point(121.47), point(121.49)],
+             "mode": "walking", "provider": "amap", "route_kind": "provider", "degraded": False,
+             "distance_m": 2000, "duration_s": 1800}
+    # Current sessions store the output once, as the JSON content, and keep no payload.result copy.
+    snapshot = {"turn_start": 0, "response": {"reply": "done", "route": route}, "state": {
+        "status": "completed", "turn_index": 1, "working_memory": {"artifacts": {}, "artifact_meta": {"route": {"turn_index": 1}}},
+        "turns": [{"role": "tool", "name": "route_plan_tool", "content": json.dumps({"route": route}),
+                   "payload": {"status": "completed"}}]}}
+    assert grade_turn(oracle, snapshot)["hard_pass"]
+    route["destination"] = point(122)
+    result = grade_turn(oracle, snapshot)
+    assert "route_destination_mismatch" in result["failures"]
+    assert "route_not_from_tool_result" in result["failures"]
+
+
+def test_review_model_cost_metrics_handles_malformed_usage_and_clamps_hit_rate(tmp_path):
+    from evaluate.review import _model_cost_metrics
+
+    (tmp_path / "model-cost-summary.json").write_text(
+        json.dumps(
+            {
+                "models": {
+                    "bad_usage": {"agent_usage": "unexpected"},
+                    "over_one": {
+                        "agent_usage": {"known_input_tokens": 100, "known_cached_input_tokens": 150, "requests": 1}
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    metrics = _model_cost_metrics(tmp_path)
+    assert metrics["bad_usage"]["cache_hit_rate"] is None
+    assert metrics["over_one"]["cache_hit_rate"] == 1.0
+
+
+def test_route_oracle_ignores_unparseable_tool_content():
+    oracle = Turn(message="route", route_mode="walking", route_origin=[121.47, 31.23],
+                  route_destination=[121.49, 31.23], forbid_route=False, required_tools=["route_plan_tool"])
+    point = lambda lng: {"lng": lng, "lat": 31.23, "coord_system": "gcj02", "source": "route", "precision": "approx"}
+    route = {"origin": point(121.47), "destination": point(121.49), "polyline": [point(121.47), point(121.49)],
+             "mode": "walking", "provider": "amap", "route_kind": "provider", "degraded": False,
+             "distance_m": 2000, "duration_s": 1800}
+    snapshot = {"turn_start": 0, "response": {"reply": "done", "route": route}, "state": {
+        "status": "completed", "turn_index": 1, "working_memory": {"artifacts": {}, "artifact_meta": {"route": {"turn_index": 1}}},
+        "turns": [{"role": "tool", "name": "route_plan_tool", "content": "not-json",
+                   "payload": {"status": "completed"}}]}}
+    assert "route_not_from_tool_result" in grade_turn(oracle, snapshot)["failures"]
 
 
 @pytest.mark.private_data

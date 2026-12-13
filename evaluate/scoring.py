@@ -1,6 +1,18 @@
 """Hard outcome checks remain separate from LLM answer quality."""
+import json
 import math
 from statistics import median
+
+
+def _tool_turn_output(turn):
+    """A stored tool turn's output: JSON ``content``, or the legacy ``payload.result`` copy."""
+    legacy = (turn.get("payload") or {}).get("result")
+    if legacy is not None:
+        return legacy
+    try:
+        return json.loads(turn.get("content") or "")
+    except (TypeError, ValueError):
+        return None
 
 
 def grade_turn(oracle, snapshot):
@@ -80,8 +92,15 @@ def grade_turn(oracle, snapshot):
                          or distance(path[0], oracle.route_origin) > 100
                          or distance(path[-1], oracle.route_destination) > 100):
                 failures.append("route_geometry_endpoints_mismatch")
-            tool_routes = [t["payload"].get("result", {}).get("route") for t in tools
-                           if t.get("name") == "route_plan_tool" and t["payload"].get("status") == "completed"]
+            tool_routes = []
+            for tool_turn in tools:
+                if tool_turn.get("name") != "route_plan_tool":
+                    continue
+                if (tool_turn.get("payload") or {}).get("status") != "completed":
+                    continue
+                output = _tool_turn_output(tool_turn)
+                if isinstance(output, dict):
+                    tool_routes.append(output.get("route"))
             if route not in tool_routes:
                 failures.append("route_not_from_tool_result")
     for phrase in oracle.answer_contains:
