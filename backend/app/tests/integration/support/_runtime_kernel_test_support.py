@@ -43,8 +43,16 @@ class _ContextBuilder:
 class _SubAgents:
     entry_name = "main_agent"
 
+    def __init__(
+        self,
+        allowed_tools: tuple[str, ...] = _TOOLS,
+        spawnable: tuple[str, ...] = ("helper_worker",),
+    ) -> None:
+        self._allowed_tools = list(allowed_tools)
+        self._spawnable = spawnable
+
     def get(self, name: str) -> AgentDefinition:
-        return AgentDefinition(name=name, prompt="fixture.md", allowed_tools=list(_TOOLS))  # type: ignore[arg-type]
+        return AgentDefinition(name=name, prompt="fixture.md", allowed_tools=self._allowed_tools)  # type: ignore[arg-type]
 
     def node(self, name: str) -> AgentNode:
         is_main = name == "main_agent"
@@ -52,7 +60,7 @@ class _SubAgents:
             profile=self.get(name),
             scope="conversation" if is_main else "worker",
             publish_text=is_main,
-            spawnable=("helper_worker",) if is_main else (),
+            spawnable=self._spawnable if is_main else (),
         )
 
 
@@ -130,32 +138,44 @@ def _call(name: str, **arguments: Any) -> ModelResponse:
     )
 
 
-def _runtime(provider: _Provider, store: _Store, domain: BaseTurnDomain | None = None) -> AgentKernel:
+def _runtime(
+    provider: Any,
+    store: _Store,
+    domain: BaseTurnDomain | None = None,
+    *,
+    tools: Any | None = None,
+    subagents: _SubAgents | None = None,
+    artifacts: Any | None = None,
+) -> AgentKernel:
     registry = ToolRegistry(
-        providers={"kernel_test": _Tools()},
+        providers={"kernel_test": tools or _Tools()},
         permission_checker=ToolPermissionChecker(),
         local_provider=LocalToolProvider(),
     )
     return AgentKernel(
         context_builder=_ContextBuilder(),  # type: ignore[arg-type]
-        subagent_builder=_SubAgents(),  # type: ignore[arg-type]
+        subagent_builder=subagents or _SubAgents(),  # type: ignore[arg-type]
         tool_registry=registry,
         provider_adapter=provider,  # type: ignore[arg-type]
         session_store=store,  # type: ignore[arg-type]
         max_steps=4,
         domain=domain,
+        artifacts=artifacts,
     )
 
 
-def _run(kernel: AgentKernel, message: str, *, session_id: str = "s_kernel") -> tuple[Any, CollectingPublisher]:
-    events = CollectingPublisher()
+def _turn(message: str = "go", *, session_id: str = "s_kernel") -> TurnInput:
     request = ChatRequest(session_id=session_id, message=message)
-    turn = TurnInput(
+    return TurnInput(
         session_id=session_id,
         client_id=None,
         message=message,
         request=request,
         request_payload=request.model_dump(mode="json"),
     )
-    result = asyncio.run(kernel.run_turn(turn, events=events))
+
+
+def _run(kernel: AgentKernel, message: str, *, session_id: str = "s_kernel") -> tuple[Any, CollectingPublisher]:
+    events = CollectingPublisher()
+    result = asyncio.run(kernel.run_turn(_turn(message, session_id=session_id), events=events))
     return result, events

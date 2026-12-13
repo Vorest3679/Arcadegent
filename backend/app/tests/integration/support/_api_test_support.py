@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -29,6 +31,35 @@ def _stub_provider_adapter(client: TestClient, reply: str = "stubbed model reply
         )
 
     adapter.complete = fake_complete  # type: ignore[method-assign]
+
+
+def _slow_provider(client: TestClient, *, delay_seconds: float = 5.0) -> None:
+    """Replace the provider adapter with a slow response for cancel/concurrency tests."""
+    adapter = client.app.state.container.react_runtime._provider_adapter
+
+    async def slow_complete(*, instructions, messages, tools, runtime_hints=None):
+        await asyncio.sleep(delay_seconds)
+        return ModelResponse(text="too late", status="completed", protocol="responses")
+
+    adapter.complete = slow_complete  # type: ignore[method-assign]
+
+
+def _write_mock_amap_mcp_config(tmp_path: Path) -> Path:
+    """Write a stdio MCP config directory pointing at the mock AMap fixture server."""
+    mcp_dir = tmp_path / "mcp_servers"
+    mcp_dir.mkdir(exist_ok=True)
+    fixture_server = Path(__file__).resolve().parents[2] / "fixtures" / "mock_amap_mcp_server.py"
+    (mcp_dir / "amap.json").write_text(
+        json.dumps(
+            {
+                "command": sys.executable,
+                "args": [str(fixture_server)],
+                "route_tool_name": "maps_direction_walking",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return mcp_dir
 
 
 def _seed_data(path: Path) -> None:
@@ -107,15 +138,22 @@ def _stream_events(
 def _build_client(
     tmp_path: Path,
     *,
+    rows: list[dict[str, object]] | None = None,
     session_store: SessionStateRepository | None = None,
     mcp_servers_dir: Path | None = None,
     cache_path: Path | None = None,
     chat_clock: Callable[[], float] | None = None,
 ) -> TestClient:
-    data_path = tmp_path / "shops.jsonl"
+    data_path = tmp_path / ("shops_custom.jsonl" if rows is not None else "shops.jsonl")
     empty_mcp_dir = tmp_path / "mcp_empty"
     empty_mcp_dir.mkdir(exist_ok=True)
-    _seed_data(data_path)
+    if rows is not None:
+        data_path.write_text(
+            "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+            encoding="utf-8",
+        )
+    else:
+        _seed_data(data_path)
     _clear_mcp_env()
     _clear_llm_env()
     os.environ["ARCADE_DATA_JSONL"] = str(data_path)
@@ -136,8 +174,9 @@ def _build_client(
     os.environ["TOMTOM_API_KEY"] = ""
     os.environ["GEOAPIFY_API_KEY"] = ""
     os.environ["MCP_SERVERS_DIR"] = str(mcp_servers_dir or empty_mcp_dir)
-    os.environ["SUPABASE_URL"] = "https://example.supabase.co"
-    os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-key"
+    os.environ["SESSION_STORAGE"] = "memory"
+    os.environ["SUPABASE_URL"] = ""
+    os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""
 
     store = session_store or InMemorySessionStateRepository()
     import app.core.container as container_module
@@ -149,7 +188,6 @@ def _build_client(
 
     try:
         client = TestClient(create_app())
-        client.app.state.container.session_store = store  # type: ignore[attr-defined]
         if chat_clock is not None:
             client.app.state.container.chat_rate_limiter = ChatRateLimiter(clock=chat_clock)
         client.__enter__()
@@ -166,53 +204,13 @@ def _build_client_with_rows(
     cache_path: Path | None = None,
     chat_clock: Callable[[], float] | None = None,
 ) -> TestClient:
-    data_path = tmp_path / "shops_custom.jsonl"
-    empty_mcp_dir = tmp_path / "mcp_empty"
-    empty_mcp_dir.mkdir(exist_ok=True)
-    with data_path.open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False))
-            handle.write("\n")
-    _clear_mcp_env()
-    _clear_llm_env()
-    os.environ["ARCADE_DATA_JSONL"] = str(data_path)
-    os.environ["ARCADE_DATA_SOURCE"] = "jsonl"
-    os.environ["ARCADE_GEO_CACHE_PATH"] = str(cache_path or (tmp_path / "arcade_geo_cache.json"))
-    os.environ["LLM_API_KEY"] = ""
-    os.environ["LLM_BASE_URL"] = "https://api.example.invalid/v1"
-    os.environ["LLM_MODEL"] = "test-model"
-    # Keep ASR off unless a test injects a fake provider client.
-    os.environ["ASR_API_KEY"] = ""
-    os.environ["ASR_ENABLED"] = "true"
-    os.environ["ASR_MAX_AUDIO_BYTES"] = str(8 * 1024 * 1024)
-    os.environ["ASR_MAX_DURATION_SECONDS"] = "120"
-    os.environ["ASR_REQUESTS_PER_MINUTE"] = "15"
-    # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
-    os.environ["LLM_STREAM"] = "false"
-    os.environ["AMAP_API_KEY"] = "test-amap-key"
-    os.environ["TOMTOM_API_KEY"] = ""
-    os.environ["GEOAPIFY_API_KEY"] = ""
-    os.environ["MCP_SERVERS_DIR"] = str(empty_mcp_dir)
-    os.environ["SUPABASE_URL"] = "https://example.supabase.co"
-    os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-key"
-
-    store = session_store or InMemorySessionStateRepository()
-    import app.core.container as container_module
-
-    original_build_session_repository = container_module._build_session_repository
-    container_module._build_session_repository = lambda _settings: store
-
-    from app.main import create_app
-
-    try:
-        client = TestClient(create_app())
-        client.app.state.container.session_store = store  # type: ignore[attr-defined]
-        if chat_clock is not None:
-            client.app.state.container.chat_rate_limiter = ChatRateLimiter(clock=chat_clock)
-        client.__enter__()
-    finally:
-        container_module._build_session_repository = original_build_session_repository
-    return client
+    return _build_client(
+        tmp_path,
+        rows=rows,
+        session_store=session_store,
+        cache_path=cache_path,
+        chat_clock=chat_clock,
+    )
 
 
 def _wait_for_session_status(

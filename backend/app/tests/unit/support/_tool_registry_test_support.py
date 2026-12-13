@@ -6,9 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from app.agent.tools.builtin import BuiltinToolProvider
 from app.agent.tools.local import LocalToolProvider
-from app.agent.tools.mcp_gateway import MCPServerConfig, MCPToolGateway
+from app.agent.tools.mcp import MCPServerConfig, MCPToolGateway
 from app.agent.tools.permission import ToolPermissionChecker
 from app.agent.tools.registry import ToolRegistry
 from app.domain.arcade.tools import arcade_tool_services, arcade_tool_specs
@@ -40,7 +39,6 @@ def _write_rows(path: Path) -> None:
             handle.write("\n")
 
 def _build_arcade_registry(
-    tmp_path: Path,
     store: LocalArcadeStore,
     *,
     mcp_tool_gateway: MCPToolGateway | None = None,
@@ -52,7 +50,7 @@ def _build_arcade_registry(
         services=arcade_tool_services(store=store, amap_config=None, mcp_tool_gateway=gateway),
     )
     return ToolRegistry(
-        providers={"mcp": gateway, "core": BuiltinToolProvider(), "arcade": arcade},
+        providers={"mcp": gateway, "arcade": arcade},
         local_provider=LocalToolProvider(),
         permission_checker=ToolPermissionChecker(),
         strict_schema=True,
@@ -67,7 +65,6 @@ def _build_registry(
     data_path = tmp_path / "shops.jsonl"
     _write_rows(data_path)
     return _build_arcade_registry(
-        tmp_path,
         LocalArcadeStore.from_jsonl(data_path),
         mcp_tool_gateway=mcp_tool_gateway,
     )
