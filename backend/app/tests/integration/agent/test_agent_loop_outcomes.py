@@ -188,8 +188,7 @@ def test_promotion_is_flagged_partial_only_for_failed_workers(
         *([("helper_worker", _text("gave up"))] if expected else []),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(provider, _Store())
-    kernel._artifacts = recorder
+    kernel = _runtime(provider, _Store(), artifacts=recorder)
     _run(kernel, "go")
 
     assert recorder.statuses == ["failed" if expected else "completed"]
@@ -203,8 +202,7 @@ def test_concluding_tool_does_not_hide_a_same_batch_failure() -> None:
         ("helper_worker", _calls(("boom", {}), ("finish", {"reply": "looks done"}))),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(provider, store)
-    kernel._artifacts = recorder
+    kernel = _runtime(provider, store, artifacts=recorder)
     _run(kernel, "go")
 
     run = _worker_run(store)
@@ -222,8 +220,7 @@ def test_concluding_tool_after_a_later_success_recovers_the_worker() -> None:
         ("helper_worker", _call("finish", reply="recovered")),
         ("main_agent", _text("main done")),
     ])
-    kernel = _runtime(provider, store)
-    kernel._artifacts = recorder
+    kernel = _runtime(provider, store, artifacts=recorder)
     _run(kernel, "go")
 
     assert _worker_run(store)["status"] == "completed"

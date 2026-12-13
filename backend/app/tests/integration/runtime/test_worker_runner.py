@@ -11,7 +11,7 @@ from app.agent.runtime.agent_loop import LoopOutcome, LoopSpec
 from app.agent.runtime.budget import RunBudget
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.runtime.domain_port import BaseTurnDomain
-from app.agent.runtime.kernel import AgentKernel, TurnInput
+from app.agent.runtime.kernel import AgentKernel
 from app.agent.runtime.lifecycle import AgentEnvironment, LifecycleContext
 from app.agent.runtime.session_state import (
     AgentSessionState,
@@ -20,44 +20,24 @@ from app.agent.runtime.session_state import (
     set_working_memory_artifact,
 )
 from app.agent.runtime.worker_runner import WorkerRunner
-from app.agent.subagents.agent_node import AgentNode
-from app.agent.subagents.roster import AgentDefinition
 from app.agent.tools.base import ProviderExecutionResult, ToolDescriptor
 from app.agent.tools.execution import CAP_SPAWN_AGENT
-from app.agent.tools.local import LocalToolProvider
-from app.agent.tools.permission import ToolPermissionChecker
-from app.agent.tools.registry import ToolRegistry
 from app.domain.arcade.domain import ArcadeTurnDomain
 from app.protocol.messages import ChatRequest
 from app.session.events import RunEvent
 from app.session.injector import CollectingPublisher
 from backend.app.tests.integration.support._runtime_kernel_test_support import (
-    _ContextBuilder,
     _Provider,
     _Store,
+    _SubAgents,
     _call,
     _run,
     _runtime,
     _text,
+    _turn as _base_turn,
 )
 
 _TOOLS = ("spawn", "echo", "block")
-
-
-class _SubAgents:
-    entry_name = "main_agent"
-
-    def get(self, name: str) -> AgentDefinition:
-        return AgentDefinition(name=name, prompt="fixture.md", allowed_tools=list(_TOOLS))  # type: ignore[arg-type]
-
-    def node(self, name: str) -> AgentNode:
-        is_main = name == "main_agent"
-        return AgentNode(
-            profile=self.get(name),
-            scope="conversation" if is_main else "worker",
-            publish_text=is_main,
-            spawnable=("helper_worker",) if is_main else (),
-        )
 
 
 class _Tools:
@@ -97,31 +77,12 @@ class _Tools:
         return {}
 
 
-def _kernel(provider: _Provider, store: _Store, tools: _Tools) -> AgentKernel:
-    registry = ToolRegistry(
-        providers={"worker_runner_test": tools},
-        permission_checker=ToolPermissionChecker(),
-        local_provider=LocalToolProvider(),
-    )
-    return AgentKernel(
-        context_builder=_ContextBuilder(),  # type: ignore[arg-type]
-        subagent_builder=_SubAgents(),  # type: ignore[arg-type]
-        tool_registry=registry,
-        provider_adapter=provider,  # type: ignore[arg-type]
-        session_store=store,  # type: ignore[arg-type]
-        max_steps=4,
-    )
+def _kernel(provider: _Provider, store: _Store, tools: _Tools, *, artifacts: Any | None = None) -> AgentKernel:
+    return _runtime(provider, store, tools=tools, subagents=_SubAgents(_TOOLS), artifacts=artifacts)
 
 
-def _turn(message: str = "go", *, session_id: str = "s_cancel") -> TurnInput:
-    request = ChatRequest(session_id=session_id, message=message)
-    return TurnInput(
-        session_id=session_id,
-        client_id=None,
-        message=message,
-        request=request,
-        request_payload=request.model_dump(mode="json"),
-    )
+def _turn(message: str = "go", *, session_id: str = "s_cancel"):
+    return _base_turn(message, session_id=session_id)
 
 
 def test_worker_cancelled_while_a_tool_runs_restores_the_parent() -> None:
@@ -391,8 +352,7 @@ def test_worker_dispatch_exception_becomes_a_failed_tool_result() -> None:
         ("helper_worker", _text("worker text")),
         ("main_agent", _text("handled")),
     ])
-    kernel = _kernel(provider, store, _Tools())
-    kernel._artifacts = _FailingPromotionSink()
+    kernel = _kernel(provider, store, _Tools(), artifacts=_FailingPromotionSink())
 
     result, events = _run(kernel, "go")
 

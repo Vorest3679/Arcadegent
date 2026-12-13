@@ -288,30 +288,22 @@ def test_lifecycle_tool_update_and_worker_scope() -> None:
     assert "step.update" in domain.calls
 
 
-def test_lifecycle_error_unmounts_turn_and_run_once() -> None:
+@pytest.mark.parametrize(
+    ("error", "expect_before_unmount"),
+    [(RuntimeError("boom"), True), (asyncio.CancelledError(), False)],
+    ids=["runtime-error", "cancelled"],
+)
+def test_lifecycle_failure_unmounts_turn_and_run_once(error: BaseException, expect_before_unmount: bool) -> None:
     domain = _RecordingDomain()
-    runtime = _runtime(_RaisingProvider(RuntimeError("boom")), _Store(), domain)
+    runtime = _runtime(_RaisingProvider(error), _Store(), domain)
 
-    with pytest.raises(RuntimeError, match="boom"):
-        _run(runtime, "explode")
+    with pytest.raises(type(error)):
+        _run(runtime, "interrupt")
 
     assert domain.calls.count("step.unmounted") == 1
     assert domain.calls.count("turn.error") == 1
-    assert domain.calls.count("turn.before_unmount") == 1
-    assert domain.calls.count("turn.unmounted") == 1
-    assert domain.calls.count("run.error") == 1
-    assert domain.calls.count("run.unmounted") == 1
-
-
-def test_lifecycle_cancellation_unmounts_turn_and_run_once() -> None:
-    domain = _RecordingDomain()
-    runtime = _runtime(_RaisingProvider(asyncio.CancelledError()), _Store(), domain)
-
-    with pytest.raises(asyncio.CancelledError):
-        _run(runtime, "cancel")
-
-    assert domain.calls.count("step.unmounted") == 1
-    assert domain.calls.count("turn.error") == 1
+    if expect_before_unmount:
+        assert domain.calls.count("turn.before_unmount") == 1
     assert domain.calls.count("turn.unmounted") == 1
     assert domain.calls.count("run.error") == 1
     assert domain.calls.count("run.unmounted") == 1

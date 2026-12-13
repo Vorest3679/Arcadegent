@@ -13,24 +13,23 @@ from typing import Any
 import pytest
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
-from app.agent.runtime.kernel import AgentKernel, TurnInput
+from app.agent.runtime.kernel import AgentKernel
 from app.agent.runtime.session_state import AgentSessionState
 from app.agent.runtime.supervisor import LoopSupervisor, WaitPolicy
 from app.agent.skills.execution import SkillExecution
-from app.agent.subagents.agent_node import AgentNode
-from app.agent.subagents.roster import AgentDefinition
 from app.agent.tools.base import ProviderExecutionResult, ToolDescriptor
 from app.agent.tools.execution import CAP_SPAWN_AGENT, ToolDispatcher, ToolTask
 from app.agent.tools.local import LocalToolProvider
 from app.agent.tools.permission import ToolPermissionChecker
 from app.agent.tools.registry import ToolRegistry
-from app.protocol.messages import ChatRequest
 from app.session.events import RunEvent
 from app.session.injector import CollectingPublisher
 from backend.app.tests.integration.support._runtime_kernel_test_support import (
-    _ContextBuilder,
     _Store,
+    _SubAgents,
+    _runtime,
     _text,
+    _turn as _base_turn,
 )
 
 _TOOL_NAMES = ("echo", "slow", "fast", "block", "exclusive", "spawn")
@@ -95,26 +94,6 @@ class _Tools:
         return {}
 
 
-class _FakeSubAgents:
-    entry_name = "main_agent"
-
-    def get(self, name: str) -> AgentDefinition:
-        return AgentDefinition(
-            name=name,
-            prompt="fixture.md",
-            allowed_tools=list(_TOOL_NAMES),
-        )  # type: ignore[arg-type]
-
-    def node(self, name: str) -> AgentNode:
-        is_main = name == "main_agent"
-        return AgentNode(
-            profile=self.get(name),
-            scope="conversation" if is_main else "worker",
-            publish_text=is_main,
-            spawnable=("search_worker", "navigation_worker") if is_main else (),
-        )
-
-
 class _BatchProvider:
     """Scripted provider without the sequential-agent assertion of the shared stub."""
 
@@ -162,34 +141,17 @@ class _SleepProvider:
             self.windows.append((agent, started, time.monotonic()))
 
 
-def _kernel(
-    *,
-    provider: Any,
-    tools: _Tools,
-) -> AgentKernel:
-    return AgentKernel(
-        context_builder=_ContextBuilder(),  # type: ignore[arg-type]
-        subagent_builder=_FakeSubAgents(),  # type: ignore[arg-type]
-        tool_registry=ToolRegistry(
-            providers={"supervisor_test": tools},
-            permission_checker=ToolPermissionChecker(),
-            local_provider=LocalToolProvider(),
-        ),
-        provider_adapter=provider,  # type: ignore[arg-type]
-        session_store=_Store(),  # type: ignore[arg-type]
-        max_steps=4,
+def _kernel(*, provider: Any, tools: _Tools) -> AgentKernel:
+    return _runtime(
+        provider,
+        _Store(),
+        tools=tools,
+        subagents=_SubAgents(_TOOL_NAMES, ("search_worker", "navigation_worker")),
     )
 
 
-def _turn(message: str = "go", *, session_id: str = "s_supervisor") -> TurnInput:
-    request = ChatRequest(session_id=session_id, message=message)
-    return TurnInput(
-        session_id=session_id,
-        client_id=None,
-        message=message,
-        request=request,
-        request_payload=request.model_dump(mode="json"),
-    )
+def _turn(message: str = "go", *, session_id: str = "s_supervisor"):
+    return _base_turn(message, session_id=session_id)
 
 
 def test_parallel_calls_overlap_and_turns_stay_in_model_order() -> None:
