@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from app.agent.tools.base import ToolOutcome
 from app.agent.tools.spec import ToolContext
 from app.core.arcade_wiring import build_arcade_services
@@ -160,24 +162,47 @@ def test_geoapify_reverse_parse_accepts_format_json_results() -> None:
     assert resp.city == "千代田区"
 
 
-def test_tomtom_reverse_parse_handles_orbis_feature_and_iso3() -> None:
-    lookup = ReverseGeocodeRequest(lng=139.771, lat=35.700)
-    single_feature = {
-        "type": "Feature",
-        "geometry": {"type": "Point", "coordinates": [139.771, 35.700]},
-        "properties": {
-            "address": {
-                "countryCodeISO3": "JPN",
-                "countrySubdivision": "Tokyo",
-                "municipality": "Chiyoda",
-                "freeformAddress": "Chiyoda, Tokyo",
-            }
-        },
-    }
-    resp = TomTomReverseGeocoder._parse_reverse(single_feature, lookup)
+@pytest.mark.parametrize(
+    ("payload", "expected_city"),
+    [
+        (
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [139.771, 35.700]},
+                "properties": {
+                    "address": {
+                        "countryCodeISO3": "JPN",
+                        "countrySubdivision": "Tokyo",
+                        "municipality": "Chiyoda",
+                        "freeformAddress": "Chiyoda, Tokyo",
+                    }
+                },
+            },
+            "Chiyoda",
+        ),
+        (
+            {
+                "results": [
+                    {
+                        "address": {
+                            "country": "日本",
+                            "countryCodeIso2": "JP",
+                            "countrySubdivision": "関東",
+                            "municipalitySubdivision": "東京",
+                        }
+                    }
+                ]
+            },
+            "東京",
+        ),
+    ],
+    ids=["feature-iso3", "results-iso2"],
+)
+def test_tomtom_reverse_parse_handles_orbis_variants(payload: dict, expected_city: str) -> None:
+    resp = TomTomReverseGeocoder._parse_reverse(payload, ReverseGeocodeRequest(lng=139.771, lat=35.700))
     assert resp.resolved is True
     assert resp.country_code == "JP"
-    assert resp.city == "Chiyoda"
+    assert resp.city == expected_city
 
 
 def test_tomtom_orbis_requests_send_required_attributes_header(monkeypatch) -> None:
@@ -197,9 +222,7 @@ def test_tomtom_orbis_requests_send_required_attributes_header(monkeypatch) -> N
     )
 
     config = TomTomConfig(api_key="test-key")
-    TomTomReverseGeocoder(config).reverse_geocode(
-        ReverseGeocodeRequest(lng=139.76, lat=35.68)
-    )
+    TomTomReverseGeocoder(config).reverse_geocode(ReverseGeocodeRequest(lng=139.76, lat=35.68))
     TomTomGeocoder(config).geocode(query="Tokyo Station", country_code="JP")
 
     assert len(captured) == 2
@@ -209,106 +232,70 @@ def test_tomtom_orbis_requests_send_required_attributes_header(monkeypatch) -> N
         assert request.headers["Attributes"] == "results"
 
 
-def test_tomtom_orbis_parsers_read_country_code_iso2() -> None:
-    reverse_payload = {
-        "results": [
+@pytest.mark.parametrize(
+    ("payload", "expected_name", "expected_coords"),
+    [
+        (
             {
-                "address": {
-                    "country": "日本",
-                    "countryCodeIso2": "JP",
-                    "countrySubdivision": "関東",
-                    "municipalitySubdivision": "東京",
-                }
-            }
-        ]
-    }
-    reverse = TomTomReverseGeocoder._parse_reverse(
-        reverse_payload,
-        ReverseGeocodeRequest(lng=139.76, lat=35.68),
-    )
-    assert reverse.country_code == "JP"
-    assert reverse.city == "東京"
-
-    geocode_payload = {
-        "results": [
+                "results": [
+                    {
+                        "title": "Tokyo Station, Tokyo",
+                        "position": {"type": "Point", "coordinates": [139.76601, 35.6823609]},
+                        "address": {"country": "日本", "countryCodeIso2": "JP"},
+                    }
+                ]
+            },
+            "Tokyo Station, Tokyo",
+            (139.76601, 35.6823609),
+        ),
+        (
             {
-                "title": "Tokyo Station, Tokyo",
-                "position": {"type": "Point", "coordinates": [139.76601, 35.6823609]},
-                "address": {"country": "日本", "countryCodeIso2": "JP"},
-            }
-        ]
-    }
-    place = TomTomGeocoder._parse_place(geocode_payload)
+                "results": [
+                    {
+                        "title": "Akihabara Station",
+                        "position": {"type": "Point", "coordinates": [139.7745, 35.6984]},
+                        "address": {"countryCodeISO3": "JPN", "freeformAddress": "Akihabara, Chiyoda, Tokyo"},
+                    }
+                ]
+            },
+            "Akihabara Station",
+            (139.7745, 35.6984),
+        ),
+    ],
+    ids=["iso2", "iso3-geojson-point"],
+)
+def test_tomtom_geocoder_parse_handles_orbis_variants(
+    payload: dict, expected_name: str, expected_coords: tuple[float, float]
+) -> None:
+    place = TomTomGeocoder._parse_place(payload)
     assert place is not None
+    assert (place.lng, place.lat) == expected_coords
     assert place.country_code == "JP"
+    assert place.name == expected_name
 
 
-def test_tomtom_geocoder_parse_handles_orbis_geojson_point() -> None:
-    orbis_payload = {
-        "results": [
-            {
-                "title": "Akihabara Station",
-                "position": {"type": "Point", "coordinates": [139.7745, 35.6984]},
-                "address": {
-                    "countryCodeISO3": "JPN",
-                    "freeformAddress": "Akihabara, Chiyoda, Tokyo",
-                },
-            }
-        ]
-    }
-    place = TomTomGeocoder._parse_place(orbis_payload)
-    assert place is not None
-    assert (place.lng, place.lat) == (139.7745, 35.6984)
-    assert place.country_code == "JP"
-    assert place.name == "Akihabara Station"
-
-
-class _FakeAmapReverse:
-    def __init__(self) -> None:
+class _FakeReverse:
+    def __init__(self, *, resolved: bool = True, country_code: str | None = None, **fields) -> None:
         self.calls = 0
+        self._resolved = resolved
+        self._country_code = country_code
+        self._fields = fields
 
     def reverse_geocode(self, lookup: ReverseGeocodeRequest) -> ReverseGeocodeResponse:
         self.calls += 1
         return ReverseGeocodeResponse(
             lng=lookup.lng,
             lat=lookup.lat,
-            country_code="CN",
-            province="北京市",
-            formatted_address="北京市",
-            resolved=True,
-        )
-
-
-class _UnresolvedGlobalReverse:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def reverse_geocode(self, lookup: ReverseGeocodeRequest) -> ReverseGeocodeResponse:
-        self.calls += 1
-        return ReverseGeocodeResponse(lng=lookup.lng, lat=lookup.lat, resolved=False)
-
-
-class _FakeGlobalReverse:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def reverse_geocode(self, lookup: ReverseGeocodeRequest) -> ReverseGeocodeResponse:
-        self.calls += 1
-        return ReverseGeocodeResponse(
-            lng=lookup.lng,
-            lat=lookup.lat,
-            country_code="JP",
-            province="東京都",
-            city="千代田区",
-            formatted_address="東京都千代田区",
-            resolved=True,
+            country_code=self._country_code,
+            resolved=self._resolved,
+            **self._fields,
         )
 
 
 def test_composite_reverse_geocoder_routes_mainland_caches_and_falls_back_on_unresolved() -> None:
-    amap = _FakeAmapReverse()
-    unresolved_tomtom = _UnresolvedGlobalReverse()
-    working_geoapify = _FakeGlobalReverse()
+    amap = _FakeReverse(country_code="CN", province="北京市", formatted_address="北京市")
+    unresolved_tomtom = _FakeReverse(resolved=False)
+    working_geoapify = _FakeReverse(country_code="JP", province="東京都", city="千代田区", formatted_address="東京都千代田区")
     geocoder = CompositeReverseGeocoder(amap=amap, max_cache_entries=2)  # type: ignore[arg-type]
     geocoder._tomtom = unresolved_tomtom  # type: ignore[assignment]
     geocoder._geoapify = working_geoapify  # type: ignore[assignment]
@@ -328,7 +315,7 @@ def test_composite_reverse_geocoder_routes_mainland_caches_and_falls_back_on_unr
 
 
 def test_composite_reverse_geocoder_never_sends_mainland_coords_overseas() -> None:
-    overseas_provider = _FakeGlobalReverse()
+    overseas_provider = _FakeReverse(country_code="JP", province="東京都", city="千代田区")
     geocoder = CompositeReverseGeocoder(amap=None)
     geocoder._tomtom = overseas_provider  # type: ignore[assignment]
     geocoder._geoapify = None
@@ -338,25 +325,21 @@ def test_composite_reverse_geocoder_never_sends_mainland_coords_overseas() -> No
     assert overseas_provider.calls == 0
 
 
-class _FakeAmapPlace:
-    def __init__(self) -> None:
+class _FakePlace:
+    def __init__(
+        self,
+        *,
+        provider: str = "geoapify",
+        coords: tuple[float, float] = (139.77, 35.69),
+        coord_system: str = "wgs84",
+        default_country: str = "JP",
+        return_none: bool = False,
+    ) -> None:
         self.calls = 0
-
-    def geocode(self, *, query: str, country_code: str | None = None, city_name: str | None = None):
-        self.calls += 1
-        return GeocodedPlace(
-            lng=116.4,
-            lat=39.9,
-            coord_system="gcj02",
-            provider="amap",
-            formatted_address=query,
-            country_code="CN",
-        )
-
-
-class _FakeGlobalPlace:
-    def __init__(self, *, return_none: bool = False) -> None:
-        self.calls = 0
+        self._provider = provider
+        self._coords = coords
+        self._coord_system = coord_system
+        self._default_country = default_country
         self._return_none = return_none
 
     def geocode(self, *, query: str, country_code: str | None = None, city_name: str | None = None):
@@ -364,18 +347,18 @@ class _FakeGlobalPlace:
         if self._return_none:
             return None
         return GeocodedPlace(
-            lng=139.77,
-            lat=35.69,
-            coord_system="wgs84",
-            provider="geoapify",
+            lng=self._coords[0],
+            lat=self._coords[1],
+            coord_system=self._coord_system,
+            provider=self._provider,
             formatted_address=query,
-            country_code=country_code or "JP",
+            country_code=country_code or self._default_country,
         )
 
 
 def test_place_geocoder_prefers_amap_for_cn_and_never_falls_back_to_amap_for_overseas() -> None:
-    amap = _FakeAmapPlace()
-    global_place = _FakeGlobalPlace()
+    amap = _FakePlace(provider="amap", coords=(116.4, 39.9), coord_system="gcj02", default_country="CN")
+    global_place = _FakePlace()
     tool = PlaceGeocodeTool(amap=amap)
     tool._geoapify = global_place
     tool._tomtom = None
@@ -389,9 +372,9 @@ def test_place_geocoder_prefers_amap_for_cn_and_never_falls_back_to_amap_for_ove
     assert global_place.calls == 1
 
     # When explicit non-CN lookup finds nothing, AMap must NOT be called.
-    amap_guard = _FakeAmapPlace()
+    amap_guard = _FakePlace(provider="amap", coords=(116.4, 39.9), coord_system="gcj02", default_country="CN")
     missing_tool = PlaceGeocodeTool(amap=amap_guard)
-    missing_tool._geoapify = _FakeGlobalPlace(return_none=True)
+    missing_tool._geoapify = _FakePlace(return_none=True)
     missing_tool._tomtom = None
     assert missing_tool.geocode(query="Unknown Tokyo Place", country_code="JP") is None
     assert amap_guard.calls == 0
@@ -399,7 +382,7 @@ def test_place_geocoder_prefers_amap_for_cn_and_never_falls_back_to_amap_for_ove
 
 def test_place_geocode_executor_emits_resolved_locations_artifact() -> None:
     tool = PlaceGeocodeTool()
-    tool._geoapify = _FakeGlobalPlace()
+    tool._geoapify = _FakePlace()
     tool._tomtom = None
     ctx = ToolContext({"place_geocode_tool": tool}.get)
     outcome = place_geocode_executor.execute(ctx, {"query": "秋叶原站", "country_code": "JP"})
