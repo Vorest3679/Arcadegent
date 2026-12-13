@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import httpx
+import pytest
 
 from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
 from app.services.speech.rate_limit import SpeechRateLimiter
@@ -19,27 +20,21 @@ def _install_client(client, handler) -> None:
     )
 
 
-def test_speech_config_is_disabled_without_api_key(tmp_path) -> None:
+def test_speech_config_reflects_provider_availability(tmp_path) -> None:
     client = _build_client(tmp_path)
 
-    response = client.get("/api/speech/config")
-
-    assert response.status_code == 200
-    assert response.json() == {
+    disabled = client.get("/api/speech/config")
+    assert disabled.status_code == 200
+    assert disabled.json() == {
         "enabled": False,
         "max_duration_seconds": 120.0,
         "max_audio_bytes": 8 * 1024 * 1024,
     }
 
-
-def test_speech_config_reports_enabled_after_provider_injection(tmp_path) -> None:
-    client = _build_client(tmp_path)
     _install_client(client, lambda request: httpx.Response(200, json={"text": "hi"}))
-
-    response = client.get("/api/speech/config")
-
-    assert response.status_code == 200
-    assert response.json()["enabled"] is True
+    enabled = client.get("/api/speech/config")
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
 
 
 def _assert_wav_forwarded(request: httpx.Request) -> bytes:
@@ -55,14 +50,25 @@ def _assert_wav_forwarded(request: httpx.Request) -> bytes:
     return wav
 
 
-def test_transcribes_wav_and_returns_text(tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("filename", "payload_fn", "mime", "expected_text", "duration_ms"),
+    [
+        ("speech.wav", lambda: make_wav(seconds=1.5), "audio/wav", "上海有哪些机厅", 1500),
+        ("speech.webm", lambda: make_webm(1.0), "audio/webm", "webm 语音", 1000),
+        ("speech.mp4", lambda: make_mp4(1.0), "audio/mp4", "mp4 语音", 1000),
+    ],
+    ids=["wav", "webm-opus", "mp4-aac"],
+)
+def test_transcribes_and_transcodes_audio_before_forwarding(
+    tmp_path, filename: str, payload_fn, mime: str, expected_text: str, duration_ms: int
+) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(
             200,
-            json={"request_id": "req_1", "text": "上海有哪些机厅", "duration_ms": 1500},
+            json={"request_id": "req_1", "text": expected_text, "duration_ms": duration_ms},
         )
 
     client = _build_client(tmp_path)
@@ -70,71 +76,15 @@ def test_transcribes_wav_and_returns_text(tmp_path) -> None:
 
     response = client.post(
         "/api/speech/transcriptions",
-        files={"file": ("speech.wav", make_wav(seconds=1.5), "audio/wav")},
+        files={"file": (filename, payload_fn(), mime)},
     )
 
     assert response.status_code == 200
-    assert response.json() == {"text": "上海有哪些机厅", "duration_ms": 1500}
+    assert response.json() == {"text": expected_text, "duration_ms": duration_ms}
     assert len(requests) == 1
     assert requests[0].headers["authorization"] == "Bearer test-key"
     assert str(requests[0].url) == "https://api.deepseek.com/v1/tools/asr"
     assert len(_assert_wav_forwarded(requests[0])) > 44
-
-
-def test_transcodes_webm_before_forwarding(tmp_path) -> None:
-    requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(200, json={"text": "webm 语音", "duration_ms": 1000})
-
-    client = _build_client(tmp_path)
-    _install_client(client, handler)
-
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.webm", make_webm(1.0), "audio/webm")},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["text"] == "webm 语音"
-    assert len(_assert_wav_forwarded(requests[0])) > 44
-
-
-def test_transcodes_safari_mp4_before_forwarding(tmp_path) -> None:
-    requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(200, json={"text": "mp4 语音", "duration_ms": 1000})
-
-    client = _build_client(tmp_path)
-    _install_client(client, handler)
-
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.mp4", make_mp4(1.0), "audio/mp4")},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["text"] == "mp4 语音"
-    assert len(_assert_wav_forwarded(requests[0])) > 44
-
-
-def test_rejects_overlong_webm_recording(tmp_path) -> None:
-    client = _build_client(tmp_path)
-    _install_client(client, lambda request: httpx.Response(200, json={"text": "hi"}))
-    client.app.state.container.settings = replace(
-        client.app.state.container.settings, asr_max_duration_seconds=1
-    )
-
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.webm", make_webm(2.0), "audio/webm")},
-    )
-
-    assert response.status_code == 400
-    assert "录音超过 1 秒" in response.json()["detail"]
 
 
 def test_unconfigured_provider_returns_503(tmp_path) -> None:
@@ -149,30 +99,26 @@ def test_unconfigured_provider_returns_503(tmp_path) -> None:
     assert "未配置" in response.json()["detail"]
 
 
-def test_rejects_unsupported_audio_container(tmp_path) -> None:
-    client = _build_client(tmp_path)
-    _install_client(client, lambda request: httpx.Response(200, json={"text": "hi"}))
+def test_rejects_invalid_and_overlong_audio_before_calling_provider(tmp_path) -> None:
+    def fail_if_called(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("invalid or overlong audio must not reach the provider")
 
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.webm", b"not-audio", "audio/webm")},
+    client = _build_client(tmp_path)
+    _install_client(client, fail_if_called)
+    client.app.state.container.settings = replace(
+        client.app.state.container.settings, asr_max_duration_seconds=1
     )
 
-    assert response.status_code == 400
-    assert "音频格式不受支持" in response.json()["detail"]
-
-
-def test_rejects_corrupt_ogg_container(tmp_path) -> None:
-    client = _build_client(tmp_path)
-    _install_client(client, lambda request: httpx.Response(200, json={"text": "hi"}))
-
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.ogg", b"OggS" + b"\x00" * 128, "audio/ogg")},
-    )
-
-    assert response.status_code == 400
-    assert "音频格式不受支持" in response.json()["detail"]
+    cases = [
+        ("speech.webm", make_webm(2.0), "audio/webm", "录音超过 1 秒"),
+        ("speech.wav", make_wav(seconds=1.5), "audio/wav", "录音超过"),
+        ("speech.webm", b"not-audio", "audio/webm", "音频格式不受支持"),
+        ("speech.ogg", b"OggS" + b"\x00" * 128, "audio/ogg", "音频格式不受支持"),
+    ]
+    for filename, payload, mime, expected_detail in cases:
+        response = client.post("/api/speech/transcriptions", files={"file": (filename, payload, mime)})
+        assert response.status_code == 400
+        assert expected_detail in response.json()["detail"]
 
 
 def test_rejects_oversized_multipart_body_before_parsing(tmp_path) -> None:
@@ -218,46 +164,16 @@ def test_rejects_oversized_upload_before_calling_provider(tmp_path) -> None:
     assert "录音文件过大" in response.json()["detail"]
 
 
-def test_rejects_audio_longer_than_configured_limit(tmp_path) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise AssertionError("overlong audio must not reach the provider")
-
-    client = _build_client(tmp_path)
-    _install_client(client, handler)
-    client.app.state.container.settings = replace(
-        client.app.state.container.settings, asr_max_duration_seconds=0.5
-    )
-
-    response = client.post(
-        "/api/speech/transcriptions",
-        files={"file": ("speech.wav", make_wav(seconds=1), "audio/wav")},
-    )
-
-    assert response.status_code == 400
-    assert "录音超过" in response.json()["detail"]
-
-
-def test_rate_limit_returns_retry_after(tmp_path) -> None:
-    class Clock:
-        now = 0.0
-
-        def __call__(self) -> float:
-            return self.now
-
-    clock = Clock()
+def test_rate_limit_returns_retry_after(tmp_path, chat_clock) -> None:
     client = _build_client(tmp_path)
     _install_client(client, lambda request: httpx.Response(200, json={"text": "hi"}))
     client.app.state.container.speech_rate_limiter = SpeechRateLimiter(
-        limit=1, window_seconds=60, clock=clock
+        limit=1, window_seconds=60, clock=chat_clock
     )
     audio = make_wav()
 
-    first = client.post(
-        "/api/speech/transcriptions", files={"file": ("speech.wav", audio, "audio/wav")}
-    )
-    second = client.post(
-        "/api/speech/transcriptions", files={"file": ("speech.wav", audio, "audio/wav")}
-    )
+    first = client.post("/api/speech/transcriptions", files={"file": ("speech.wav", audio, "audio/wav")})
+    second = client.post("/api/speech/transcriptions", files={"file": ("speech.wav", audio, "audio/wav")})
 
     assert first.status_code == 200
     assert second.status_code == 429

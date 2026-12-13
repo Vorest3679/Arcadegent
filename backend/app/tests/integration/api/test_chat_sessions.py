@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
     _build_client,
+    _slow_provider,
     _stub_provider_adapter,
     _wait_for_session_status,
 )
@@ -224,13 +224,7 @@ def test_chat_dispatch_rejects_duplicate_running_session(tmp_path: Path, chat_cl
 
 def test_cancel_running_chat_preserves_context_for_the_next_input(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
-    adapter = client.app.state.container.react_runtime._provider_adapter
-
-    async def slow_complete(*, instructions, messages, tools, runtime_hints=None):
-        await asyncio.sleep(5)
-        return ModelResponse(text="too late", status="completed", protocol="responses")
-
-    adapter.complete = slow_complete  # type: ignore[method-assign]
+    _slow_provider(client)
     session_id = "s_cancelled123"
     first = client.post(
         "/api/chat/sessions",

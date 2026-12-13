@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
-from backend.app.tests.integration.support._api_test_support import _build_client, _wait_for_session_status
+from backend.app.tests.integration.support._api_test_support import (
+    _build_client,
+    _stub_provider_adapter,
+    _wait_for_session_status,
+)
 
 INTERMEDIATE = "我先帮你查一下。"
 FINAL = "找到了 Gamma Arcade。"
@@ -75,18 +79,12 @@ def test_detail_returns_intermediate_text_and_tool_steps_on_the_user_turn(tmp_pa
     }
     assert all(step["created_at"] for step in steps)
 
-
-def test_steps_do_not_leak_model_evidence_or_tool_payloads(tmp_path: Path) -> None:
-    client = _build_client(tmp_path)
-    _two_step_provider(client)
-
-    detail = _run_round(client, "s_steps2", "find Gamma")
-
+    # Steps expose only the public UI schema and never leak model/tool evidence.
     allowed = {
         "text": {"kind", "agent", "content", "created_at"},
         "tool": {"kind", "call_id", "name", "agent", "status", "created_at"},
     }
-    for step in detail["turns"][0]["steps"]:
+    for step in steps:
         assert set(step) <= allowed[step["kind"]], step
     raw = json.dumps(detail, ensure_ascii=False)
     for forbidden in ("transcript", "raw_arguments", "raw_usage", "argument_evidence", "worker 中间文字"):
@@ -110,8 +108,6 @@ def test_steps_are_attached_to_the_round_that_produced_them(tmp_path: Path, chat
 
 
 def test_round_without_tools_has_no_steps(tmp_path: Path) -> None:
-    from backend.app.tests.integration.support._api_test_support import _stub_provider_adapter
-
     client = _build_client(tmp_path)
     _stub_provider_adapter(client, reply="直接回答。")
 

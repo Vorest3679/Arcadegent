@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 from pathlib import Path
 
@@ -12,20 +11,11 @@ from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.llm.streaming import StreamDone, TextDelta
 from backend.app.tests.integration.support._api_test_support import (
     _build_client,
+    _slow_provider,
     _stream_events,
     _stub_provider_adapter,
     _wait_for_session_status,
 )
-
-
-def _slow_provider(client) -> None:
-    adapter = client.app.state.container.react_runtime._provider_adapter
-
-    async def slow_complete(*, instructions, messages, tools, runtime_hints=None):
-        await asyncio.sleep(5)
-        return ModelResponse(text="too late", status="completed", protocol="responses")
-
-    adapter.complete = slow_complete  # type: ignore[method-assign]
 
 
 def test_dispatch_returns_run_and_stream_ends_on_terminal_control(tmp_path: Path) -> None:

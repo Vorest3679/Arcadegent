@@ -7,7 +7,11 @@ from backend.app.tests.integration.support._api_test_support import _build_clien
 
 
 @pytest.mark.parametrize("path", ["/api/chat", "/api/chat/sessions"])
-@pytest.mark.parametrize("identity", [{}, {"client_id": None}, {"client_id": ""}, {"client_id": "   "}, {"client_id": "x" * 129}])
+@pytest.mark.parametrize(
+    "identity",
+    [{}, {"client_id": None}, {"client_id": ""}, {"client_id": "   "}, {"client_id": "x" * 129}],
+    ids=["missing", "null", "empty", "whitespace", "too-long"],
+)
 def test_chat_requires_valid_client_id(tmp_path, path, identity) -> None:
     client = _build_client(tmp_path)
     response = client.post(path, json={"message": "hello", **identity})

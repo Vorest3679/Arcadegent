@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import io
 import logging
 from types import SimpleNamespace
@@ -14,6 +15,29 @@ from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall, Provide
 from app.core.lifecycle import on_startup
 from app.infra.observability.logger import PrivacyFormatter, log_ref
 from backend.app.tests.integration.support._api_test_support import _build_client
+
+
+@contextmanager
+def _capture_logs(
+    logger_name: str = "",
+    *,
+    formatter: logging.Formatter | None = None,
+    level: int | None = None,
+):
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(formatter or PrivacyFormatter("%(name)s | %(message)s"))
+    logger = logging.getLogger(logger_name)
+    previous_level = logger.level
+    logger.addHandler(handler)
+    if level is not None:
+        logger.setLevel(level)
+    try:
+        yield stream
+    finally:
+        logger.removeHandler(handler)
+        if level is not None:
+            logger.setLevel(previous_level)
 
 
 def test_external_log_and_exception_body_are_not_rendered() -> None:
@@ -44,14 +68,11 @@ def test_provider_logs_counts_without_message_or_error_content() -> None:
         temperature=0.0,
         max_tokens=16,
     ))
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(PrivacyFormatter("%(message)s"))
-    logger = logging.getLogger("app.agent.llm.provider_adapter")
-    logger.addHandler(handler)
-    previous_level = logger.level
-    logger.setLevel(logging.INFO)
-    try:
+    with _capture_logs(
+        "app.agent.llm.provider_adapter",
+        formatter=PrivacyFormatter("%(message)s"),
+        level=logging.INFO,
+    ) as stream:
         adapter._log_request_summary(
             active_subagent=secret,
             tool_choice=secret,
@@ -69,9 +90,6 @@ def test_provider_logs_counts_without_message_or_error_content() -> None:
                 usage={"total_tokens": 17, secret: secret},
             ),
         )
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous_level)
 
     output = stream.getvalue()
     assert secret not in output
@@ -94,18 +112,12 @@ def test_startup_logs_only_allowlisted_numeric_health_counts() -> None:
         def provider_health(self):
             return {"mcp": {"last_error": secret}}
 
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    logger = logging.getLogger("app.core.lifecycle")
-    previous_level = logger.level
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
-    try:
+    with _capture_logs(
+        "app.core.lifecycle",
+        formatter=logging.Formatter("%(message)s"),
+        level=logging.INFO,
+    ) as stream:
         asyncio.run(on_startup(SimpleNamespace(store=Store(), tool_registry=Registry())))
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous_level)
 
     output = stream.getvalue()
     assert secret not in output
@@ -131,18 +143,11 @@ def test_chat_and_access_logs_exclude_payload_query_and_reply(tmp_path) -> None:
         return ModelResponse(text=secret)
 
     client.app.state.container.react_runtime._provider_adapter.complete = fake_complete
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(PrivacyFormatter("%(name)s | %(message)s"))
-    root = logging.getLogger()
-    assert any(isinstance(item.formatter, PrivacyFormatter) for item in root.handlers)
-    root.addHandler(handler)
-    try:
+    assert any(isinstance(item.formatter, PrivacyFormatter) for item in logging.getLogger().handlers)
+    with _capture_logs() as stream:
         listing = client.get("/api/arcades", params={"keyword": secret, "token": secret})
         response = client.post("/api/chat", json={"client_id": "test-client", "message": secret, "keyword": secret})
         missing = client.get(f"/unmatched/{secret}?token={secret}")
-    finally:
-        root.removeHandler(handler)
 
     assert listing.status_code == 200
     assert response.status_code == 200
@@ -167,22 +172,12 @@ def test_runtime_failure_logs_exception_type_without_message(tmp_path) -> None:
         raise RuntimeError(secret)
 
     client.app.state.container.react_runtime._provider_adapter.complete = fail_complete
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(PrivacyFormatter("%(name)s | %(message)s"))
-    root = logging.getLogger()
-    plain_stream = io.StringIO()
-    plain_handler = logging.StreamHandler(plain_stream)
-    plain_handler.setFormatter(logging.Formatter("%(message)s"))
-    runtime_logger = logging.getLogger("app.agent.runtime.kernel")
-    root.addHandler(handler)
-    runtime_logger.addHandler(plain_handler)
-    try:
-        with pytest.raises(RuntimeError):
-            client.post("/api/chat", json={"client_id": "test-client", "message": secret})
-    finally:
-        root.removeHandler(handler)
-        runtime_logger.removeHandler(plain_handler)
+    with (
+        _capture_logs() as stream,
+        _capture_logs("app.agent.runtime.kernel", formatter=logging.Formatter("%(message)s")) as plain_stream,
+        pytest.raises(RuntimeError),
+    ):
+        client.post("/api/chat", json={"client_id": "test-client", "message": secret})
 
     output = stream.getvalue()
     assert secret not in output
