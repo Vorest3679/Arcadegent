@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from app.agent.artifacts.model import Artifact
+from app.agent.context.renderer import ContextTrigger
 from app.agent.plugins.spec import PluginError
 from app.agent.runtime.domain_port import BaseTurnDomain, ToolResultSignal
 from app.agent.runtime.lifecycle import LifecycleContext, _is_default_hook
@@ -138,6 +139,30 @@ class CompositeTurnDomain(BaseTurnDomain):
     def turn_summary(self, state: AgentSessionState) -> str:
         summaries = (domain.turn_summary(state).strip() for _name, domain in self._domains)
         return " | ".join(item for item in summaries if item)
+
+    def context_snapshot(
+        self,
+        *,
+        state: AgentSessionState,
+        request: Any,
+        subagent: Any,
+        trigger: ContextTrigger,
+    ) -> dict[str, Any]:
+        return self._merge(
+            "context_snapshot",
+            [
+                (
+                    name,
+                    domain.context_snapshot(
+                        state=state,
+                        request=request,
+                        subagent=subagent,
+                        trigger=trigger,
+                    ),
+                )
+                for name, domain in self._domains
+            ],
+        )
 
     def tool_result_signal(self, *, state: AgentSessionState, result: ToolExecutionResult) -> ToolResultSignal:
         signals = [(name, domain.tool_result_signal(state=state, result=result)) for name, domain in self._domains]

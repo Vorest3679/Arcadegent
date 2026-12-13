@@ -151,10 +151,15 @@ def test_snapshot_deduplication_capacity_and_transient_serialization(tmp_path):
     state = AgentSessionState(session_id="synthetic")
     execution = state.skill_execution
     receipt = execution.load(registry, agent_name="main_agent", name="sample-skill", path="SKILL.md")
-    assert receipt == {"name": "sample-skill", "path": "SKILL.md", "status": "loaded"}
+    assert receipt == {"name": "sample-skill", "path": "SKILL.md", "status": "loaded", "content": "BODY_MARKER"}
     write_skill(tmp_path, body="CHANGED")
     registry.refresh()
-    execution.load(registry, agent_name="main_agent", name="sample-skill", path="./SKILL.md")
+    duplicate_receipt = execution.load(registry, agent_name="main_agent", name="sample-skill", path="./SKILL.md")
+    assert duplicate_receipt == {"name": "sample-skill", "path": "SKILL.md", "status": "already_loaded"}
+    refreshed_receipt = execution.load(
+        registry, agent_name="main_agent", name="sample-skill", path="SKILL.md", refresh=True
+    )
+    assert refreshed_receipt == {"name": "sample-skill", "path": "SKILL.md", "status": "loaded", "content": "BODY_MARKER"}
     assert execution.loaded_bytes == size
     assert execution.resources[("sample-skill", "SKILL.md")].content == "BODY_MARKER"
     with pytest.raises(SkillError, match="capacity"):
@@ -163,7 +168,12 @@ def test_snapshot_deduplication_capacity_and_transient_serialization(tmp_path):
     serialized = state_to_dict(state)
     assert "BODY_MARKER" not in json.dumps(serialized)
     assert not state_from_dict(serialized).skill_execution.resources
-    assert SkillExecution().load(registry, agent_name="main_agent", name="sample-skill", path="SKILL.md") == receipt
+    assert SkillExecution().load(registry, agent_name="main_agent", name="sample-skill", path="SKILL.md") == {
+        "name": "sample-skill",
+        "path": "SKILL.md",
+        "status": "loaded",
+        "content": "CHANGED",
+    }
 
 
 def test_read_skill_binds_caller_identity_and_requires_context(tmp_path):
@@ -228,7 +238,9 @@ def test_parallel_skill_loads_keep_the_capacity_lock(tmp_path, monkeypatch):
     with ThreadPoolExecutor(max_workers=8) as pool:
         receipts = list(pool.map(load, range(8)))
 
-    assert all(receipt["status"] == "loaded" for receipt in receipts)
+    assert sum(receipt["status"] == "loaded" for receipt in receipts) == 1
+    assert sum(receipt["status"] == "already_loaded" for receipt in receipts) == 7
+    assert any(receipt.get("content") == "BODY_MARKER" for receipt in receipts)
     assert len(reads) == 1  # threads cannot load the same resource twice
     assert len(execution.resources) == 1
     assert execution.loaded_bytes == size  # the capacity cap was not bypassed

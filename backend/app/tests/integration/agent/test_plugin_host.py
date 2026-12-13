@@ -642,3 +642,62 @@ def test_mcp_selector_and_normalizer_ports_are_collected_and_unique() -> None:
             {"badports": _InvalidPlugin},
             {"badports": _InvalidPlugin.config_model()},
         )
+
+
+def test_plugin_hooks_context_snapshot_merges_and_rejects_key_conflicts() -> None:
+    class _DomainA(BaseTurnDomain):
+        def context_snapshot(self, *, state, request, subagent, trigger):
+            _ = (state, request, subagent, trigger)
+            return {"region": "east"}
+
+    class _DomainB(BaseTurnDomain):
+        def context_snapshot(self, *, state, request, subagent, trigger):
+            _ = (state, request, subagent, trigger)
+            return {"locale": "zh-CN"}
+
+    class _ConflictDomain(BaseTurnDomain):
+        def context_snapshot(self, *, state, request, subagent, trigger):
+            _ = (state, request, subagent, trigger)
+            return {"region": "west"}
+
+    class _PluginA(Plugin):
+        info = PluginInfo("ctx_a", "1.0.0")
+
+        def hooks(self, config):
+            _ = config
+            return _DomainA()
+
+    class _PluginB(Plugin):
+        info = PluginInfo("ctx_b", "1.0.0")
+
+        def hooks(self, config):
+            _ = config
+            return _DomainB()
+
+    class _ConflictPlugin(Plugin):
+        info = PluginInfo("ctx_conflict", "1.0.0")
+
+        def hooks(self, config):
+            _ = config
+            return _ConflictDomain()
+
+    merged_set = install_plugins([PluginEntry(_PluginA()), PluginEntry(_PluginB())])
+    snapshot = merged_set.domain.context_snapshot(
+        state=AgentSessionState(session_id="s_ctx"),
+        request=None,
+        subagent=AgentDefinition(name="main_agent", prompt="main.md", allowed_tools=(), role="entry"),
+        trigger="user_turn",
+    )
+    assert snapshot == {"region": "east", "locale": "zh-CN"}
+
+    conflict_set = install_plugins([PluginEntry(_PluginA()), PluginEntry(_ConflictPlugin())])
+    with pytest.raises(
+        PluginError,
+        match=r"^plugin:ctx_conflict:context_snapshot_conflict:region:plugins:ctx_a,ctx_conflict$",
+    ):
+        conflict_set.domain.context_snapshot(
+            state=AgentSessionState(session_id="s_ctx"),
+            request=None,
+            subagent=AgentDefinition(name="main_agent", prompt="main.md", allowed_tools=(), role="entry"),
+            trigger="user_turn",
+        )

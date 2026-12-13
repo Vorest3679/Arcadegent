@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.context.context_builder import ContextBuilder
+from app.agent.context.assembler import ContextAssembler
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.plugins import (
     CoreConfig,
@@ -162,7 +162,7 @@ def build_container(
     )
     roster = plugin_set.agents
     subagent_builder = SubAgentBuilder(roster.agents, aliases=roster.aliases)
-    context_builder = ContextBuilder(
+    context_builder = ContextAssembler(
         prompt_loader=plugin_set.prompt_loader(),
         skill_registry=skill_registry,
         history_turn_limit=settings.agent_context_window,

@@ -80,7 +80,13 @@ def ensure_working_memory_shape(memory: dict[str, Any] | None) -> dict[str, Any]
 
 # Working-memory keys owned by the kernel. Lifecycle hooks may write any other
 # key (domain memory) but never these.
-KERNEL_MEMORY_KEYS: tuple[str, ...] = ("reply", "last_error", "usage_totals", "worker_runs")
+KERNEL_MEMORY_KEYS: tuple[str, ...] = (
+    "reply",
+    "last_error",
+    "usage_totals",
+    "worker_runs",
+    "_context_snapshots",
+)
 
 
 def reset_turn_scratch(memory: dict[str, Any] | None) -> dict[str, Any]:

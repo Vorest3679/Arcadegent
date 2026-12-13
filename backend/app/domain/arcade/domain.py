@@ -6,6 +6,7 @@ from typing import Any
 
 from app.agent.artifacts.model import Artifact
 from app.agent.artifacts.sink import ArtifactSink
+from app.agent.context.renderer import ContextTrigger
 from app.agent.runtime.domain_port import BaseTurnDomain, ToolResultSignal
 from app.agent.runtime.lifecycle import LifecycleContext
 from app.agent.runtime.session_state import (
@@ -14,6 +15,7 @@ from app.agent.runtime.session_state import (
 )
 from app.agent.tools.registry import ToolExecutionResult
 from app.domain.arcade import observations, replies, worker_results
+from app.domain.arcade.context_providers import ArcadeContextProvider
 from app.domain.arcade.display import ArcadeDisplay
 from app.domain.arcade.intent import IntentPolicy
 from app.protocol.messages import ChatRequest, ChatResponse
@@ -29,10 +31,12 @@ class ArcadeTurnDomain(BaseTurnDomain):
         payload_mapper: ArcadePayloadMapper | None = None,
         intent_policy: IntentPolicy | None = None,
         artifact_sink: ArtifactSink | None = None,
+        context_provider: ArcadeContextProvider | None = None,
     ) -> None:
         self.payload_mapper = payload_mapper
         self.intent_policy = intent_policy or IntentPolicy()
         self.artifact_sink = artifact_sink or ArtifactSink()
+        self.context_provider = context_provider or ArcadeContextProvider()
 
     # Lifecycle hooks: where the arcade domain changes its memory and intent.
 
@@ -86,6 +90,21 @@ class ArcadeTurnDomain(BaseTurnDomain):
 
     def session_event_fields(self, state: AgentSessionState) -> dict[str, Any]:
         return {"intent": state.intent}
+
+    def context_snapshot(
+        self,
+        *,
+        state: AgentSessionState,
+        request: Any,
+        subagent: Any,
+        trigger: ContextTrigger,
+    ) -> dict[str, Any]:
+        return self.context_provider.snapshot(
+            state=state,
+            request=request,
+            subagent=subagent,
+            trigger=trigger,
+        )
 
     def tool_result_signal(self, *, state: AgentSessionState, result: ToolExecutionResult) -> ToolResultSignal:
         _ = state

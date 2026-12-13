@@ -23,6 +23,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.agent.artifacts.sink import ArtifactSink
+from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
 from app.agent.context.turn_recorder import merge_usage_totals, persist_worker_evidence_turns, save_session
 from app.agent.runtime.agent_loop import STATUS_COMPLETED, STATUS_FAILED, LoopOutcome, LoopSpec
 from app.agent.runtime.domain_port import TurnDomain
@@ -210,6 +211,7 @@ class WorkerRunner:
         run_loop: LoopRunner,
         artifacts: ArtifactSink | None = None,
         slots: ActiveWorkerSlots | None = None,
+        context_renderer: ContextRenderer | None = None,
     ) -> None:
         self._request = request
         self._request_payload = request_payload
@@ -223,6 +225,7 @@ class WorkerRunner:
         self._safe_emit = safe_emit
         self._run_loop = run_loop
         self._slots = slots or ActiveWorkerSlots(entry_name=subagent_builder.entry_name)
+        self._context_renderer = context_renderer or ContextRenderer()
 
     def prepare(
         self,
@@ -323,6 +326,15 @@ class WorkerRunner:
         parent = run.parent_state
         run.state.working_memory = ensure_working_memory_shape(run.state.working_memory)
         await self._emit(run.ctx)
+        worker_user_payload: dict[str, Any] = {"dispatch": True}
+        forked_updates = self._context_renderer.fork_for_worker(
+            parent_state=parent,
+            worker_state=run.state,
+            request=self._request,
+            worker_subagent=run.node.profile,
+        )
+        if forked_updates:
+            worker_user_payload[CONTEXT_UPDATES_KEY] = forked_updates
         run.state.turns.append(
             AgentTurn(
                 role="user",
@@ -330,7 +342,7 @@ class WorkerRunner:
                 agent=run.worker_name,
                 worker_run_id=run.run_id,
                 scope="worker",
-                payload={"dispatch": True},
+                payload=worker_user_payload,
             )
         )
         previous_agent = self._slots.add(

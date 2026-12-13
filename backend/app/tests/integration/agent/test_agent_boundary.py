@@ -27,13 +27,10 @@ BUSINESS_TOKENS = re.compile(
 )
 
 ALLOWED_APP_IMPORTS: dict[str, tuple[str, ...]] = {
-    "context/context_builder.py": ("app.protocol.messages",),
     "runtime/react_runtime.py": ("app.protocol.messages",),
 }
 
 ALLOWED_BUSINESS_TOKENS: dict[str, tuple[str, ...]] = {
-    "context/context_builder.py": ("amap", "arcade", "shop"),
-    "context/context_payload.py": ("arcade", "shop"),
     "runtime/kernel.py": ("map_artifacts",),
     "runtime/react_runtime.py": ("arcade",),
     "runtime/session_state.py": ("navigation_worker", "search_worker"),

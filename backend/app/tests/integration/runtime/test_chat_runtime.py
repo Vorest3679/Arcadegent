@@ -54,46 +54,52 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
 
     async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
         nonlocal main_calls, worker_calls
-        assert "PARENT_BODY_MARKER" not in json.dumps(messages)
-        assert "WORKER_BODY_MARKER" not in json.dumps(messages)
+        serialized_messages = json.dumps(messages, ensure_ascii=False)
+        # System instructions never carry loaded skill bodies (append-only KV-cache invariant).
+        assert "PARENT_BODY_MARKER" not in instructions
+        assert "REFERENCE_MARKER" not in instructions
+        assert "WORKER_BODY_MARKER" not in instructions
+        assert "NEW_BODY_FOR_NEXT_TURN" not in instructions
         if runtime_hints["active_subagent"] == "search_worker":
             worker_calls += 1
-            assert "PARENT_BODY_MARKER" not in instructions
-            assert "REFERENCE_MARKER" not in instructions
-            assert '"name": "worker-skill"' in instructions
+            assert "PARENT_BODY_MARKER" not in serialized_messages
+            assert "REFERENCE_MARKER" not in serialized_messages
+            assert '"name":"worker-skill"' in instructions
             if worker_calls % 2:
-                assert "WORKER_BODY_MARKER" not in instructions
+                assert "WORKER_BODY_MARKER" not in serialized_messages
                 return call("read_skill", {"name": "worker-skill"})
-            assert instructions.count("WORKER_BODY_MARKER") == 1
+            assert serialized_messages.count("WORKER_BODY_MARKER") == 1
             return ModelResponse(text="worker finished")
 
         main_calls += 1
-        assert "WORKER_BODY_MARKER" not in instructions
+        assert "WORKER_BODY_MARKER" not in serialized_messages
         if main_calls == 1:
-            assert '"name": "parent-skill"' not in instructions
+            assert '"name":"parent-skill"' not in instructions
             folder = create_skill("parent-skill", "PARENT_BODY_MARKER. Read references/guide.md.")
             (folder / "references").mkdir()
             (folder / "references" / "guide.md").write_text("REFERENCE_MARKER")
             return call("list_skills", {})
         if main_calls == 2:
-            assert '"name": "parent-skill"' in instructions
-            assert "PARENT_BODY_MARKER" not in instructions
+            assert '"name":"parent-skill"' in instructions
+            assert "PARENT_BODY_MARKER" not in serialized_messages
             return call("read_skill", {"name": "parent-skill", "path": "SKILL.md"})
         if main_calls == 3:
-            assert instructions.count("PARENT_BODY_MARKER") == 1
+            assert serialized_messages.count("PARENT_BODY_MARKER") == 1
             create_skill("parent-skill", "NEW_BODY_FOR_NEXT_TURN")
             return ModelResponse(tool_calls=[
                 ModelToolCall("reference", "read_skill", {"name": "parent-skill", "path": "references/guide.md"}),
                 ModelToolCall("duplicate", "read_skill", {"name": "parent-skill"}),
             ])
         if 4 <= main_calls <= 7:
-            assert instructions.count("PARENT_BODY_MARKER") == 1
-            assert instructions.count("REFERENCE_MARKER") == 1
-            assert "NEW_BODY_FOR_NEXT_TURN" not in instructions
+            # First read stays in history; duplicate read returned already_loaded without duplicating body.
+            assert serialized_messages.count("PARENT_BODY_MARKER") == 1
+            assert serialized_messages.count("REFERENCE_MARKER") == 1
+            assert "NEW_BODY_FOR_NEXT_TURN" not in serialized_messages
         if main_calls == 4:
             return call("db_query_tool", {"shop_name": "Gamma Arcade", "page": 1, "page_size": 5})
         if main_calls == 5:
-            assert "Gamma Arcade" in instructions
+            assert "Gamma Arcade" in serialized_messages
+            assert "runtime_state.shop_details has updated:" in serialized_messages
             create_skill("worker-skill", "WORKER_BODY_MARKER")
             return call("invoke_worker", {"worker": "search_worker", "task": "Inspect the available skill."})
         if main_calls == 6:
@@ -101,8 +107,7 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
         if main_calls == 7:
             return ModelResponse(text="已找到 Gamma Arcade。")
         assert main_calls == 8
-        assert "PARENT_BODY_MARKER" not in instructions and "REFERENCE_MARKER" not in instructions
-        assert "NEW_BODY_FOR_NEXT_TURN" not in instructions
+        assert "NEW_BODY_FOR_NEXT_TURN" not in serialized_messages
         return ModelResponse(text="新一轮尚未加载技能。")
 
     runtime._provider_adapter.complete = fake_complete
@@ -116,13 +121,13 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
     assert query.payload["status"] == "completed"
     assert json.loads(query.content)["total"] == 1
     assert "result" not in query.payload  # stored once, in content
-    for turn in state.turns:
-        assert "PARENT_BODY_MARKER" not in turn.content
-        assert "REFERENCE_MARKER" not in json.dumps(turn.payload)
-        if turn.name == "read_skill":
-            assert turn.payload["status"] == "completed"
-            assert json.loads(turn.content)["status"] == "loaded"
-    assert "PARENT_BODY_MARKER" not in json.dumps(state_to_dict(state))
+    read_turns = [turn for turn in state.turns if turn.name == "read_skill"]
+    assert read_turns
+    for turn in read_turns:
+        assert turn.payload["status"] == "completed"
+        body = json.loads(turn.content)
+        assert body["status"] in {"loaded", "already_loaded"}
+    assert any(json.loads(turn.content)["status"] == "already_loaded" for turn in read_turns)
     chat_clock.advance()  # Pass the submission cooldown without sleeping.
     response = client.post("/api/chat", json={"client_id": "test-client", "message": "继续", "session_id": payload["session_id"]})
     assert response.status_code == 200

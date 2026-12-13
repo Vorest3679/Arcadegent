@@ -719,14 +719,28 @@ class ProviderAdapter:
         provider: str,
         response: ModelResponse,
     ) -> None:
+        input_tokens = response.usage.get("input_tokens") if isinstance(response.usage.get("input_tokens"), int) else None
+        cached_tokens = (
+            response.usage.get("cached_input_tokens")
+            if isinstance(response.usage.get("cached_input_tokens"), int)
+            else None
+        )
+        cache_hit_rate = (
+            round(cached_tokens / input_tokens, 4)
+            if input_tokens and cached_tokens is not None
+            else None
+        )
         logger.info(
-            "llm.response provider=%s response_ref=%s completed=%s tool_calls=%s has_text=%s reasoning_items=%s total_tokens=%s has_error=%s text_chars=%s",
+            "llm.response provider=%s response_ref=%s completed=%s tool_calls=%s has_text=%s reasoning_items=%s input_tokens=%s cached_input_tokens=%s cache_hit_rate=%s total_tokens=%s has_error=%s text_chars=%s",
             provider,
             log_ref(response.response_id),
             response.status == "completed",
             len(response.tool_calls),
             bool(response.text),
             len(response.reasoning_items),
+            input_tokens,
+            cached_tokens,
+            cache_hit_rate,
             response.usage.get("total_tokens") if isinstance(response.usage.get("total_tokens"), int) else None,
             response.error is not None,
             len(response.text or ""),
