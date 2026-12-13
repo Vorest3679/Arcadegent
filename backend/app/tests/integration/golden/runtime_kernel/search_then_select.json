@@ -375,6 +375,9 @@
         "payload": {
           "city_code": null,
           "client_id": "test-client",
+          "context_updates": [
+            "runtime_state.request_filters has updated:{\"page_size\":3}"
+          ],
           "county_code": null,
           "intent": null,
           "keyword": null,
@@ -432,7 +435,7 @@
       {
         "agent": "main_agent",
         "call_id": "q1",
-        "content": "{\"shops\": [{\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}], \"total\": 1, \"geo_outliers_removed\": 0, \"query\": {\"keyword\": \"Gamma\", \"shop_name\": null, \"title_name\": null, \"country_code\": null, \"province_code\": null, \"city_code\": null, \"county_code\": null, \"province_name\": null, \"city_name\": null, \"county_name\": null, \"has_arcades\": null, \"sort_by\": \"default\", \"sort_order\": \"desc\", \"sort_title_name\": null, \"origin_lng\": null, \"origin_lat\": null, \"origin_coord_system\": \"wgs84\", \"page\": 1, \"page_size\": 3}}",
+        "content": "{\"shops\": [{\"id\": 10, \"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"address\": \"Test Address\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcade_count\": 1, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}], \"total\": 1, \"geo_outliers_removed\": 0, \"query\": {\"keyword\": \"Gamma\", \"sort_by\": \"default\", \"sort_order\": \"desc\", \"page\": 1, \"page_size\": 3}}",
         "created_at": "<volatile>",
         "name": "db_query_tool",
         "payload": {
@@ -457,6 +460,9 @@
             "page": 1,
             "page_size": 3
           },
+          "context_updates": [
+            "runtime_state.shop_details has updated:[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
+          ],
           "status": "completed"
         },
         "role": "tool",
@@ -506,7 +512,7 @@
       {
         "agent": "main_agent",
         "call_id": "sel1",
-        "content": "{\"selected_shop_ids\": [10], \"shops\": [{\"id\": 10, \"source\": \"bemanicn\", \"country_code\": null, \"region_path\": [], \"opening_hours\": null, \"name\": \"Gamma Arcade\", \"name_pinyin\": null, \"address\": \"Test Address\", \"transport\": null, \"url\": null, \"comment\": null, \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"status\": null, \"type\": null, \"pay_type\": null, \"locked\": null, \"ea_status\": null, \"price\": null, \"start_time\": null, \"end_time\": null, \"fav_count\": null, \"created_at\": null, \"updated_at\": \"2026-02-20T00:00:00Z\", \"option1\": null, \"option2\": null, \"option3\": null, \"option4\": null, \"option5\": null, \"collab\": null, \"image_thumb\": null, \"events\": [], \"arcades\": [{\"id\": null, \"title_id\": null, \"title_name\": \"CHUNITHM\", \"quantity\": 2, \"version\": null, \"coin\": null, \"eacoin\": null, \"comment\": null}], \"arcade_count\": 1, \"longitude_gcj02\": null, \"latitude_gcj02\": null, \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"raw\": {\"source\": \"bemanicn\", \"name\": \"Gamma Arcade\", \"address\": \"Test Address\", \"province_code\": \"110000000000\", \"province_name\": \"Beijing\", \"city_code\": \"110100000000\", \"city_name\": \"Beijing\", \"county_code\": \"110101000000\", \"county_name\": \"Dongcheng\", \"updated_at\": \"2026-02-20T00:00:00Z\", \"longitude_wgs84\": 116.397428, \"latitude_wgs84\": 39.90923, \"arcades\": [{\"title_name\": \"CHUNITHM\", \"quantity\": 2}]}, \"_search_blob\": \"gamma arcade  test address   beijing beijing dongcheng 110000000000 110100000000 110101000000 chunithm  \", \"_load_line\": 1}]}",
+        "content": "{\"selected_shop_ids\": [10], \"shops\": [{\"id\": 10, \"name\": \"Gamma Arcade\", \"city_name\": \"Beijing\", \"county_name\": \"Dongcheng\"}]}",
         "created_at": "<volatile>",
         "name": "result_selection_tool",
         "payload": {
@@ -827,6 +833,12 @@
       }
     ],
     "working_memory": {
+      "_context_snapshots": {
+        "conversation": {
+          "request_filters": "{\"page_size\":3}",
+          "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
+        }
+      },
       "artifact_meta": {
         "search_candidates": {
           "display": false,
@@ -1104,25 +1116,11 @@
       },
       "keyword": "Gamma",
       "last_db_query": {
-        "city_code": null,
-        "city_name": null,
-        "country_code": null,
-        "county_code": null,
-        "county_name": null,
-        "has_arcades": null,
         "keyword": "Gamma",
-        "origin_coord_system": "wgs84",
-        "origin_lat": null,
-        "origin_lng": null,
         "page": 1,
         "page_size": 3,
-        "province_code": null,
-        "province_name": null,
-        "shop_name": null,
         "sort_by": "default",
-        "sort_order": "desc",
-        "sort_title_name": null,
-        "title_name": null
+        "sort_order": "desc"
       },
       "last_request": {
         "city_code": null,

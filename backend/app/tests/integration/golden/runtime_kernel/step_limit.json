@@ -262,7 +262,7 @@
       {
         "agent": "main_agent",
         "call_id": "ls0",
-        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}",
+        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\"}]}",
         "created_at": "<volatile>",
         "name": "list_skills",
         "payload": {
@@ -320,7 +320,7 @@
       {
         "agent": "main_agent",
         "call_id": "ls1",
-        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}",
+        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\"}]}",
         "created_at": "<volatile>",
         "name": "list_skills",
         "payload": {
@@ -378,7 +378,7 @@
       {
         "agent": "main_agent",
         "call_id": "ls2",
-        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when context_payload includes route.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when context_payload includes search_catalog and directory.\"}]}",
+        "content": "{\"skills\": [{\"name\": \"navigation-result-reading\", \"description\": \"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\"}, {\"name\": \"response-composition\", \"description\": \"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\"}, {\"name\": \"search-result-reading\", \"description\": \"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\"}]}",
         "created_at": "<volatile>",
         "name": "list_skills",
         "payload": {
@@ -414,6 +414,9 @@
       }
     ],
     "working_memory": {
+      "_context_snapshots": {
+        "conversation": {}
+      },
       "artifacts": {},
       "keyword": "Gamma",
       "last_request": {
