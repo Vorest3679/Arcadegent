@@ -62,7 +62,7 @@ def test_enriches_missing_gcj02_fields_and_skips_existing_rows(tmp_path: Path) -
 
     def fake_request_geocode(*, query: str, city: str | None) -> dict[str, object]:
         calls.append((query, city))
-        return {"status": "1", "geocodes": [{"location": "121.470100,31.230400"}]}
+        return {"status": "1", "geocodes": [{"level": "门址", "city": "上海市", "location": "121.470100,31.230400"}]}
 
     resolver._request_geocode = fake_request_geocode  # type: ignore[method-assign]
     stats = ArcadeGeoJsonlEnricher(resolver=resolver).enrich(
@@ -119,7 +119,7 @@ def test_limit_leaves_remaining_missing_rows_unchanged(tmp_path: Path) -> None:
         ],
     )
     resolver = _resolver(tmp_path)
-    resolver._request_geocode = lambda **_: {"status": "1", "geocodes": [{"location": "113.1,23.2"}]}  # type: ignore[method-assign]
+    resolver._request_geocode = lambda **_: {"status": "1", "geocodes": [{"level": "门址", "city": "广州市", "location": "113.1,23.2"}]}  # type: ignore[method-assign]
 
     stats = ArcadeGeoJsonlEnricher(resolver=resolver).enrich(
         input_path=data_path,

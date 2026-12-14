@@ -138,29 +138,28 @@ def record_tool_result_turn(
     worker_run_id: str | None,
     tool_arguments: dict[str, Any] | None,
     argument_evidence: dict[str, Any] | None = None,
-) -> None:
+) -> AgentTurn:
     """Append the tool-result turn; the caller persists and publishes events.
 
     The output is stored once, as the JSON ``content`` sent back to the model;
     readers parse it instead of keeping a second copy in the payload.
     """
-    append_turn(
-        state,
-        AgentTurn(
-            role="tool",
-            name=result.tool_name,
-            call_id=result.call_id,
-            content=json.dumps(result.output, ensure_ascii=False),
-            agent=agent_name,
-            worker_run_id=worker_run_id,
-            scope="worker" if worker_run_id else "conversation",
-            payload={
-                "status": result.status,
-                "arguments": deepcopy(tool_arguments) if isinstance(tool_arguments, dict) else {},
-                "argument_evidence": deepcopy(argument_evidence) if isinstance(argument_evidence, dict) else None,
-            },
-        ),
+    turn = AgentTurn(
+        role="tool",
+        name=result.tool_name,
+        call_id=result.call_id,
+        content=json.dumps(result.output, ensure_ascii=False),
+        agent=agent_name,
+        worker_run_id=worker_run_id,
+        scope="worker" if worker_run_id else "conversation",
+        payload={
+            "status": result.status,
+            "arguments": deepcopy(tool_arguments) if isinstance(tool_arguments, dict) else {},
+            "argument_evidence": deepcopy(argument_evidence) if isinstance(argument_evidence, dict) else None,
+        },
     )
+    append_turn(state, turn)
+    return turn
 
 
 def merge_usage_totals(

@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.agent._logging import get_logger, log_ref
-from app.agent.context.context_builder import ContextBuilder
+from app.agent.context.assembler import ContextAssembler
 from app.agent.context.turn_recorder import record_model_call
 from app.agent.llm.model_gateway import ThinkRequest, ThinkResult, think
 from app.agent.llm.provider_adapter import ModelResponse, ProviderAdapter
@@ -111,7 +111,7 @@ class AgentLoop:
     def __init__(
         self,
         *,
-        context_builder: ContextBuilder,
+        context_builder: ContextAssembler,
         tool_registry: ToolRegistry,
         provider_adapter: ProviderAdapter,
         domain: TurnDomain,

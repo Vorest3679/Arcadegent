@@ -44,8 +44,9 @@ _WORKER_SNAPSHOT_KEYS = (
 )
 # The envelope is the worker's tool result for the parent model. Full shop rows
 # and routes already live in the parent's artifacts (promoted by
-# ``ArtifactSink``) and reach the model through ``context_payload``; the
-# envelope only names them. Each shop is listed once, with these fields.
+# ``ArtifactSink``) and normalized updates reach the model through incremental
+# ``runtime_state.*`` lines emitted by ``ContextRenderer``; the envelope only
+# names them. Each shop is listed once, with these fields.
 _ENVELOPE_SHOP_FIELDS = (
     "id",
     "name",
@@ -53,6 +54,12 @@ _ENVELOPE_SHOP_FIELDS = (
     "city_name",
     "county_name",
     "address",
+    "url",
+    "type",
+    "status",
+    "pay_type",
+    "ea_status",
+    "coord_system",
     "arcade_count",
     "distance_m",
 )

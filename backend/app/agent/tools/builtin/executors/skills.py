@@ -16,6 +16,9 @@ def read_skill(context: ToolContext, args: dict) -> dict:
     invocation = current_skill_invocation()
     registry: SkillRegistry = context.require("skill_registry")
     return invocation.execution.load(
-        registry, agent_name=invocation.agent_name,
-        name=args["name"], path=args.get("path", "SKILL.md"),
+        registry,
+        agent_name=invocation.agent_name,
+        name=args["name"],
+        path=args.get("path", "SKILL.md"),
+        refresh=bool(args.get("refresh", False)),
     )

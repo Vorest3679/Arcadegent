@@ -77,7 +77,7 @@ def tool_result_signal(
     if result.status != "completed" or not isinstance(result.output, dict):
         return ToolResultSignal()
     if result.tool_name == "result_selection_tool":
-        return _results_ready_signal(result.output, payload_mapper)
+        return _results_ready_signal(result, payload_mapper)
     route = result.output.get("route")
     if not isinstance(route, dict):
         return ToolResultSignal()
@@ -87,8 +87,16 @@ def tool_result_signal(
     )
 
 
-def _results_ready_signal(output: dict[str, Any], payload_mapper: ArcadePayloadMapper | None) -> ToolResultSignal:
-    rows = [row for row in output.get("shops") or [] if isinstance(row, dict)][:_RESULTS_READY_LIMIT]
+def _results_ready_signal(result: ToolExecutionResult, payload_mapper: ArcadePayloadMapper | None) -> ToolResultSignal:
+    selected_rows: list[Any] | None = None
+    for artifact in result.artifacts:
+        if artifact.key == "selected_shops" and isinstance(artifact.value, list):
+            selected_rows = artifact.value
+            break
+    if selected_rows is None:
+        raw_output_shops = result.output.get("shops")
+        selected_rows = raw_output_shops if isinstance(raw_output_shops, list) else []
+    rows = [row for row in selected_rows if isinstance(row, dict)][:_RESULTS_READY_LIMIT]
     if not rows:
         return ToolResultSignal()
     if payload_mapper is None:

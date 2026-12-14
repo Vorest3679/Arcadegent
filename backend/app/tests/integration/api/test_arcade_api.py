@@ -73,11 +73,27 @@ def test_arcade_list_and_detail_enrich_geo_and_write_cache(tmp_path: Path) -> No
         },
     ]
     client = _build_client_with_rows(tmp_path, rows, cache_path=cache_path)
-    locations = {"Nanjing Road": "121.475,31.228", "Xidan": "116.3974,39.9087"}
-    client.app.state.container.arcade_geo_resolver._request_geocode = lambda **kw: {  # type: ignore[method-assign]
-        "status": "1",
-        "geocodes": [{"location": next(v for k, v in locations.items() if k in kw["query"])}],
-    }
+
+    def geocode(*, query: str, city: str | None) -> dict:
+        if "Nanjing Road" in query:
+            assert query == "Shanghai Huangpu Nanjing Road"
+            assert city == "Shanghai"
+            base = {"province": "Shanghai", "city": "Shanghai", "district": "Huangpu", "adcode": "310101"}
+            candidates = [
+                {**base, "level": "门址", "adcode": "310102", "location": "121.1,31.1"},
+                {**base, "level": "门址", "city": "Other City", "location": "121.1,31.1"},
+                {**base, "level": "住宅区", "location": "121.1,31.1"},
+                {**base, "level": "门址", "location": "NaN,31.1"},
+                {**base, "level": "门址", "location": "121.475,31.228"},
+            ]
+        else:
+            assert query == "Beijing Xicheng Xidan"
+            assert city == "Beijing"
+            base = {"province": "Beijing", "city": "Beijing", "district": "Xicheng", "adcode": "110102"}
+            candidates = [{**base, "level": "门址", "location": "116.3974,39.9087"}]
+        return {"status": "1", "geocodes": candidates}
+
+    client.app.state.container.arcade_geo_resolver._request_geocode = geocode  # type: ignore[method-assign]
 
     listing = client.get("/api/arcades", params={"keyword": "Nanjing Road"})
     assert listing.status_code == 200
@@ -165,6 +181,46 @@ def test_arcade_list_supports_search_filters_sorting_and_title_summaries(tmp_pat
     assert by_dist.status_code == 200
     assert [row["id"] for row in by_dist.json()["items"][:2]] == [31, 32]
     assert by_dist.json()["items"][0]["distance_m"] == 0
+
+
+@pytest.mark.parametrize("level", ["门址", "道路", "住宅区", "未知", None])
+def test_arcade_detail_geo_requires_precise_address_match(tmp_path: Path, level: str | None) -> None:
+    row = {
+        "source": "bemanicn",
+        "id": 22,
+        "source_url": "https://map.bemanicn.com/s/22",
+        "name": "Detail Geo Arcade",
+        "address": "Xidan",
+        "province_code": "110000000000",
+        "province_name": "Beijing",
+        "city_code": "110100000000",
+        "city_name": "Beijing",
+        "county_code": "110102000000",
+        "county_name": "Xicheng",
+        "updated_at": "2026-04-13T00:00:00Z",
+        "arcades": [{"title_name": "CHUNITHM", "quantity": 1}],
+    }
+    client = _build_client_with_rows(tmp_path, [row])
+    client.app.state.container.arcade_geo_resolver._request_geocode = lambda **_: {  # type: ignore[method-assign]
+        "status": "1",
+        "geocodes": [
+            {
+                "level": level,
+                "province": "Beijing",
+                "district": "Xicheng",
+                "adcode": "110102",
+                "location": "116.3974,39.9087",
+            }
+        ],
+    }
+
+    resp = client.get("/api/arcades/22")
+
+    assert resp.status_code == 200
+    if level == "门址":
+        assert resp.json()["geo"]["gcj02"]["lat"] == 39.9087
+    else:
+        assert resp.json()["geo"] is None
 
 
 def test_arcade_detail_exposes_sanitized_comment_html(tmp_path: Path) -> None:

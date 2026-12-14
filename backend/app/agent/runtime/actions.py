@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.agent._logging import get_logger, log_ref
 from app.agent.artifacts.sink import ArtifactSink
+from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
 from app.agent.context.turn_recorder import record_tool_result_turn, save_session
 from app.agent.runtime.budget import RunBudget
 from app.agent.runtime.domain_port import TurnDomain
@@ -190,6 +191,8 @@ class ToolActions:
         spawn_worker: WorkerSpawner,
         artifacts: ArtifactSink | None = None,
         wait_policy: WaitPolicy | None = None,
+        context_renderer: ContextRenderer | None = None,
+        request: Any = None,
     ) -> None:
         self._tool_registry = tool_registry
         self._domain = domain
@@ -199,6 +202,8 @@ class ToolActions:
         self._emit = emit
         self._spawn_worker = spawn_worker
         self._wait_policy = wait_policy
+        self._context_renderer = context_renderer or ContextRenderer()
+        self._request = request
 
     async def execute_tool_calls(
         self,
@@ -266,6 +271,7 @@ class ToolActions:
                             state=session_state,
                             result=result,
                             agent_name=profile.name,
+                            profile=profile,
                             worker_run_id=worker_run_id,
                             tool_arguments=task.prepared_args,
                             persist=persist,
@@ -317,6 +323,7 @@ class ToolActions:
         worker_run_id: str | None,
         tool_arguments: dict[str, Any] | None,
         persist: bool,
+        profile: AgentDefinition | None = None,
         argument_evidence: dict[str, Any] | None = None,
         step_ctx: LifecycleContext | None = None,
         clear_error: bool = True,
@@ -328,7 +335,7 @@ class ToolActions:
         batch failed, so a later success does not erase that failure's
         ``last_error``.
         """
-        record_tool_result_turn(
+        tool_turn = record_tool_result_turn(
             state=state,
             result=result,
             agent_name=agent_name,
@@ -336,8 +343,6 @@ class ToolActions:
             tool_arguments=tool_arguments,
             argument_evidence=argument_evidence,
         )
-        if persist:
-            await save_session(self._session_store, state)
         artifacts = result.artifacts
         if not artifacts and result.status == "completed":
             # Transitional mapping for tools that do not describe their own
@@ -358,3 +363,15 @@ class ToolActions:
             step_ctx.tool_result = result
             step_ctx.phase = LifecyclePhase.UPDATE
             await self._emit(step_ctx)
+        resolved_profile = profile or self._subagent_builder.get(agent_name)
+        updates = self._context_renderer.capture_updates(
+            state=state,
+            request=self._request,
+            subagent=resolved_profile,
+            scope="worker" if worker_run_id else "conversation",
+            trigger="tool_result",
+        )
+        if updates:
+            tool_turn.payload[CONTEXT_UPDATES_KEY] = updates
+        if persist:
+            await save_session(self._session_store, state)

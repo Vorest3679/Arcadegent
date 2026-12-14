@@ -182,12 +182,12 @@ Each loop has its own step limit, `AGENT_MAX_STEPS` (default 20, minimum 2). In 
 
 This section answers three questions: what the model receives; how its tool calls are run; and how the results get into the next request.
 
-### 4.1 Building the context: `ContextBuilder`
+### 4.1 Building the context: `ContextAssembler` and `ContextRenderer`
 
-`agent/context/context_builder.py` rebuilds the context on every step. It has two parts:
+`agent/context/assembler.py` (aliased as `ContextBuilder`) builds the model context on every step while keeping the prefix cache stable together with `agent/context/renderer.py`. It has two parts:
 
-- **instructions (system prompt)**: `system_base.md`, the instructions of loaded skills, the current agent's prompt (for example `main_agent.md`), browser location info, and a `Runtime state (JSON)` block. That JSON carries the session id, intent, a memory summary, summaries of finished workers, `context_payload` (curated arcade and route data) and recent tool results.
-- **messages (history)**: the most recent turns of the current scope in `state.turns` (`history_turn_limit`), converted into model messages. The main agent sees the `conversation` scope; workers see only the `worker` scope; neither sees the other. When history is truncated, the cut moves back to the start of a user turn so a tool call and its result are never separated.
+- **instructions (static system prompt)**: `system_base.md`, the current agent's own prompt (for example `main_agent.md`; the entry agent never loads worker prompts), and the current agent's sorted static `Available skills (JSON)` catalog. Dynamic runtime state, location and loaded skill bodies are no longer placed in `instructions`.
+- **messages (append-only history)**: scoped turns from `state.turns` (pruned in high/low watermark chunks around `history_turn_limit`), converted into model messages. The main agent sees the `conversation` scope; workers see only the `worker` scope; neither sees the other. Domain state deltas captured by `ContextRenderer` on `user_turn`, `worker_mount` and `tool_result` (`runtime_state.<key> has updated:<json>`, or `null` when cleared) are stored in each turn's `payload["context_updates"]`. When chunked pruning drops older turns, still-active state keys are carried onto the first kept `user` turn, and the cut always moves back to a `user` turn boundary so a tool call and its result are never separated.
 
 **The tool list** comes from `ToolRegistry.tool_definitions(allowed_tools=profile.allowed_tools)`. Each agent's tools are set by its profile (defaults in `subagents/subagent_builder.py`, overridable by `agent/nodes/definitions/*.yaml`). For example, `search_worker` cannot call `route_plan_tool`, and only `main_agent` can call `invoke_worker`. `ToolRegistry` checks permissions again at execution time, so a tool the model "invents" outside its list is rejected.
 

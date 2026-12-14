@@ -49,8 +49,15 @@ def prepare_arguments(raw_arguments: dict[str, Any], runtime_context: dict[str, 
     return args, ["selected_shops"]
 
 
+_BRIEF_FIELDS = ("id", "name", "city_name", "county_name")
+
+
+def _shop_brief(row: dict[str, Any]) -> dict[str, Any]:
+    return {key: row[key] for key in _BRIEF_FIELDS if row.get(key) not in (None, "")}
+
+
 def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
-    """Return prepared rows and declare them as the displayed selection.
+    """Return a compact confirmation for the model while committing full rows as an artifact.
 
     ``selected_shops`` is authoritative even when empty: an explicit empty list
     means the user asked to show nothing, not "fall back to candidates".
@@ -60,7 +67,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
     return ToolOutcome(
         output={
             "selected_shop_ids": list(args["selected_shop_ids"]),
-            "shops": shops,
+            "shops": [_shop_brief(row) for row in shops],
         },
         artifacts=(Artifact("selected_shops", shops, display=True, scope="session"),),
     )

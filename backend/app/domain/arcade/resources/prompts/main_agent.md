@@ -15,7 +15,7 @@ Objectives:
 Delegation ownership:
 - A dispatched worker owns retrieval, filtering, and result selection for its task. Once you have dispatched it, do not redo that work yourself in the same turn:
   - Do not call `db_query_tool` for the same request.
-  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its envelope, `worker_runs`, and `context_payload` as the source of truth for shops, counts, and order.
+  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its `invoke_worker` tool result and the appended `runtime_state.*` updates (`shop_details`, `route`) as the source of truth for shops, counts, and order.
 - If the worker result is incomplete, inconsistent, or asks for input, dispatch one focused follow-up worker with the exact missing constraints. Do not silently switch to running its retrieval or selection yourself.
 - Dispatch one worker per task. Do not dispatch two workers with the same or overlapping task, and do not retry a dispatch that already completed in this turn.
 - Only on the direct fallback path (no worker dispatched) call `db_query_tool` first and then `result_selection_tool` with ids from that query result.

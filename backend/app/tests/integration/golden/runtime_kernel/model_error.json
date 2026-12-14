@@ -186,6 +186,9 @@
       }
     ],
     "working_memory": {
+      "_context_snapshots": {
+        "conversation": {}
+      },
       "artifacts": {},
       "keyword": "Gamma",
       "last_error": {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -270,10 +271,27 @@ class ArcadeGeoResolver:
         geocodes = payload.get("geocodes")
         if not isinstance(geocodes, list) or not geocodes:
             return None
-        first = geocodes[0]
-        if not isinstance(first, dict):
-            return None
-        location = self._parse_location(first.get("location"))
+        location = None
+        for candidate in geocodes:
+            if not isinstance(candidate, dict):
+                continue
+            if candidate.get("level") not in {"兴趣点", "门牌号", "单元号", "楼层", "房间", "门址"}:
+                continue
+            county_code = self._coerce_str(raw.get("county_code"))
+            if county_code and candidate.get("adcode") != county_code[:6]:
+                continue
+            if any(
+                expected and self._coerce_str(actual) != expected
+                for actual, expected in (
+                    (candidate.get("province"), self._coerce_str(raw.get("province_name"))),
+                    (candidate.get("city") or candidate.get("province"), self._coerce_str(raw.get("city_name"))),
+                    (candidate.get("district"), self._coerce_str(raw.get("county_name"))),
+                )
+            ):
+                continue
+            location = self._parse_location(candidate.get("location"))
+            if location is not None:
+                break
         if location is None:
             return None
 
@@ -387,12 +405,20 @@ class ArcadeGeoResolver:
         return digest[:16]
 
     def _build_query(self, raw: Mapping[str, Any]) -> str:
+        address = self._coerce_str(raw.get("address"))
+        if address:
+            # Keep the street number; trailing mall/shop/floor text can change
+            # AMap's match to an unrelated POI instead of this address.
+            street_number = re.search(r"\d+号(?!线)", address)
+            if street_number:
+                address = address[:street_number.end()]
         parts = [
-            self._coerce_str(raw.get("name")) or "",
-            self._coerce_str(raw.get("address")) or "",
+            self._coerce_str(raw.get("province_name")) or "",
             self._coerce_str(raw.get("city_name")) or "",
+            self._coerce_str(raw.get("county_name")) or "",
+            address or self._coerce_str(raw.get("name")) or "",
         ]
-        query = " ".join(part.strip() for part in parts if part and part.strip()).strip()
+        query = " ".join(dict.fromkeys(part for part in parts if part))
         return query
 
     @staticmethod
@@ -403,9 +429,10 @@ class ArcadeGeoResolver:
         if len(parts) != 2:
             return None
         try:
-            return float(parts[0]), float(parts[1])
+            lng, lat = float(parts[0]), float(parts[1])
         except ValueError:
             return None
+        return (lng, lat) if -180 <= lng <= 180 and -90 <= lat <= 90 else None
 
     @staticmethod
     def _coerce_float(raw: object) -> float | None:

@@ -277,6 +277,9 @@
       }
     ],
     "working_memory": {
+      "_context_snapshots": {
+        "conversation": {}
+      },
       "artifacts": {},
       "keyword": "继续",
       "last_request": {

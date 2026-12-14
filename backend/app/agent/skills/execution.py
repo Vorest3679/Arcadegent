@@ -25,19 +25,32 @@ class SkillExecution:
     loaded_bytes: int = 0
     _lock: Lock = field(default_factory=Lock, repr=False, compare=False)
 
-    def load(self, registry: SkillRegistry, *, agent_name: str, name: str, path: str) -> dict:
+    def load(
+        self,
+        registry: SkillRegistry,
+        *,
+        agent_name: str,
+        name: str,
+        path: str,
+        refresh: bool = False,
+    ) -> dict:
         path = normalize_resource_path(path)
         if not registry.is_allowed(name, agent_name):
             raise SkillError("skill_unavailable")
         key = (name, path)
         with self._lock:
-            if key not in self.resources:
+            already_loaded = key in self.resources
+            if not already_loaded:
                 resource = registry.read_skill(name, path, agent_name=agent_name)
                 if self.loaded_bytes + resource.size_bytes > registry.config.max_loaded_bytes:
                     raise SkillError("skill_execution_capacity_exceeded")
                 self.resources[key] = resource
                 self.loaded_bytes += resource.size_bytes
-        return {"name": name, "path": path, "status": "loaded"}
+            elif refresh:
+                resource = self.resources[key]
+        if already_loaded and not refresh:
+            return {"name": name, "path": path, "status": "already_loaded"}
+        return {"name": name, "path": path, "status": "loaded", "content": resource.content}
 
     def __deepcopy__(self, memo: dict[int, Any]) -> "SkillExecution":
         # Session snapshots clone the runtime state; the lock is per-instance

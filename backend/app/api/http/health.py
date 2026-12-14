@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from app.api.deps import get_container
+from app.core.arcade_wiring import arcade_mcp_health
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger
 
@@ -42,5 +43,5 @@ def health(container: AppContainer = Depends(get_container)) -> dict[str, Any]:
         "env": container.settings.env,
         "tool_providers": container.tool_registry.provider_health(),
         "plugins": container.plugin_set.health(),
-        "mcp": container.tool_registry.mcp_health(),
+        "mcp": arcade_mcp_health(container.tool_registry.mcp_health()),
     }

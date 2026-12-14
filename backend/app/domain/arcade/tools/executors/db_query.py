@@ -167,6 +167,97 @@ def _apply_geo_outlier_filter(
     return filter_geo_outliers(rows)
 
 
+_MODEL_SHOP_FIELDS = (
+    "id",
+    "source",
+    "name",
+    "country_code",
+    "province_code",
+    "province_name",
+    "city_code",
+    "city_name",
+    "county_code",
+    "county_name",
+    "address",
+    "url",
+    "type",
+    "status",
+    "pay_type",
+    "ea_status",
+    "coord_system",
+    "longitude_gcj02",
+    "latitude_gcj02",
+    "longitude_wgs84",
+    "latitude_wgs84",
+    "distance_m",
+    "arcade_count",
+    "price",
+    "start_time",
+    "end_time",
+    "opening_hours",
+    "transport",
+)
+_MODEL_ARCADE_FIELDS = ("title_name", "quantity", "version", "coin", "eacoin")
+
+
+def _clip_text(value: Any, *, limit: int | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if limit is not None and len(text) > limit:
+        return f"{text[:limit].rstrip()}…"
+    return text
+
+
+def _project_arcade_for_model(raw: Any, *, detail: bool) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    projected: dict[str, Any] = {}
+    for key in _MODEL_ARCADE_FIELDS:
+        value = raw.get(key)
+        if value not in (None, "", [], {}):
+            projected[key] = value
+    comment = _clip_text(raw.get("comment"), limit=None if detail else 120)
+    if comment is not None:
+        projected["comment"] = comment
+    return projected or None
+
+
+def _project_shop_for_model(row: Any, *, detail: bool = False) -> Any:
+    """Return a compact, LLM-facing projection of one shop row.
+
+    Full raw rows (including ``raw``, ``_search_blob``, ``image_thumb``, etc.)
+    stay in ``Artifact`` storage for UI/map rendering and payload mapping; the
+    model only needs real business fields without internal blobs or null keys.
+    """
+    if not isinstance(row, dict):
+        return row
+    projected: dict[str, Any] = {}
+    for key in _MODEL_SHOP_FIELDS:
+        value = row.get(key)
+        if value not in (None, "", [], {}):
+            projected[key] = value
+    comment = _clip_text(row.get("comment"), limit=None if detail else 240)
+    if comment is not None:
+        projected["comment"] = comment
+    arcades_raw = row.get("arcades")
+    if isinstance(arcades_raw, list) and arcades_raw:
+        limit = 16
+        arcades = [
+            item
+            for item in (_project_arcade_for_model(entry, detail=detail) for entry in arcades_raw[:limit])
+            if item is not None
+        ]
+        if arcades:
+            projected["arcades"] = arcades
+        if len(arcades_raw) > limit:
+            projected["arcades_truncated"] = True
+            projected["arcades_total"] = len(arcades_raw)
+    return projected
+
+
 def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
     """Normalize region filters and execute the store-backed shop query."""
     tool = context.require("db_query_tool")
@@ -193,7 +284,7 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
                     append_key="id",
                 ),
             )
-        return ToolOutcome(output={"shop": shop}, artifacts=artifacts)
+        return ToolOutcome(output={"shop": _project_shop_for_model(shop, detail=True)}, artifacts=artifacts)
 
     province_code, province_name = as_region_code_or_name(
         args.get("province_code"),
@@ -274,32 +365,37 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
             len(removed_outliers),
             sample,
         )
+    query_summary = {
+        key: value
+        for key, value in {
+            "keyword": args.get("keyword"),
+            "shop_name": args.get("shop_name"),
+            "title_name": args.get("title_name"),
+            "country_code": country_code,
+            "province_code": province_code,
+            "city_code": city_code,
+            "county_code": county_code,
+            "province_name": province_name,
+            "city_name": city_name,
+            "county_name": county_name,
+            "has_arcades": args.get("has_arcades"),
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "sort_title_name": sort_title_name,
+            "origin_lng": origin_lng,
+            "origin_lat": origin_lat,
+            "origin_coord_system": origin_coord_system if origin_lng is not None and origin_lat is not None else None,
+            "page": args["page"],
+            "page_size": args["page_size"],
+        }.items()
+        if value not in (None, "")
+    }
     return ToolOutcome(
         output={
-            "shops": rows,
+            "shops": [_project_shop_for_model(row, detail=False) for row in rows],
             "total": total,
             "geo_outliers_removed": len(removed_outliers),
-            "query": {
-                "keyword": args.get("keyword"),
-                "shop_name": args.get("shop_name"),
-                "title_name": args.get("title_name"),
-                "country_code": country_code,
-                "province_code": province_code,
-                "city_code": city_code,
-                "county_code": county_code,
-                "province_name": province_name,
-                "city_name": city_name,
-                "county_name": county_name,
-                "has_arcades": args.get("has_arcades"),
-                "sort_by": sort_by,
-                "sort_order": sort_order,
-                "sort_title_name": sort_title_name,
-                "origin_lng": origin_lng,
-                "origin_lat": origin_lat,
-                "origin_coord_system": origin_coord_system,
-                "page": args["page"],
-                "page_size": args["page_size"],
-            },
+            "query": query_summary,
         },
         artifacts=(
             Artifact(

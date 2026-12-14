@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import cast
 
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.context.context_builder import ContextBuilder
+from app.agent.context.assembler import ContextAssembler
+from app.agent.context.renderer import ContextRenderer
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.runtime.domain_port import TurnDomain
 from app.agent.runtime.events import RunPublisher
@@ -28,7 +29,7 @@ class ReactRuntime(AgentKernel):
     def __init__(
         self,
         *,
-        context_builder: ContextBuilder,
+        context_builder: ContextAssembler,
         subagent_builder: SubAgentBuilder,
         tool_registry: ToolRegistry,
         provider_adapter: ProviderAdapter,
@@ -37,6 +38,7 @@ class ReactRuntime(AgentKernel):
         skill_registry: SkillRegistry | None = None,
         domain: TurnDomain | None = None,
         artifacts: ArtifactSink | None = None,
+        context_renderer: ContextRenderer | None = None,
     ) -> None:
         super().__init__(
             context_builder=context_builder,
@@ -48,6 +50,7 @@ class ReactRuntime(AgentKernel):
             skill_registry=skill_registry,
             domain=domain,
             artifacts=artifacts,
+            context_renderer=context_renderer,
         )
 
     async def run_chat(self, request: ChatRequest, *, events: RunPublisher) -> ChatResponse:

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.context.context_builder import ContextBuilder
+from app.agent.context.assembler import ContextAssembler
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.plugins import (
     CoreConfig,
@@ -17,6 +17,8 @@ from app.agent.plugins import (
     PluginConfig,
     PluginSet,
     build_plugin_mcp_servers,
+    collect_mcp_normalizers,
+    collect_mcp_selectors,
     collect_skill_roots,
     install_configured,
     load_plugin_configs,
@@ -132,7 +134,9 @@ def build_container(
                 configs,
                 resources,
                 default_timeout_seconds=settings.mcp_default_timeout_seconds,
-            )
+            ),
+            selectors=collect_mcp_selectors(resources),
+            normalizers=collect_mcp_normalizers(resources),
         )
     session_store = session_store if session_store is not None else _build_session_repository(settings)
     session_storage_backend = (
@@ -158,7 +162,7 @@ def build_container(
     )
     roster = plugin_set.agents
     subagent_builder = SubAgentBuilder(roster.agents, aliases=roster.aliases)
-    context_builder = ContextBuilder(
+    context_builder = ContextAssembler(
         prompt_loader=plugin_set.prompt_loader(),
         skill_registry=skill_registry,
         history_turn_limit=settings.agent_context_window,

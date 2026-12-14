@@ -54,7 +54,7 @@ def _write_mock_amap_mcp_config(tmp_path: Path) -> Path:
             {
                 "command": sys.executable,
                 "args": [str(fixture_server)],
-                "route_tool_name": "maps_direction_walking",
+                "select_tools": {"route": "maps_direction_walking"},
             }
         ),
         encoding="utf-8",

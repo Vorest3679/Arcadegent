@@ -16,7 +16,8 @@ from uuid import uuid4
 
 from app.agent._logging import get_logger, log_exception_frames, log_ref
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.context.context_builder import ContextBuilder
+from app.agent.context.assembler import ContextAssembler
+from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
 from app.agent.context.turn_recorder import append_turn, save_session
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.runtime.actions import ToolActions
@@ -112,7 +113,7 @@ class AgentKernel:
     def __init__(
         self,
         *,
-        context_builder: ContextBuilder,
+        context_builder: ContextAssembler,
         subagent_builder: SubAgentBuilder,
         tool_registry: ToolRegistry,
         provider_adapter: ProviderAdapter,
@@ -121,6 +122,7 @@ class AgentKernel:
         skill_registry: SkillRegistry | None = None,
         domain: TurnDomain | None = None,
         artifacts: ArtifactSink | None = None,
+        context_renderer: ContextRenderer | None = None,
     ) -> None:
         self._context_builder = context_builder
         self._subagent_builder = subagent_builder
@@ -132,6 +134,9 @@ class AgentKernel:
         self._domain: TurnDomain = domain or BaseTurnDomain()
         self._lifecycle = LifecycleDispatcher(self._domain)
         self._artifacts = artifacts or ArtifactSink()
+        self._context_renderer = context_renderer or ContextRenderer(
+            snapshot_fn=self._domain.context_snapshot,
+        )
         self._entry_name = subagent_builder.entry_name
         # Shared by every worker dispatch so overlapping workers agree on the
         # parent's live ``active_subagent``.
@@ -164,6 +169,7 @@ class AgentKernel:
                 safe_emit=self._safe_emit,
                 run_loop=lambda spec: self._new_loop(turn).run(spec),
                 slots=self._worker_slots,
+                context_renderer=self._context_renderer,
             )
             return await runner.start(
                 state=state,
@@ -181,6 +187,8 @@ class AgentKernel:
             subagent_builder=self._subagent_builder,
             emit=self._emit,
             spawn_worker=spawn_worker,
+            context_renderer=self._context_renderer,
+            request=turn.request,
         )
         return AgentLoop(
             context_builder=self._context_builder,
@@ -380,6 +388,16 @@ class AgentKernel:
 
         # Persist the user turn and session.started before the first cancellable
         # discovery operation, so cancellation during refresh cannot lose input.
+        user_payload = dict(request_payload)
+        user_updates = self._context_renderer.capture_updates(
+            state=state,
+            request=turn.request,
+            subagent=self._subagent_builder.get(self._entry_name),
+            scope="conversation",
+            trigger="user_turn",
+        )
+        if user_updates:
+            user_payload[CONTEXT_UPDATES_KEY] = user_updates
         append_turn(
             state,
             AgentTurn(
@@ -387,7 +405,7 @@ class AgentKernel:
                 content=turn.message,
                 agent=self._entry_name,
                 scope="conversation",
-                payload=request_payload,
+                payload=user_payload,
             ),
         )
         await save_session(self._session_store, state)

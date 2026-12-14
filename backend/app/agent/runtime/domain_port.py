@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from app.agent.artifacts.model import Artifact
+from app.agent.context.renderer import ContextTrigger
 from app.agent.runtime.lifecycle import BaseLifecycleHooks
 from app.agent.runtime.session_state import AgentSessionState
 from app.agent.tools.registry import ToolExecutionResult
@@ -53,6 +54,16 @@ class TurnMetadata(Protocol):
 
     def turn_summary(self, state: AgentSessionState) -> str:
         """Short summary for logs (never request or reply content)."""
+
+    def context_snapshot(
+        self,
+        *,
+        state: AgentSessionState,
+        request: Any,
+        subagent: Any,
+        trigger: ContextTrigger,
+    ) -> dict[str, Any]:
+        """Domain runtime-state slices keyed by ``runtime_state.<key>``."""
 
 
 class ToolObserver(Protocol):
@@ -136,6 +147,17 @@ class BaseTurnDomain(BaseLifecycleHooks):
 
     def turn_summary(self, state: AgentSessionState) -> str:
         return ""
+
+    def context_snapshot(
+        self,
+        *,
+        state: AgentSessionState,
+        request: Any,
+        subagent: Any,
+        trigger: ContextTrigger,
+    ) -> dict[str, Any]:
+        _ = (state, request, subagent, trigger)
+        return {}
 
     def tool_result_signal(self, *, state: AgentSessionState, result: ToolExecutionResult) -> ToolResultSignal:
         return ToolResultSignal()

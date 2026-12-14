@@ -1,7 +1,7 @@
 {
   "name": "read_skill",
   "kind": "function",
-  "description": "Load a skill instruction or relative text resource into this execution context. Read SKILL.md first, then referenced files as needed. Does not execute scripts.",
+  "description": "Load a skill instruction or relative text resource. First read returns `status=\"loaded\"` with `content` directly in the tool output; duplicate reads in the same execution return `status=\"already_loaded\"` unless `refresh=true`. Read SKILL.md first, then referenced files as needed. Does not execute scripts.",
   "executor": "app.agent.tools.builtin.executors.skills:read_skill",
   "capabilities": [
     "builtin",
@@ -19,6 +19,11 @@
         "type": "string",
         "default": "SKILL.md",
         "description": "Relative path within the skill directory, such as SKILL.md or references/guide.md."
+      },
+      "refresh": {
+        "type": "boolean",
+        "default": false,
+        "description": "Set true only if an earlier read_skill output was pruned from the context window and you need its content again."
       }
     },
     "required": [

@@ -119,3 +119,35 @@ def build_arcade_services(
         payload_mapper=mapper,
         global_map=global_map,
     )
+
+
+def arcade_mcp_health(health: dict[str, Any]) -> dict[str, Any]:
+    """Expose the arcade field name on top of the generic MCP health payload.
+
+    The gateway reports ``selected_tools`` keyed by selector name. The arcade
+    host presents the route selector as ``selected_route_tool``; other host
+    field names, if any, stay unchanged.
+    """
+    servers = health.get("servers")
+    if not isinstance(servers, dict):
+        return health
+    mapped = dict(health)
+    mapped_servers: dict[str, Any] = {}
+    for name, state in servers.items():
+        if isinstance(state, dict):
+            state = dict(state)
+            selected = state.pop("selected_tools", None)
+            state["selected_route_tool"] = (
+                selected.get("route") if isinstance(selected, dict) else None
+            )
+        mapped_servers[name] = state
+    mapped["servers"] = mapped_servers
+    return mapped
+
+
+__all__ = [
+    "ArcadeServices",
+    "arcade_mcp_health",
+    "build_arcade_services",
+    "resolve_global_map_config",
+]
