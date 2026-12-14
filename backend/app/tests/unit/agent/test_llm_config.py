@@ -40,6 +40,15 @@ def test_llm_config_prefers_explicit_settings_over_profile_defaults() -> None:
     assert config.model == "deepseek-v4-pro"
 
 
+def test_default_profile_explicitly_disables_deepseek_thinking() -> None:
+    settings = Settings(
+        llm_api_key="test-key",
+        agent_provider_profiles_file=Path("app/agent_host/provider_profiles.yaml"),
+    )
+
+    assert resolve_llm_config(settings).extra_parameters == {"thinking": {"type": "disabled"}}
+
+
 def test_llm_stream_defaults_off_and_follows_settings() -> None:
     profiles = Path("app/agent_host/provider_profiles.yaml")
     assert resolve_llm_config(Settings(llm_api_key="k", agent_provider_profiles_file=profiles)).stream is False

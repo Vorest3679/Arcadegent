@@ -5,6 +5,9 @@ profiles:
     timeout_seconds: 20
     temperature: 0.2
     max_tokens: 32768
+    extra_parameters:
+      thinking:
+        type: disabled
     tool_choice: auto
     parallel_tool_calls: false
     enabled: true
