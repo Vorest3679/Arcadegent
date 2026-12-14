@@ -422,7 +422,7 @@
         },
         {
           "function": {
-            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
+            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. List results are compact by default (identity, region, coordinates, price, arcade count, and each machine's title name/quantity); pass `include_fields` to request heavy sections such as hours, machine details, comments or transport. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
             "name": "db_query_tool",
             "parameters": {
               "additionalProperties": false,
@@ -504,6 +504,29 @@
                   "default": null,
                   "description": "Whether to require rows containing at least one title.",
                   "title": "Has Arcades"
+                },
+                "include_fields": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "enum": [
+                          "hours",
+                          "arcades_detail",
+                          "comment",
+                          "transport",
+                          "all"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional heavy sections to include in results. List results are compact by default (identity/region/coordinates/price/arcade_count plus each machine's title_name and quantity). Use `hours` for opening hours, late-night or overnight questions (adds start_time/end_time, compressed opening_hours_text and open_overnight); `arcades_detail` for machine version/coin/eacoin and machine comments; `comment` for the shop comment; `transport` for transport directions; `all` for every section. A `shop_id` lookup defaults to `all`.",
+                  "title": "Include Fields"
                 },
                 "keyword": {
                   "anyOf": [
@@ -1482,7 +1505,7 @@
         },
         {
           "function": {
-            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
+            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. List results are compact by default (identity, region, coordinates, price, arcade count, and each machine's title name/quantity); pass `include_fields` to request heavy sections such as hours, machine details, comments or transport. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
             "name": "db_query_tool",
             "parameters": {
               "additionalProperties": false,
@@ -1564,6 +1587,29 @@
                   "default": null,
                   "description": "Whether to require rows containing at least one title.",
                   "title": "Has Arcades"
+                },
+                "include_fields": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "enum": [
+                          "hours",
+                          "arcades_detail",
+                          "comment",
+                          "transport",
+                          "all"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional heavy sections to include in results. List results are compact by default (identity/region/coordinates/price/arcade_count plus each machine's title_name and quantity). Use `hours` for opening hours, late-night or overnight questions (adds start_time/end_time, compressed opening_hours_text and open_overnight); `arcades_detail` for machine version/coin/eacoin and machine comments; `comment` for the shop comment; `transport` for transport directions; `all` for every section. A `shop_id` lookup defaults to `all`.",
+                  "title": "Include Fields"
                 },
                 "keyword": {
                   "anyOf": [
@@ -2552,7 +2598,7 @@
         },
         {
           "function": {
-            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
+            "description": "Search arcade shops by keyword and region. Use *_code for 12-digit region codes, or *_name for natural-language region names. Can also fetch one shop by shop_id. List results are compact by default (identity, region, coordinates, price, arcade count, and each machine's title name/quantity); pass `include_fields` to request heavy sections such as hours, machine details, comments or transport. Supports sorting via sort_by/sort_order/sort_title_name, including distance sorting from an origin longitude/latitude. For named-place nearby search, resolve the place with `place_geocode_tool` first, then pass its coordinates and coord_system as origin_*.",
             "name": "db_query_tool",
             "parameters": {
               "additionalProperties": false,
@@ -2634,6 +2680,29 @@
                   "default": null,
                   "description": "Whether to require rows containing at least one title.",
                   "title": "Has Arcades"
+                },
+                "include_fields": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "enum": [
+                          "hours",
+                          "arcades_detail",
+                          "comment",
+                          "transport",
+                          "all"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional heavy sections to include in results. List results are compact by default (identity/region/coordinates/price/arcade_count plus each machine's title_name and quantity). Use `hours` for opening hours, late-night or overnight questions (adds start_time/end_time, compressed opening_hours_text and open_overnight); `arcades_detail` for machine version/coin/eacoin and machine comments; `comment` for the shop comment; `transport` for transport directions; `all` for every section. A `shop_id` lookup defaults to `all`.",
+                  "title": "Include Fields"
                 },
                 "keyword": {
                   "anyOf": [

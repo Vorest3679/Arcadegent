@@ -167,6 +167,11 @@ def _apply_geo_outlier_filter(
     return filter_geo_outliers(rows)
 
 
+# The compact default projection: region codes/names, coordinates, pricing and
+# a title-name/quantity machine list. Heavy text and arrays (opening hours,
+# transport, comments, machine version/coin details) are opt-in through
+# ``include_fields`` so a full page of shops stays below the context renderer's
+# per-tool-message budget. Full raw rows stay in ``Artifact`` storage.
 _MODEL_SHOP_FIELDS = (
     "id",
     "source",
@@ -179,12 +184,6 @@ _MODEL_SHOP_FIELDS = (
     "county_code",
     "county_name",
     "address",
-    "url",
-    "type",
-    "status",
-    "pay_type",
-    "ea_status",
-    "coord_system",
     "longitude_gcj02",
     "latitude_gcj02",
     "longitude_wgs84",
@@ -192,12 +191,22 @@ _MODEL_SHOP_FIELDS = (
     "distance_m",
     "arcade_count",
     "price",
-    "start_time",
-    "end_time",
-    "opening_hours",
-    "transport",
 )
-_MODEL_ARCADE_FIELDS = ("title_name", "quantity", "version", "coin", "eacoin")
+_MODEL_ARCADE_FIELDS = ("title_name", "quantity")
+_MODEL_ARCADE_DETAIL_FIELDS = ("title_name", "quantity", "version", "coin", "eacoin")
+
+_INCLUDE_FIELD_VALUES = ("hours", "arcades_detail", "comment", "transport")
+_INCLUDE_FIELD_SET = frozenset(_INCLUDE_FIELD_VALUES)
+
+_WEEKDAY_LABELS = {
+    "mon": "周一",
+    "tue": "周二",
+    "wed": "周三",
+    "thu": "周四",
+    "fri": "周五",
+    "sat": "周六",
+    "sun": "周日",
+}
 
 
 def _clip_text(value: Any, *, limit: int | None) -> str | None:
@@ -211,43 +220,139 @@ def _clip_text(value: Any, *, limit: int | None) -> str | None:
     return text
 
 
-def _project_arcade_for_model(raw: Any, *, detail: bool) -> dict[str, Any] | None:
+def _resolve_include_fields(
+    value: Any,
+    *,
+    unrestricted: bool = False,
+) -> tuple[frozenset[str], bool]:
+    """Normalize ``include_fields`` into requested sections and a full-detail flag."""
+    if unrestricted:
+        return _INCLUDE_FIELD_SET, True
+    if not isinstance(value, (list, tuple, set)):
+        return frozenset(), False
+    requested = {str(item).strip().lower() for item in value if isinstance(item, str)}
+    if "all" in requested:
+        return _INCLUDE_FIELD_SET, True
+    return frozenset(item for item in requested if item in _INCLUDE_FIELD_SET), False
+
+
+def _weekly_hours_text(value: Any) -> str | None:
+    """Compress a canonical ``opening_hours`` array into grouped day ranges."""
+    if not isinstance(value, list) or not value:
+        return None
+    groups: list[tuple[list[str], str]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            return None
+        day = _WEEKDAY_LABELS.get(str(item.get("day")))
+        open_text = _clip_text(item.get("open"), limit=None)
+        close_text = _clip_text(item.get("close"), limit=None)
+        if day is None or open_text is None or close_text is None:
+            return None
+        interval = f"{open_text}-{close_text.replace('+1 ', '次日')}"
+        if groups and groups[-1][1] == interval:
+            groups[-1][0].append(day)
+        else:
+            groups.append(([day], interval))
+    if len(groups) == 1:
+        return f"每天 {groups[0][1]}"
+    return "；".join(
+        f"{days[0] if len(days) == 1 else f'{days[0]}至{days[-1]}'} {interval}"
+        for days, interval in groups
+    )
+
+
+def _project_hours_for_model(row: dict[str, Any]) -> dict[str, Any]:
+    hours: dict[str, Any] = {}
+    start_raw = row.get("start_time")
+    end_raw = row.get("end_time")
+    if isinstance(start_raw, (int, float, str)) and start_raw != "":
+        hours["start_time"] = start_raw
+    if isinstance(end_raw, (int, float, str)) and end_raw != "":
+        hours["end_time"] = end_raw
+    weekly_text = _weekly_hours_text(row.get("opening_hours"))
+    if weekly_text is not None:
+        hours["opening_hours_text"] = weekly_text
+    elif isinstance(row.get("opening_hours"), list) and row.get("opening_hours"):
+        # Non-canonical weekly data: keep the raw array rather than dropping it.
+        hours["opening_hours"] = row["opening_hours"]
+
+    start_hour = _coerce_float(start_raw)
+    end_hour = _coerce_float(end_raw)
+    if start_hour is not None and end_hour is not None:
+        hours["open_overnight"] = end_hour >= 24 or end_hour < start_hour
+    elif isinstance(row.get("opening_hours"), list):
+        hours["open_overnight"] = any(
+            "+1 " in str(item.get("close") or "")
+            for item in row["opening_hours"]
+            if isinstance(item, dict)
+        )
+    return hours
+
+
+def _project_arcade_for_model(
+    raw: Any,
+    *,
+    detail: bool,
+    full_comment: bool = True,
+) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
+    fields = _MODEL_ARCADE_DETAIL_FIELDS if detail else _MODEL_ARCADE_FIELDS
     projected: dict[str, Any] = {}
-    for key in _MODEL_ARCADE_FIELDS:
+    for key in fields:
         value = raw.get(key)
         if value not in (None, "", [], {}):
             projected[key] = value
-    comment = _clip_text(raw.get("comment"), limit=None if detail else 120)
-    if comment is not None:
-        projected["comment"] = comment
+    if detail:
+        comment = _clip_text(raw.get("comment"), limit=None if full_comment else 120)
+        if comment is not None:
+            projected["comment"] = comment
     return projected or None
 
 
-def _project_shop_for_model(row: Any, *, detail: bool = False) -> Any:
+def _project_shop_for_model(
+    row: Any,
+    *,
+    detail: bool = False,
+    include_fields: Any = None,
+) -> Any:
     """Return a compact, LLM-facing projection of one shop row.
 
     Full raw rows (including ``raw``, ``_search_blob``, ``image_thumb``, etc.)
     stay in ``Artifact`` storage for UI/map rendering and payload mapping; the
-    model only needs real business fields without internal blobs or null keys.
+    model only gets lightweight fields by default. Heavy sections are included
+    only when requested through ``include_fields`` (or when ``detail`` asks for
+    everything, as single-shop ``shop_id`` queries do).
     """
     if not isinstance(row, dict):
         return row
+    included, full = _resolve_include_fields(include_fields, unrestricted=detail)
     projected: dict[str, Any] = {}
     for key in _MODEL_SHOP_FIELDS:
         value = row.get(key)
         if value not in (None, "", [], {}):
             projected[key] = value
-    comment = _clip_text(row.get("comment"), limit=None if detail else 240)
-    if comment is not None:
-        projected["comment"] = comment
+    if "hours" in included:
+        projected.update(_project_hours_for_model(row))
+    if "comment" in included:
+        comment = _clip_text(row.get("comment"), limit=None if full else 240)
+        if comment is not None:
+            projected["comment"] = comment
+    if "transport" in included:
+        transport = _clip_text(row.get("transport"), limit=None)
+        if transport is not None:
+            projected["transport"] = transport
     arcades_raw = row.get("arcades")
     if isinstance(arcades_raw, list) and arcades_raw:
         limit = 16
+        arcade_detail = "arcades_detail" in included
         arcades = [
             item
-            for item in (_project_arcade_for_model(entry, detail=detail) for entry in arcades_raw[:limit])
+            for item in (
+                _project_arcade_for_model(entry, detail=arcade_detail, full_comment=full)
+                for entry in arcades_raw[:limit]
+            )
             if item is not None
         ]
         if arcades:
@@ -265,6 +370,10 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
     shop_id = args.get("shop_id")
     if shop_id is not None:
         shop = _with_shop_id(tool.get_shop(shop_id))
+        raw_include = args.get("include_fields")
+        # A single-shop lookup defaults to every detail section; an explicit
+        # ``include_fields`` (including ``[]``) narrows the projection.
+        explicit_include = raw_include is not None
         artifacts = ()
         if isinstance(shop, dict):
             artifacts = (
@@ -284,7 +393,16 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
                     append_key="id",
                 ),
             )
-        return ToolOutcome(output={"shop": _project_shop_for_model(shop, detail=True)}, artifacts=artifacts)
+        return ToolOutcome(
+            output={
+                "shop": _project_shop_for_model(
+                    shop,
+                    detail=not explicit_include,
+                    include_fields=raw_include,
+                )
+            },
+            artifacts=artifacts,
+        )
 
     province_code, province_name = as_region_code_or_name(
         args.get("province_code"),
@@ -392,7 +510,14 @@ def execute(context: ToolContext, args: dict[str, Any]) -> ToolOutcome:
     }
     return ToolOutcome(
         output={
-            "shops": [_project_shop_for_model(row, detail=False) for row in rows],
+            "shops": [
+                _project_shop_for_model(
+                    row,
+                    detail=False,
+                    include_fields=args.get("include_fields"),
+                )
+                for row in rows
+            ],
             "total": total,
             "geo_outliers_removed": len(removed_outliers),
             "query": query_summary,

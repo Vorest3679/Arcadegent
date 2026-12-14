@@ -210,12 +210,12 @@ def test_db_query_and_result_selection_slim_model_output_while_keeping_full_arti
     projected = outcome.output["shops"][0]
     assert projected["id"] == 42
     assert projected["name"] == "Gamma Arcade"
-    assert projected["url"] == "https://arcade.example/42"
-    assert projected["pay_type"] == "qr"
-    assert projected["type"] == "mall"
-    assert projected["status"] == 1
-    assert projected["ea_status"] == 1
-    assert projected["coord_system"] == "gcj02"
+    assert projected["address"] == "Test Rd 1"
+    assert projected["price"] == 1.0
+    # Status/URL/coordinate-system metadata is no longer in the compact list
+    # projection; single-shop lookups are the path for those fields.
+    for dropped in ("url", "pay_type", "type", "status", "ea_status", "coord_system"):
+        assert dropped not in projected
     assert len(projected["arcades"]) == 16
     assert projected["arcades"][0] == {"title_name": "Title 0", "quantity": 2}
     assert projected["arcades_truncated"] is True
