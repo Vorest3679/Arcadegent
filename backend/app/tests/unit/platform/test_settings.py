@@ -57,7 +57,8 @@ def test_settings_default_llm_targets_deepseek() -> None:
     defaults = Settings()
 
     assert defaults.llm_base_url == "https://api.deepseek.com"
-    assert defaults.llm_model == "deepseek-chat"
+    assert defaults.llm_model == "deepseek-flash"
+    assert defaults.llm_max_tokens == 32768
 
 
 def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:

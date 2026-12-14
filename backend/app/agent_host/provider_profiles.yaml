@@ -1,10 +1,10 @@
 profiles:
   default:
     description: DeepSeek default profile for normal runtime.
-    model: deepseek-chat
+    model: deepseek-flash
     timeout_seconds: 20
     temperature: 0.2
-    max_tokens: 500
+    max_tokens: 32768
     tool_choice: auto
     parallel_tool_calls: false
     enabled: true

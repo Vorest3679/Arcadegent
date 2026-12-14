@@ -29,7 +29,7 @@ def test_llm_config_prefers_explicit_settings_over_profile_defaults() -> None:
     settings = Settings(
         llm_api_key="test-key",
         llm_base_url="https://api.deepseek.com",
-        llm_model="deepseek-chat",
+        llm_model="deepseek-v4-pro",
         agent_provider_profiles_file=Path("app/agent_host/provider_profiles.yaml"),
         agent_provider_profile="default",
     )
@@ -37,7 +37,7 @@ def test_llm_config_prefers_explicit_settings_over_profile_defaults() -> None:
     config = resolve_llm_config(settings)
 
     assert config.base_url == "https://api.deepseek.com"
-    assert config.model == "deepseek-chat"
+    assert config.model == "deepseek-v4-pro"
 
 
 def test_llm_stream_defaults_off_and_follows_settings() -> None:
@@ -105,7 +105,7 @@ def test_resolve_llm_config_ignores_a_same_named_file_in_the_working_directory(
     )
 
     # Relative profile paths resolve against backend/, not the process CWD.
-    assert config.model == "deepseek-chat"
+    assert config.model == "deepseek-flash"
 
 
 def test_load_provider_profile_uses_the_given_path_only(tmp_path: Path, monkeypatch) -> None:

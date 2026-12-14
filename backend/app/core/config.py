@@ -118,10 +118,10 @@ class Settings:
     enable_provider_fallback: bool = True
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
-    llm_model: str = "deepseek-chat"
+    llm_model: str = "deepseek-flash"
     llm_timeout_seconds: float = 20.0
     llm_temperature: float = 0.2
-    llm_max_tokens: int = 500
+    llm_max_tokens: int = 32768
     llm_stream: bool = False
     asr_enabled: bool = True
     # Empty falls back to LLM_API_KEY when LLM_BASE_URL points at DeepSeek.

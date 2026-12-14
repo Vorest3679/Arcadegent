@@ -215,12 +215,12 @@ def test_parse_arguments_and_tool_call_preserve_raw_value_and_parse_error() -> N
 
 
 def test_deepseek_prefers_chat_completions() -> None:
-    adapter = _adapter(base_url="https://api.deepseek.com/v1", model="deepseek-chat")
+    adapter = _adapter(base_url="https://api.deepseek.com/v1", model="deepseek-flash")
     assert adapter._prefer_chat_completions() is True
 
 
 def test_api_mode_overrides_protocol_detection() -> None:
-    adapter = _adapter(base_url="https://api.deepseek.com/v1", model="deepseek-chat", api_mode="responses")
+    adapter = _adapter(base_url="https://api.deepseek.com/v1", model="deepseek-flash", api_mode="responses")
     assert adapter._prefer_chat_completions() is False
 
 

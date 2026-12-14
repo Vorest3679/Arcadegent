@@ -25,7 +25,7 @@ pnpm run bootstrap
 # 2. （建议）编辑根目录 .env，填入兼容 OpenAI 的模型密钥以启用 AI 对话（如 DeepSeek）：
 #    LLM_API_KEY=sk-...
 #    LLM_BASE_URL=https://api.deepseek.com
-#    LLM_MODEL=deepseek-chat
+#    LLM_MODEL=deepseek-flash
 
 # 3. 一键启动后端（8000）与前端（5173）
 pnpm dev
