@@ -52,6 +52,14 @@ def test_settings_reads_env_overrides(monkeypatch) -> None:
     assert settings.supabase_service_role_key == "service-key"
     assert settings.supabase_timeout_seconds == 11
 
+
+def test_settings_default_llm_targets_deepseek() -> None:
+    defaults = Settings()
+
+    assert defaults.llm_base_url == "https://api.deepseek.com"
+    assert defaults.llm_model == "deepseek-chat"
+
+
 def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
     monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")

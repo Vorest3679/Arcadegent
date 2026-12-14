@@ -1,7 +1,7 @@
 profiles:
   default:
-    description: OpenAI-compatible default profile for normal runtime.
-    model: gpt-4o-mini
+    description: DeepSeek default profile for normal runtime.
+    model: deepseek-chat
     timeout_seconds: 20
     temperature: 0.2
     max_tokens: 500

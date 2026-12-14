@@ -157,8 +157,8 @@ async function main() {
 
   // 4. API Keys (presence only; never print values)
   console.log("");
-  const llmBase = env.LLM_BASE_URL || "https://api.openai.com/v1";
-  const llmModel = env.LLM_MODEL || "gpt-4o-mini";
+  const llmBase = env.LLM_BASE_URL || "https://api.deepseek.com";
+  const llmModel = env.LLM_MODEL || "deepseek-chat";
   if (isSet(env.LLM_API_KEY)) {
     ok("LLM_API_KEY", `set (model=${llmModel}, base_url=${llmBase})`);
   } else {

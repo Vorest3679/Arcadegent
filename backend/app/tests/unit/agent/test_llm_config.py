@@ -105,7 +105,7 @@ def test_resolve_llm_config_ignores_a_same_named_file_in_the_working_directory(
     )
 
     # Relative profile paths resolve against backend/, not the process CWD.
-    assert config.model == "gpt-4o-mini"
+    assert config.model == "deepseek-chat"
 
 
 def test_load_provider_profile_uses_the_given_path_only(tmp_path: Path, monkeypatch) -> None:
