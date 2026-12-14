@@ -345,3 +345,39 @@ test("a failed delete alerts and does not reopen the session", async ({ page }) 
   await expect(page.getByText("今天想查哪家机厅？")).toBeVisible();
   await expect(page.getByText(DEFAULT_REPLY)).toHaveCount(0);
 });
+
+test("turning thinking off is sent with the next message", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page);
+
+  let submitted: Record<string, unknown> | null = null;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname === "/api/chat/sessions") {
+      submitted = request.postDataJSON();
+    }
+  });
+
+  await page.goto("/");
+  const toggle = page.getByTestId("thinking-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("title", "开启思考模式");
+
+  await page.getByPlaceholder(CHAT_INPUT).fill("这次先别思考");
+  await page.getByRole("button", { name: "发送" }).click();
+
+  await expect.poll(() => submitted?.reasoning_effort).toBe("none");
+});
+
+test("a session restores its stored thinking mode", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page, { sessionVisible: true, reasoningEffort: "none" });
+
+  await page.goto("/");
+  await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();
+  await expect(page.getByTestId("thinking-toggle")).toHaveAttribute("aria-pressed", "false");
+});

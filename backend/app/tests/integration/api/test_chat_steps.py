@@ -22,7 +22,7 @@ def _two_step_provider(client, *, worker_text: str = "worker 内部总结，不�
     main_calls = 0
     worker_calls = 0
 
-    async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         nonlocal main_calls, worker_calls
         if runtime_hints["active_subagent"] == "main_agent":
             main_calls += 1

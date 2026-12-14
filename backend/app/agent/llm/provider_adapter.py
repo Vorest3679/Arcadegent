@@ -114,10 +114,11 @@ class ProviderAdapter:
         model: str | None = None,
         reasoning_effort: str | None = None,
     ) -> ModelResponse:
-        # model / reasoning_effort are accepted for AgentNode overrides but not yet mapped to the request.
+        # ``model`` is accepted for AgentNode overrides but not yet mapped.
         if self._config.stream:
             return await collect_stream(self._stream_events(
-                instructions=instructions, messages=messages, tools=tools, runtime_hints=runtime_hints))
+                instructions=instructions, messages=messages, tools=tools, runtime_hints=runtime_hints,
+                reasoning_effort=reasoning_effort))
         started = perf_counter()
         protocol = "chat_completions"
         try:
@@ -126,7 +127,8 @@ class ProviderAdapter:
                                                 tools=tools, runtime_hints=runtime_hints)
             method = self._try_chat_completions if protocol == "chat_completions" else self._try_responses_api
             response, error = await method(instructions=instructions, messages=messages,
-                                           tools=tools, tool_choice=tool_choice)
+                                           tools=tools, tool_choice=tool_choice,
+                                           reasoning_effort=reasoning_effort)
             response = response or self._error_response(error or "empty provider response")
         except (ValueError, TypeError) as exc:
             response = self._error_response(str(exc))
@@ -155,7 +157,8 @@ class ProviderAdapter:
         Closing this generator (or cancelling its consumer) closes the upstream connection.
         """
         async with aclosing(self._stream_events(instructions=instructions, messages=messages,
-                                                tools=tools, runtime_hints=runtime_hints)) as events:
+                                                tools=tools, runtime_hints=runtime_hints,
+                                                reasoning_effort=reasoning_effort)) as events:
             async for event in events:
                 yield event
 
@@ -166,6 +169,7 @@ class ProviderAdapter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         runtime_hints: dict[str, Any] | None = None,
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         # complete() consumes this directly so subclasses wrapping stream() and
         # complete() (e.g. evaluation budget/recording) never count one call twice.
@@ -181,13 +185,13 @@ class ProviderAdapter:
                 collector: ChatStreamCollector | ResponsesStreamCollector = ChatStreamCollector()
                 endpoint, payload = self._build_chat_request(
                     instructions=instructions, messages=messages, tools=tools,
-                    tool_choice=tool_choice, stream=True)
+                    tool_choice=tool_choice, stream=True, reasoning_effort=reasoning_effort)
                 parse = self._parse_chat_body
             else:
                 collector = ResponsesStreamCollector()
                 endpoint, payload = self._build_responses_request(
                     instructions=instructions, messages=messages, tools=tools,
-                    tool_choice=tool_choice, stream=True)
+                    tool_choice=tool_choice, stream=True, reasoning_effort=reasoning_effort)
                 parse = self._parse_responses_body
         except (ValueError, TypeError) as exc:
             yield StreamDone(self._finish_response(self._error_response(str(exc)), started, protocol))
@@ -304,6 +308,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         stream: bool = False,
+        reasoning_effort: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """构建http请求所需要的endpoint跟payload（response模式）"""
         endpoint = self._config.base_url.rstrip("/") + "/responses"
@@ -319,6 +324,7 @@ class ProviderAdapter:
             "parallel_tool_calls": self._config.parallel_tool_calls,
         }
         self._apply_parameters(payload, "responses")
+        self._apply_reasoning_effort(payload, protocol="responses", reasoning_effort=reasoning_effort)
         if stream:
             payload["stream"] = True
         if tools:
@@ -332,9 +338,11 @@ class ProviderAdapter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         tool_choice: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[ModelResponse | None, str | None]:
         endpoint, payload = self._build_responses_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
+            reasoning_effort=reasoning_effort,
         )
         decoded, request_error = await self._post_json(endpoint=endpoint, payload=payload)
         if not isinstance(decoded, dict):
@@ -438,6 +446,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         stream: bool = False,
+        reasoning_effort: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """构建http请求所需要的endpoint跟payload（completion模式）"""
         endpoint = self._config.base_url.rstrip("/") + "/chat/completions"
@@ -460,6 +469,7 @@ class ProviderAdapter:
             tools=tools,
             tool_choice=tool_choice,
             stream=stream,
+            reasoning_effort=reasoning_effort,
         )
         return endpoint, payload
 
@@ -470,9 +480,11 @@ class ProviderAdapter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         tool_choice: str,
+        reasoning_effort: str | None = None,
     ) -> tuple[ModelResponse | None, str | None]:
         endpoint, payload = self._build_chat_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
+            reasoning_effort=reasoning_effort,
         )
         decoded, request_error = await self._post_json(endpoint=endpoint, payload=payload)
         if not isinstance(decoded, dict):
@@ -521,6 +533,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         stream: bool = False,
+        reasoning_effort: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self._config.model,
@@ -537,7 +550,51 @@ class ProviderAdapter:
             if self._config.parallel_tool_calls:
                 payload["parallel_tool_calls"] = True
         self._apply_parameters(payload, "chat_completions")
+        self._apply_reasoning_effort(payload, protocol="chat_completions", reasoning_effort=reasoning_effort)
         return payload
+
+    def _apply_reasoning_effort(
+        self,
+        payload: dict[str, Any],
+        *,
+        protocol: str,
+        reasoning_effort: str | None,
+    ) -> None:
+        """Map the session's thinking mode onto the provider protocol.
+
+        DeepSeek's Chat Completions API toggles thinking with a top-level
+        ``thinking`` object and only accepts its own effort enum, so the
+        portable ``medium`` value is translated to DeepSeek's ``high``.
+        """
+        if reasoning_effort is None:
+            return
+        effort = reasoning_effort.strip().lower()
+        if not effort:
+            return
+        if protocol == "responses":
+            payload["reasoning"] = {"effort": self._provider_effort(effort)}
+            return
+        if self._is_deepseek_compatible():
+            payload["thinking"] = {"type": "disabled" if effort == "none" else "enabled"}
+            if effort == "none":
+                payload.pop("reasoning_effort", None)
+            else:
+                payload["reasoning_effort"] = self._provider_effort(effort)
+            return
+        payload["reasoning_effort"] = effort
+
+    def _provider_effort(self, effort: str) -> str:
+        if not self._is_deepseek_compatible():
+            return effort
+        return {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "max": "max",
+            "xhigh": "high",
+            "ultra": "max",
+        }.get(effort, effort)
 
     def _apply_parameters(self, payload: dict[str, Any], protocol: str) -> None:
         if not self._config.send_temperature:

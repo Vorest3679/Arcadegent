@@ -30,7 +30,7 @@ from app.agent.runtime.lifecycle import (
     StepScope,
 )
 from app.agent.runtime.budget import RunBudget
-from app.agent.runtime.session_state import AgentSessionState
+from app.agent.runtime.session_state import AgentSessionState, reasoning_effort_from_memory
 from app.agent.subagents.agent_node import AgentNode
 from app.agent.subagents.roster import AgentDefinition
 from app.agent.tools.execution import CAP_CONCLUDES_TURN
@@ -167,6 +167,9 @@ class AgentLoop:
                     hints["worker_run_id"] = spec.worker_run_id
                 hints["request"] = spec.request_payload
                 hints["memory"] = state.working_memory
+                # Chat turns carry a session-level choice that overrides the
+                # agent YAML default; kernels without one keep the node value.
+                effort = reasoning_effort_from_memory(state.working_memory) or spec.node.reasoning_effort
                 thought = await self._call_model(
                     spec,
                     output_id=step_output_id,
@@ -175,7 +178,7 @@ class AgentLoop:
                         messages=context.messages,
                         tools=await self._tool_registry.tool_definitions(allowed_tools=profile.allowed_tools),
                         model=spec.node.model,
-                        reasoning_effort=spec.node.reasoning_effort,
+                        reasoning_effort=effort,
                         hints=hints,
                     ),
                 )

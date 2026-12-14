@@ -13,7 +13,12 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.agent.runtime.session_state import AgentSessionState, AgentTurn
+from app.agent.runtime.session_state import (
+    DEFAULT_REASONING_EFFORT,
+    AgentSessionState,
+    AgentTurn,
+    reasoning_effort_from_memory,
+)
 from app.protocol.messages import (
     ChatHistoryTurnDto,
     ChatRunDto,
@@ -75,6 +80,7 @@ class ChatSessionDetailService:
             client_location=artifacts.client_location,
             destination=artifacts.destination,
             view_payload=artifacts.view_payload,
+            reasoning_effort=reasoning_effort_from_memory(state.working_memory) or DEFAULT_REASONING_EFFORT,
             turn_count=len(visible),
             created_at=state.created_at,
             updated_at=state.updated_at,

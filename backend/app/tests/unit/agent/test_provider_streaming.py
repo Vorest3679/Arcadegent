@@ -241,3 +241,28 @@ def test_responses_truncated_after_empty_message_item_keeps_text(monkeypatch):
     assert response.text == "已收到的文字"
     assert response.status == "incomplete" and response.error["type"] == "stream_incomplete"
     assert response.transcript["responses_output"][0]["content"] == [{"type": "output_text", "text": "已收到的文字"}]
+
+
+def test_stream_request_maps_thinking_effort(monkeypatch):
+    sent: dict[str, object] = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        body = sse(delta(content="ok"), finish(), "data: [DONE]")
+        return httpx.Response(200, content=body)
+
+    install(monkeypatch, handler)
+    adapter = make_adapter(base_url="https://api.deepseek.com")
+
+    async def run():
+        async for _ in adapter.stream(
+            instructions="sys",
+            messages=[{"role": "user", "content": "hi"}],
+            tools=[],
+            reasoning_effort="none",
+        ):
+            pass
+
+    asyncio.run(run())
+    assert sent["thinking"] == {"type": "disabled"}
+    assert "reasoning_effort" not in sent

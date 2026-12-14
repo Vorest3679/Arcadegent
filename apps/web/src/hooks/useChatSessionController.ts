@@ -168,6 +168,7 @@ export function useChatSessionController() {
     }
     runState().setActiveSubagent(detail.active_subagent || null);
     store.setActiveSessionStatus(detail.status);
+    store.setReasoningEffort(detail.reasoning_effort ?? "medium");
 
     const feed = feedFromDetail(detail);
     if (run && runActive) {
@@ -385,7 +386,8 @@ export function useChatSessionController() {
         client_id: clientIdRef.current,
         message,
         location: location ?? undefined,
-        page_size: 5
+        page_size: 5,
+        reasoning_effort: currentState.reasoningEffort
       });
       const latestStore = sessionState();
       latestStore.setActiveSessionId(dispatched.session_id);

@@ -80,13 +80,41 @@ def ensure_working_memory_shape(memory: dict[str, Any] | None) -> dict[str, Any]
 
 # Working-memory keys owned by the kernel. Lifecycle hooks may write any other
 # key (domain memory) but never these.
+REASONING_EFFORT_MEMORY_KEY = "reasoning_effort"
+DEFAULT_REASONING_EFFORT = "medium"
+REASONING_EFFORT_VALUES: tuple[str, ...] = ("none", "medium")
+
 KERNEL_MEMORY_KEYS: tuple[str, ...] = (
     "reply",
     "last_error",
     "usage_totals",
     "worker_runs",
     "_context_snapshots",
+    REASONING_EFFORT_MEMORY_KEY,
 )
+
+
+def reasoning_effort_from_memory(memory: dict[str, Any] | None) -> str | None:
+    """Return the session's thinking effort, or ``None`` when never selected.
+
+    ``None`` keeps agent-level YAML defaults in control for callers that do not
+    use the chat facade; chat requests always resolve a concrete value.
+    """
+    if not isinstance(memory, dict):
+        return None
+    value = memory.get(REASONING_EFFORT_MEMORY_KEY)
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    return normalized if normalized in REASONING_EFFORT_VALUES else None
+
+
+def set_reasoning_effort(memory: dict[str, Any], effort: str) -> None:
+    """Store a normalized effort for later turns and worker forks."""
+    normalized = effort.strip().lower()
+    if normalized not in REASONING_EFFORT_VALUES:
+        raise ValueError("unsupported_reasoning_effort")
+    memory[REASONING_EFFORT_MEMORY_KEY] = normalized
 
 
 def reset_turn_scratch(memory: dict[str, Any] | None) -> dict[str, Any]:

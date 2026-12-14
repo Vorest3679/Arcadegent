@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
@@ -138,6 +139,78 @@ def test_chat_reuses_session_context(tmp_path: Path, chat_clock) -> None:
 
     deleted_detail = client.get(f"/api/chat/sessions/{session_id}")
     assert deleted_detail.status_code == 404
+
+
+def test_chat_session_persists_thinking_effort_and_renders_updates(tmp_path: Path, chat_clock) -> None:
+    client = _build_client(tmp_path, chat_clock=chat_clock)
+    efforts: list[str | None] = []
+
+    async def fake_complete(**kwargs):
+        efforts.append(kwargs.get("reasoning_effort"))
+        return ModelResponse(text="好的。", status="completed")
+
+    client.app.state.container.react_runtime._provider_adapter.complete = fake_complete  # type: ignore[method-assign]
+
+    # Without an explicit choice the chat defaults to medium thinking.
+    first = client.post("/api/chat", json={"client_id": "test-client", "message": "你好"})
+    assert first.status_code == 200
+    session_id = first.json()["session_id"]
+    detail = client.get(f"/api/chat/sessions/{session_id}").json()
+    assert detail["reasoning_effort"] == "medium"
+    state = client.app.state.container.session_store.get_session(session_id)
+    assert state is not None
+    assert state.working_memory["reasoning_effort"] == "medium"
+    assert any(
+        'runtime_state.reasoning_effort has updated:"medium"' in line
+        for turn in state.turns
+        if turn.role == "user"
+        for line in turn.payload.get("context_updates", [])
+    )
+
+    # Turning thinking off stores the choice and tells the model on that turn.
+    chat_clock.advance()
+    second = client.post(
+        "/api/chat",
+        json={
+            "client_id": "test-client",
+            "session_id": session_id,
+            "message": "继续",
+            "reasoning_effort": "none",
+        },
+    )
+    assert second.status_code == 200
+    detail = client.get(f"/api/chat/sessions/{session_id}").json()
+    assert detail["reasoning_effort"] == "none"
+    state = client.app.state.container.session_store.get_session(session_id)
+    assert state is not None
+    assert state.working_memory["reasoning_effort"] == "none"
+    latest_user_turn = [turn for turn in state.turns if turn.role == "user"][-1]
+    assert latest_user_turn.payload["context_updates"] == [
+        'runtime_state.reasoning_effort has updated:"none"'
+    ]
+    assert efforts == ["medium", "none"]
+
+    # A later client that omits the field keeps the stored selection.
+    chat_clock.advance()
+    third = client.post(
+        "/api/chat",
+        json={"client_id": "test-client", "session_id": session_id, "message": "继续"},
+    )
+    assert third.status_code == 200
+    assert client.get(f"/api/chat/sessions/{session_id}").json()["reasoning_effort"] == "none"
+    assert efforts == ["medium", "none", "none"]
+
+
+def test_chat_rejects_unknown_thinking_effort(tmp_path: Path) -> None:
+    client = _build_client(tmp_path)
+
+    response = client.post(
+        "/api/chat",
+        json={"client_id": "test-client", "message": "你好", "reasoning_effort": "high"},
+    )
+
+    assert response.status_code == 422
+
 
 def test_chat_sessions_are_scoped_by_client_id(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)

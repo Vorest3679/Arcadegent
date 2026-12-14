@@ -38,10 +38,12 @@ from app.agent.runtime.lifecycle import (
 from app.agent.runtime.budget import RunBudget
 from app.agent.runtime.ports import SessionStore
 from app.agent.runtime.session_state import (
+    REASONING_EFFORT_MEMORY_KEY,
     AgentSessionState,
     AgentTurn,
     append_worker_run,
     ensure_working_memory_shape,
+    reasoning_effort_from_memory,
 )
 from app.agent.skills.registry import SkillRegistry
 from app.agent.subagents.agent_node import AgentNode
@@ -243,6 +245,11 @@ class WorkerRunner:
             status="running",
             turns=[],
         )
+        # The session's thinking choice belongs to every agent, so the worker
+        # snapshot and its later renderer fork must see the same value.
+        parent_effort = reasoning_effort_from_memory(parent_state.working_memory)
+        if parent_effort is not None:
+            worker_state.working_memory[REASONING_EFFORT_MEMORY_KEY] = parent_effort
         run_id = f"wrk_{uuid4().hex[:10]}"
         scope = WorkerScope(
             worker_name=worker_name,

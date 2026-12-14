@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ChatSessionStatus, ChatSessionSummary } from "../types";
+import type { ChatSessionStatus, ChatSessionSummary, ThinkingEffort } from "../types";
 import { resolveUpdater, type Updater } from "./updater";
 
 // Session list and the active session. Its messages live in chatFeedStore,
@@ -9,6 +9,8 @@ type SessionStore = {
   sessions: ChatSessionSummary[];
   activeSessionId: string | null;
   activeSessionStatus: ChatSessionStatus | null;
+  // The session's thinking mode; chat defaults to on (medium effort).
+  reasoningEffort: ThinkingEffort;
   sessionsLoading: boolean;
   turnsLoading: boolean;
   sending: boolean;
@@ -16,6 +18,7 @@ type SessionStore = {
   setSessions: (sessions: Updater<ChatSessionSummary[]>) => void;
   setActiveSessionId: (sessionId: string | null) => void;
   setActiveSessionStatus: (status: ChatSessionStatus | null) => void;
+  setReasoningEffort: (effort: ThinkingEffort) => void;
   setSessionsLoading: (loading: boolean) => void;
   setTurnsLoading: (loading: boolean) => void;
   setSending: (sending: boolean) => void;
@@ -27,6 +30,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   sessions: [],
   activeSessionId: null,
   activeSessionStatus: null,
+  reasoningEffort: "medium",
   sessionsLoading: false,
   turnsLoading: false,
   sending: false,
@@ -34,9 +38,14 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setSessions: (sessions) => set((state) => ({ sessions: resolveUpdater(sessions, state.sessions) })),
   setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
   setActiveSessionStatus: (activeSessionStatus) => set({ activeSessionStatus }),
+  setReasoningEffort: (reasoningEffort) => set({ reasoningEffort }),
   setSessionsLoading: (sessionsLoading) => set({ sessionsLoading }),
   setTurnsLoading: (turnsLoading) => set({ turnsLoading }),
   setSending: (sending) => set({ sending }),
   setDeletingSessionId: (deletingSessionId) => set({ deletingSessionId }),
-  resetActiveSessionState: () => set({ activeSessionId: null, activeSessionStatus: null })
+  resetActiveSessionState: () => set({
+    activeSessionId: null,
+    activeSessionStatus: null,
+    reasoningEffort: "medium"
+  })
 }));

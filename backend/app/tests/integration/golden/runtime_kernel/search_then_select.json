@@ -10,6 +10,7 @@
     "destination": null,
     "intent": "search",
     "last_error": null,
+    "reasoning_effort": "medium",
     "reply": "找到 Gamma Arcade。",
     "route": null,
     "session_id": "<s1>",
@@ -376,6 +377,7 @@
           "city_code": null,
           "client_id": "test-client",
           "context_updates": [
+            "runtime_state.reasoning_effort has updated:\"medium\"",
             "runtime_state.request_filters has updated:{\"page_size\":3}"
           ],
           "county_code": null,
@@ -385,6 +387,7 @@
           "message": "find Gamma",
           "page_size": 3,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -835,6 +838,7 @@
     "working_memory": {
       "_context_snapshots": {
         "conversation": {
+          "reasoning_effort": "\"medium\"",
           "request_filters": "{\"page_size\":3}",
           "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
         }
@@ -1132,10 +1136,12 @@
         "message": "find Gamma",
         "page_size": 3,
         "province_code": null,
+        "reasoning_effort": "medium",
         "session_id": "<s1>",
         "shop_id": null
       },
       "last_shop_id": 10,
+      "reasoning_effort": "medium",
       "reply": "找到 Gamma Arcade。",
       "usage_totals": {
         "cached_input_tokens": 0,

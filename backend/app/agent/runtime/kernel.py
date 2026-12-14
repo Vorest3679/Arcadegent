@@ -17,7 +17,7 @@ from uuid import uuid4
 from app.agent._logging import get_logger, log_exception_frames, log_ref
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.context.assembler import ContextAssembler
-from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
+from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer, ContextTrigger
 from app.agent.context.turn_recorder import append_turn, save_session
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.runtime.actions import ToolActions
@@ -53,8 +53,11 @@ from app.agent.runtime.session_state import (
     AgentTurn,
     SessionOwnershipError,
     ensure_working_memory_shape,
+    reasoning_effort_from_memory,
     reset_turn_scratch,
+    set_reasoning_effort,
 )
+from app.agent.subagents.roster import AgentDefinition
 from app.agent.subagents.subagent_builder import SubAgentBuilder
 from app.agent.tools.registry import ToolRegistry
 
@@ -91,6 +94,8 @@ class TurnInput:
     message: str
     request: Any
     request_payload: dict[str, Any]
+    # Session-level thinking effort; ``None`` keeps agent-level YAML defaults.
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,12 +140,34 @@ class AgentKernel:
         self._lifecycle = LifecycleDispatcher(self._domain)
         self._artifacts = artifacts or ArtifactSink()
         self._context_renderer = context_renderer or ContextRenderer(
-            snapshot_fn=self._domain.context_snapshot,
+            snapshot_fn=self._context_snapshot,
         )
         self._entry_name = subagent_builder.entry_name
         # Shared by every worker dispatch so overlapping workers agree on the
         # parent's live ``active_subagent``.
         self._worker_slots = ActiveWorkerSlots(entry_name=self._entry_name)
+
+    def _context_snapshot(
+        self,
+        *,
+        state: AgentSessionState,
+        request: Any,
+        subagent: AgentDefinition,
+        trigger: ContextTrigger,
+    ) -> dict[str, Any]:
+        """Domain snapshot plus kernel-level runtime state (thinking effort)."""
+        snapshot = dict(
+            self._domain.context_snapshot(
+                state=state,
+                request=request,
+                subagent=subagent,
+                trigger=trigger,
+            )
+        )
+        effort = reasoning_effort_from_memory(state.working_memory)
+        if effort is not None:
+            snapshot["reasoning_effort"] = effort
+        return snapshot
 
     def _new_loop(self, turn: TurnInput) -> AgentLoop:
         # Built per run from the current attributes, so replaced collaborators
@@ -255,6 +282,8 @@ class AgentKernel:
         state.last_error = None
         state.updated_at = _utc_now_iso()
         state.working_memory = ensure_working_memory_shape(state.working_memory)
+        if turn.reasoning_effort is not None:
+            set_reasoning_effort(state.working_memory, turn.reasoning_effort)
         # Not saved yet: the user turn below is the first write of this run.
         run_ctx = self._lifecycle_context(
             LifecycleScope.RUN,

@@ -25,6 +25,7 @@ const SESSION_STATUSES: ReadonlySet<string> = new Set(["idle", "running", "compl
 const RUN_EVENTS: ReadonlySet<string> = new Set(RUN_EVENT_NAMES);
 const CONTROL_EVENTS: ReadonlySet<string> = new Set(CONTROL_EVENT_NAMES);
 const TURN_ROLES: ReadonlySet<string> = new Set(["user", "assistant", "tool"]);
+const THINKING_EFFORTS: ReadonlySet<string> = new Set(["none", "medium"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -87,6 +88,13 @@ export function isChatSessionDetail(value: unknown): value is ChatSessionDetail 
     return false;
   }
   if (!Array.isArray(value.shops) || !Array.isArray(value.turns)) {
+    return false;
+  }
+  if (
+    value.reasoning_effort !== undefined &&
+    value.reasoning_effort !== null &&
+    !THINKING_EFFORTS.has(String(value.reasoning_effort))
+  ) {
     return false;
   }
   if (value.current_run !== undefined && value.current_run !== null) {

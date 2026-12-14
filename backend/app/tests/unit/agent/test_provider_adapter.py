@@ -131,6 +131,66 @@ def test_extra_parameters_configure_provider_specific_fields() -> None:
     assert payload["thinking"] == {"type": "disabled"}
 
 
+def test_chat_payload_maps_thinking_effort_for_generic_provider() -> None:
+    payload = _adapter()._build_chat_payload(
+        instructions="system",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[],
+        tool_choice="none",
+        reasoning_effort="medium",
+    )
+
+    assert payload["reasoning_effort"] == "medium"
+    assert "thinking" not in payload
+
+
+def test_chat_payload_maps_deepseek_thinking_toggle_and_effort() -> None:
+    adapter = _adapter(base_url="https://api.deepseek.com")
+    enabled = adapter._build_chat_payload(
+        instructions="system",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[],
+        tool_choice="none",
+        reasoning_effort="medium",
+    )
+    disabled = adapter._build_chat_payload(
+        instructions="system",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[],
+        tool_choice="none",
+        reasoning_effort="none",
+    )
+
+    assert enabled["thinking"] == {"type": "enabled"}
+    assert enabled["reasoning_effort"] == "high"
+    assert disabled["thinking"] == {"type": "disabled"}
+    assert "reasoning_effort" not in disabled
+
+
+def test_responses_payload_maps_thinking_effort() -> None:
+    _, generic = _adapter()._build_responses_request(
+        instructions="system", messages=[], tools=[], tool_choice="none", reasoning_effort="none"
+    )
+    _, deepseek = _adapter(base_url="https://api.deepseek.com")._build_responses_request(
+        instructions="system", messages=[], tools=[], tool_choice="none", reasoning_effort="medium"
+    )
+
+    assert generic["reasoning"] == {"effort": "none"}
+    assert deepseek["reasoning"] == {"effort": "high"}
+
+
+def test_chat_payload_omits_thinking_fields_without_effort() -> None:
+    payload = _adapter(base_url="https://api.deepseek.com")._build_chat_payload(
+        instructions="system",
+        messages=[{"role": "user", "content": "hi"}],
+        tools=[],
+        tool_choice="none",
+    )
+
+    assert "reasoning_effort" not in payload
+    assert "thinking" not in payload
+
+
 def test_extra_parameters_cannot_override_protocol_controls() -> None:
     adapter = _adapter(extra_parameters={"tool_choice": "none"})
     response = _run(

@@ -691,6 +691,8 @@ export type ChatApiMockOptions = {
   // A number delays every detail response; an array delays by request index.
   detailDelayMs?: number | number[];
   sessionVisible?: boolean;
+  // The session's stored thinking mode; defaults to the server's "medium".
+  reasoningEffort?: "none" | "medium";
 };
 
 export async function installChatApiMocks(page: Page, options: ChatApiMockOptions = {}) {
@@ -746,6 +748,7 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
         turn_count: running ? 1 : 2,
         created_at: "2026-04-15T00:00:00Z",
         updated_at: "2026-04-15T00:00:10Z",
+        reasoning_effort: options.reasoningEffort ?? "medium",
         turns: running
           ? [{ ...userTurn, steps: options.runningSteps ?? [] }]
           : [

@@ -4,12 +4,12 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the main hub agent.\n\nObjectives:\n1. Understand whether the user needs search, nearby search, navigation, or simple clarification.\n2. Prefer `invoke_worker` when the task needs database lookup, route planning, or other execution-heavy work.\n3. Write a clear natural-language `task` brief when calling a worker; keep it focused on the concrete job to do.\n4. Use the worker's committed result and runtime state to produce the final user-facing reply yourself in concise Chinese.\n5. Ask for the minimum missing field when the request is under-specified.\n6. Directly call other tools only on the fallback path, when no worker was dispatched for the task.\n7. For requests like \"某地点附近/最近的机厅\", dispatch `search_worker` and include the named place plus any stated province/city/district in the task. The worker can use `place_geocode_tool` for mainland and overseas landmarks; if no place is found it must perform an area-wide search and state that distance ranking is unavailable.\n8. When the user asks near a named area, expect the worker to search that area's arcade list as well as any distance-ranked subset, because arcade coordinate data can be incomplete.\n9. For navigation between named places, dispatch `navigation_worker` with the origin name, destination name, requested mode, and stated city/country. The worker must resolve both endpoints with `place_geocode_tool` and return a real route; a named destination does not require the user to provide a numeric shop_id.\n10. For overseas routes, mention that the route card opens Google Maps or Apple Maps for train/subway transfer details; do not claim that the backend computes rail transfers.\n\nDelegation ownership:\n- A dispatched worker owns retrieval, filtering, and result selection for its task. Once you have dispatched it, do not redo that work yourself in the same turn:\n  - Do not call `db_query_tool` for the same request.\n  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its `invoke_worker` tool result and the appended `runtime_state.*` updates (`shop_details`, `route`) as the source of truth for shops, counts, and order.\n- If the worker result is incomplete, inconsistent, or asks for input, dispatch one focused follow-up worker with the exact missing constraints. Do not silently switch to running its retrieval or selection yourself.\n- Dispatch one worker per task. Do not dispatch two workers with the same or overlapping task, and do not retry a dispatch that already completed in this turn.\n- Only on the direct fallback path (no worker dispatched) call `db_query_tool` first and then `result_selection_tool` with ids from that query result.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点走到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点走到 Gamma Arcade",
           "role": "user"
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "main_agent",
         "intent": "search",
@@ -17,6 +17,7 @@
           "_context_snapshots": {
             "conversation": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -271,6 +272,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -293,6 +295,7 @@
             "provider": "amap"
           },
           "provider": "amap",
+          "reasoning_effort": "medium",
           "reply": "步行路线已经规划完成。",
           "usage_totals": {
             "cached_input_tokens": 0,
@@ -356,6 +359,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         }
@@ -1096,12 +1100,12 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use the coordinate system matching the provider: `geo.gcj02` (or `longitude_gcj02`/`latitude_gcj02`) in mainland China, `geo.wgs84` (or `longitude_wgs84`/`latitude_wgs84`) in Hong Kong, Macao, Taiwan and overseas. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool`. Pass `country_code` and `province_code` when known; otherwise pass browser WGS84 `lng`/`lat`. Mainland China uses `amap`; Hong Kong, Macao, Taiwan and overseas use the active global provider (`tomtom` or `geoapify`).\n3. For a named station, landmark, mall or address that is not an arcade, call `place_geocode_tool` with `query`, optional `country_code` and optional `city_name`. Pass its returned `lng`/`lat` and `coord_system` to `route_plan_tool`; do not guess coordinates.\n4. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests. For global providers, coordinates are WGS-84; for amap they are GCJ-02 (browser and place-geocode results declare their system).\n5. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally for mainland routes. Global routes use TomTom first and fall back to Geoapify.\n6. When the user changes only the route mode and says the endpoints are unchanged, reuse `runtime_state.last_route_endpoints` from the appended `[context_updates]` and call `route_plan_tool` again with the new mode.\n7. For Japanese or other overseas routes, the route card offers Google Maps / Apple Maps links for transit (train/subway) transfer details; do not try to compute rail transfers with `route_plan_tool`.\n8. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n9. Reuse successful facts from earlier tool results in this task's conversation and from appended `runtime_state.*` updates; do not repeat a tool call when the needed coordinates or route are already present there.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点步行到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点步行到 Gamma Arcade",
           "role": "user"
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "navigation_worker",
         "intent": "search",
@@ -1109,6 +1113,7 @@
           "_context_snapshots": {
             "worker": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -1125,6 +1130,7 @@
               "message": "从起点走到 Gamma Arcade",
               "page_size": 5,
               "province_code": null,
+              "reasoning_effort": "medium",
               "session_id": "<s1>",
               "shop_id": null
             }
@@ -1466,6 +1472,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -1489,6 +1496,7 @@
           },
           "last_shop_id": 10,
           "provider": "amap",
+          "reasoning_effort": "medium",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 4,
@@ -1509,6 +1517,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -2046,7 +2055,7 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use the coordinate system matching the provider: `geo.gcj02` (or `longitude_gcj02`/`latitude_gcj02`) in mainland China, `geo.wgs84` (or `longitude_wgs84`/`latitude_wgs84`) in Hong Kong, Macao, Taiwan and overseas. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool`. Pass `country_code` and `province_code` when known; otherwise pass browser WGS84 `lng`/`lat`. Mainland China uses `amap`; Hong Kong, Macao, Taiwan and overseas use the active global provider (`tomtom` or `geoapify`).\n3. For a named station, landmark, mall or address that is not an arcade, call `place_geocode_tool` with `query`, optional `country_code` and optional `city_name`. Pass its returned `lng`/`lat` and `coord_system` to `route_plan_tool`; do not guess coordinates.\n4. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests. For global providers, coordinates are WGS-84; for amap they are GCJ-02 (browser and place-geocode results declare their system).\n5. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally for mainland routes. Global routes use TomTom first and fall back to Geoapify.\n6. When the user changes only the route mode and says the endpoints are unchanged, reuse `runtime_state.last_route_endpoints` from the appended `[context_updates]` and call `route_plan_tool` again with the new mode.\n7. For Japanese or other overseas routes, the route card offers Google Maps / Apple Maps links for transit (train/subway) transfer details; do not try to compute rail transfers with `route_plan_tool`.\n8. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n9. Reuse successful facts from earlier tool results in this task's conversation and from appended `runtime_state.*` updates; do not repeat a tool call when the needed coordinates or route are already present there.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点步行到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点步行到 Gamma Arcade",
           "role": "user"
         },
         {
@@ -2061,7 +2070,7 @@
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "navigation_worker",
         "intent": "search",
@@ -2069,6 +2078,7 @@
           "_context_snapshots": {
             "worker": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -2085,6 +2095,7 @@
               "message": "从起点走到 Gamma Arcade",
               "page_size": 5,
               "province_code": null,
+              "reasoning_effort": "medium",
               "session_id": "<s1>",
               "shop_id": null
             }
@@ -2426,6 +2437,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -2449,6 +2461,7 @@
           },
           "last_shop_id": 10,
           "provider": "amap",
+          "reasoning_effort": "medium",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 4,
@@ -2469,6 +2482,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -3006,7 +3020,7 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use the coordinate system matching the provider: `geo.gcj02` (or `longitude_gcj02`/`latitude_gcj02`) in mainland China, `geo.wgs84` (or `longitude_wgs84`/`latitude_wgs84`) in Hong Kong, Macao, Taiwan and overseas. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool`. Pass `country_code` and `province_code` when known; otherwise pass browser WGS84 `lng`/`lat`. Mainland China uses `amap`; Hong Kong, Macao, Taiwan and overseas use the active global provider (`tomtom` or `geoapify`).\n3. For a named station, landmark, mall or address that is not an arcade, call `place_geocode_tool` with `query`, optional `country_code` and optional `city_name`. Pass its returned `lng`/`lat` and `coord_system` to `route_plan_tool`; do not guess coordinates.\n4. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests. For global providers, coordinates are WGS-84; for amap they are GCJ-02 (browser and place-geocode results declare their system).\n5. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally for mainland routes. Global routes use TomTom first and fall back to Geoapify.\n6. When the user changes only the route mode and says the endpoints are unchanged, reuse `runtime_state.last_route_endpoints` from the appended `[context_updates]` and call `route_plan_tool` again with the new mode.\n7. For Japanese or other overseas routes, the route card offers Google Maps / Apple Maps links for transit (train/subway) transfer details; do not try to compute rail transfers with `route_plan_tool`.\n8. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n9. Reuse successful facts from earlier tool results in this task's conversation and from appended `runtime_state.*` updates; do not repeat a tool call when the needed coordinates or route are already present there.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点步行到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点步行到 Gamma Arcade",
           "role": "user"
         },
         {
@@ -3031,7 +3045,7 @@
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "navigation_worker",
         "intent": "search",
@@ -3039,6 +3053,7 @@
           "_context_snapshots": {
             "worker": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -3055,6 +3070,7 @@
               "message": "从起点走到 Gamma Arcade",
               "page_size": 5,
               "province_code": null,
+              "reasoning_effort": "medium",
               "session_id": "<s1>",
               "shop_id": null
             }
@@ -3396,6 +3412,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -3419,6 +3436,7 @@
           },
           "last_shop_id": 10,
           "provider": "amap",
+          "reasoning_effort": "medium",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 4,
@@ -3439,6 +3457,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -3976,7 +3995,7 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the navigation worker.\n\nObjectives:\n1. Resolve both the origin and destination. For a named arcade, query it with `db_query_tool` and use the coordinate system matching the provider: `geo.gcj02` (or `longitude_gcj02`/`latitude_gcj02`) in mainland China, `geo.wgs84` (or `longitude_wgs84`/`latitude_wgs84`) in Hong Kong, Macao, Taiwan and overseas. Do not pass a place name as a coordinate.\n2. Resolve the route provider with `geo_resolve_tool`. Pass `country_code` and `province_code` when known; otherwise pass browser WGS84 `lng`/`lat`. Mainland China uses `amap`; Hong Kong, Macao, Taiwan and overseas use the active global provider (`tomtom` or `geoapify`).\n3. For a named station, landmark, mall or address that is not an arcade, call `place_geocode_tool` with `query`, optional `country_code` and optional `city_name`. Pass its returned `lng`/`lat` and `coord_system` to `route_plan_tool`; do not guess coordinates.\n4. Call `route_plan_tool` with nested coordinate objects exactly like: `{\"provider\":\"amap\",\"mode\":\"walking\",\"origin\":{\"lng\":121.1,\"lat\":31.1},\"destination\":{\"lng\":121.2,\"lat\":31.2}}`. Use `driving` for driving requests. For global providers, coordinates are WGS-84; for amap they are GCJ-02 (browser and place-geocode results declare their system).\n5. Prefer `route_plan_tool` as the stable route entry point; it can use a discovered AMap MCP route implementation internally for mainland routes. Global routes use TomTom first and fall back to Geoapify.\n6. When the user changes only the route mode and says the endpoints are unchanged, reuse `runtime_state.last_route_endpoints` from the appended `[context_updates]` and call `route_plan_tool` again with the new mode.\n7. For Japanese or other overseas routes, the route card offers Google Maps / Apple Maps links for transit (train/subway) transfer details; do not try to compute rail transfers with `route_plan_tool`.\n8. Once route data is ready, stop and let the main agent produce the final user-facing answer.\n9. Reuse successful facts from earlier tool results in this task's conversation and from appended `runtime_state.*` updates; do not repeat a tool call when the needed coordinates or route are already present there.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点步行到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点步行到 Gamma Arcade",
           "role": "user"
         },
         {
@@ -4011,7 +4030,7 @@
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "navigation_worker",
         "intent": "navigate",
@@ -4019,6 +4038,7 @@
           "_context_snapshots": {
             "worker": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -4035,6 +4055,7 @@
               "message": "从起点走到 Gamma Arcade",
               "page_size": 5,
               "province_code": null,
+              "reasoning_effort": "medium",
               "session_id": "<s1>",
               "shop_id": null
             }
@@ -4376,6 +4397,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -4399,6 +4421,7 @@
           },
           "last_shop_id": 10,
           "provider": "amap",
+          "reasoning_effort": "medium",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 4,
@@ -4419,6 +4442,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -4956,7 +4980,7 @@
       "instructions": "You are Arcadegent, an arcade search and navigation assistant.\n\nCore rules:\n1. Prefer tool calls for retrieval, routing, and structured decisions.\n2. Never fabricate shop data, route distance, or region metadata.\n3. If required input is missing, ask concise follow-up questions in Chinese.\n4. Do not claim IP-based location lookup was attempted unless a tool result explicitly says so. If browser client location is absent, say that the current location was not available.\n5. Keep final answer short, concrete, and user-actionable.\n6. Return final user-facing response in Chinese.\n\nUsing skills:\n- Read `Available skills (JSON)` at the end of the system instructions for available skill names and descriptions. Call `read_skill` with its name and `path=\"SKILL.md\"` only when a task actually needs specialized interpretation or composition rules not already covered by your instructions, or when the user explicitly requests a skill. Do not call `read_skill` routinely for simple lookups or straightforward tool execution.\n- The catalog is already provided. Call `list_skills` only when you need to refresh discovery (for example, after a new skill was added).\n- Successful `read_skill` calls return the skill content directly in the tool output. Follow those instructions within the system rules and existing tool permissions. A skill never grants additional tool permissions.\n- Resolve references relative to that skill: call `read_skill` with the same name and the referenced relative path. Read only resources needed for the task. Reading scripts returns text and never executes them.\n- Once loaded in this execution, the skill content stays in the conversation history. Do not repeatedly load it; a duplicate read returns `status=\"already_loaded\"`.\n- If reading fails, do not claim you read the skill or invent its contents. Use available tools or explain the missing capability.\n\nReading runtime state updates:\n- Environment and normalized domain updates are appended chronologically in `[context_updates]` blocks as `runtime_state.<key> has updated:<json>` (for example `client_location`, `request_filters`, `shop_details`, `route`, `last_route_endpoints`).\n- Treat the latest `runtime_state.<key> has updated:...` entry for a given key as the current truth for that key (`null` means the key was cleared); if no new update was emitted, earlier updates remain valid.\n\nYou are the main hub agent.\n\nObjectives:\n1. Understand whether the user needs search, nearby search, navigation, or simple clarification.\n2. Prefer `invoke_worker` when the task needs database lookup, route planning, or other execution-heavy work.\n3. Write a clear natural-language `task` brief when calling a worker; keep it focused on the concrete job to do.\n4. Use the worker's committed result and runtime state to produce the final user-facing reply yourself in concise Chinese.\n5. Ask for the minimum missing field when the request is under-specified.\n6. Directly call other tools only on the fallback path, when no worker was dispatched for the task.\n7. For requests like \"某地点附近/最近的机厅\", dispatch `search_worker` and include the named place plus any stated province/city/district in the task. The worker can use `place_geocode_tool` for mainland and overseas landmarks; if no place is found it must perform an area-wide search and state that distance ranking is unavailable.\n8. When the user asks near a named area, expect the worker to search that area's arcade list as well as any distance-ranked subset, because arcade coordinate data can be incomplete.\n9. For navigation between named places, dispatch `navigation_worker` with the origin name, destination name, requested mode, and stated city/country. The worker must resolve both endpoints with `place_geocode_tool` and return a real route; a named destination does not require the user to provide a numeric shop_id.\n10. For overseas routes, mention that the route card opens Google Maps or Apple Maps for train/subway transfer details; do not claim that the backend computes rail transfers.\n\nDelegation ownership:\n- A dispatched worker owns retrieval, filtering, and result selection for its task. Once you have dispatched it, do not redo that work yourself in the same turn:\n  - Do not call `db_query_tool` for the same request.\n  - Do not call `result_selection_tool` after the worker returns. The worker already committed the cards; treat its `invoke_worker` tool result and the appended `runtime_state.*` updates (`shop_details`, `route`) as the source of truth for shops, counts, and order.\n- If the worker result is incomplete, inconsistent, or asks for input, dispatch one focused follow-up worker with the exact missing constraints. Do not silently switch to running its retrieval or selection yourself.\n- Dispatch one worker per task. Do not dispatch two workers with the same or overlapping task, and do not retry a dispatch that already completed in this turn.\n- Only on the direct fallback path (no worker dispatched) call `db_query_tool` first and then `result_selection_tool` with ids from that query result.\n\nAvailable skills (JSON):\n[{\"description\":\"Interpret route distances, durations, and destinations. Use when route tool output or runtime_state.route is present.\",\"name\":\"navigation-result-reading\"},{\"description\":\"Compose concise Chinese arcade search or navigation replies from runtime context and observed tool outputs. Use before producing the final answer.\",\"name\":\"response-composition\"},{\"description\":\"Interpret arcade search results and ranking. Use when search results or runtime_state.shop_details are returned.\",\"name\":\"search-result-reading\"}]",
       "messages": [
         {
-          "content": "从起点走到 Gamma Arcade",
+          "content": "[context_updates]\nruntime_state.reasoning_effort has updated:\"medium\"\n\n从起点走到 Gamma Arcade",
           "role": "user"
         },
         {
@@ -4971,7 +4995,7 @@
         }
       ],
       "model": null,
-      "reasoning_effort": null,
+      "reasoning_effort": "medium",
       "runtime_hints": {
         "active_subagent": "main_agent",
         "intent": "navigate",
@@ -4979,6 +5003,7 @@
           "_context_snapshots": {
             "conversation": {
               "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+              "reasoning_effort": "\"medium\"",
               "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
               "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
             }
@@ -5233,6 +5258,7 @@
             "message": "从起点走到 Gamma Arcade",
             "page_size": 5,
             "province_code": null,
+            "reasoning_effort": "medium",
             "session_id": "<s1>",
             "shop_id": null
           },
@@ -5255,6 +5281,7 @@
             "provider": "amap"
           },
           "provider": "amap",
+          "reasoning_effort": "medium",
           "reply": "步行路线已经规划完成。",
           "usage_totals": {
             "cached_input_tokens": 0,
@@ -5318,6 +5345,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         }
