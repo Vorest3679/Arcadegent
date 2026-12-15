@@ -25,7 +25,6 @@ test-results/
 scripts/
 supabase/
 tests/
-uv.lock
 
 docs/instruction/
 docs/issues/

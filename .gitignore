@@ -49,8 +49,6 @@ g:/
 .DS_Store
 
 
-
-/uv.lock
 tests/
 !backend/app/tests/
 !backend/app/tests/unit/
