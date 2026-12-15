@@ -1,3 +1,11 @@
+server_tokens off;
+
+log_format arcadegent_privacy '$remote_addr - $remote_user [$time_local] '
+                              '"$request_method $uri $server_protocol" $status $body_bytes_sent '
+                              '"$http_referer" "$http_user_agent"';
+
+limit_conn_zone $binary_remote_addr zone=arcadegent_sse_conn:10m;
+
 proxy_cache_path /var/cache/nginx/openfreemap levels=1:2 keys_zone=arcadegent_openfreemap:10m
                  max_size=2g inactive=30d use_temp_path=off;
 
@@ -9,24 +17,50 @@ upstream arcadegent_web {
     server 127.0.0.1:8080;
 }
 
+# Reject unknown Host headers so spoofed hosts cannot poison map-tile caches.
+server {
+    listen 80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
 server {
     listen 80;
     server_name example.com;
 
-    return 301 https://$host$request_uri;
+    return 301 https://example.com$request_uri;
 }
 
 server {
     listen 443 ssl http2;
     server_name example.com;
 
+    access_log /var/log/nginx/arcadegent.access.log arcadegent_privacy;
+
     # Replace these paths with the certificates issued for your domain.
     ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
 
     client_max_body_size 10m;
 
-    add_header Permissions-Policy "geolocation=(self)" always;
+    # Note: in Nginx, any location block with its own `add_header` does NOT
+    # inherit server-level `add_header` directives. Keep the full header set in
+    # every location that declares `add_header` (or extract to a shared snippet
+    # and `include` it in every location).
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+    add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://webapi.amap.com https://*.amap.com blob:; style-src 'self' 'unsafe-inline' https://*.amap.com; img-src 'self' data: blob: https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; connect-src 'self' https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'self'" always;
 
     # Mutable OpenFreeMap style & TileJSON endpoints rotate weekly with planet
     # versions; keep cache short so clients never point at retired tile builds.
@@ -38,19 +72,29 @@ server {
         proxy_pass $openfreemap_origin;
         proxy_http_version 1.1;
         proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;
         proxy_set_header Host tiles.openfreemap.org;
         proxy_set_header Accept-Encoding "";
         proxy_cache arcadegent_openfreemap;
-        proxy_cache_key "$request_method$request_uri";
+        proxy_cache_key "$scheme$host$request_method$request_uri";
         proxy_cache_valid 200 10m;
         proxy_cache_lock on;
         proxy_cache_use_stale error timeout updating;
         proxy_ignore_headers Set-Cookie;
         proxy_hide_header Set-Cookie;
-        add_header X-Map-Cache $upstream_cache_status;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://webapi.amap.com https://*.amap.com blob:; style-src 'self' 'unsafe-inline' https://*.amap.com; img-src 'self' data: blob: https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; connect-src 'self' https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'self'" always;
+        add_header X-Map-Cache $upstream_cache_status always;
         sub_filter_types application/json;
         sub_filter_once off;
-        sub_filter 'https://tiles.openfreemap.org' 'https://$host/map-tiles';
+        # Always rewrite to the canonical domain, never an untrusted request Host.
+        sub_filter 'https://tiles.openfreemap.org' 'https://example.com/map-tiles';
     }
 
     # Versioned OpenFreeMap vector tiles, sprites and glyphs are immutable and
@@ -63,15 +107,28 @@ server {
         proxy_pass $openfreemap_origin;
         proxy_http_version 1.1;
         proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;
         proxy_set_header Host tiles.openfreemap.org;
         proxy_cache arcadegent_openfreemap;
-        proxy_cache_key "$request_method$request_uri";
+        proxy_cache_key "$scheme$host$request_method$request_uri";
         proxy_cache_valid 200 206 30d;
         proxy_cache_lock on;
         proxy_cache_use_stale error timeout updating;
         proxy_ignore_headers Cache-Control Expires Set-Cookie;
         proxy_hide_header Set-Cookie;
-        add_header X-Map-Cache $upstream_cache_status;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://webapi.amap.com https://*.amap.com blob:; style-src 'self' 'unsafe-inline' https://*.amap.com; img-src 'self' data: blob: https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; connect-src 'self' https://*.amap.com https://*.autonavi.com https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; form-action 'none'; base-uri 'self'" always;
+        add_header X-Map-Cache $upstream_cache_status always;
+    }
+
+    location /internal/ {
+        return 404;
     }
 
     location = /health {
@@ -81,23 +138,39 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'none'; frame-ancestors 'none'; form-action 'none'" always;
+        add_header Cache-Control "no-store" always;
     }
 
     location /api/stream/ {
+        limit_conn arcadegent_sse_conn 8;
         proxy_pass http://arcadegent_backend;
         proxy_http_version 1.1;
         proxy_buffering off;
         proxy_cache off;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
+        proxy_read_timeout 960s;
+        proxy_send_timeout 960s;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'none'; frame-ancestors 'none'; form-action 'none'" always;
+        add_header Cache-Control "no-store" always;
     }
 
-    location /api/ {
+    location = /api/speech/transcriptions {
+        client_max_body_size 9m;
         proxy_pass http://arcadegent_backend;
         proxy_http_version 1.1;
         proxy_read_timeout 120s;
@@ -106,6 +179,32 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'none'; frame-ancestors 'none'; form-action 'none'" always;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location /api/ {
+        client_max_body_size 512k;
+        proxy_pass http://arcadegent_backend;
+        proxy_http_version 1.1;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self)" always;
+        add_header Content-Security-Policy-Report-Only "default-src 'none'; frame-ancestors 'none'; form-action 'none'" always;
+        add_header Cache-Control "no-store" always;
     }
 
     location / {

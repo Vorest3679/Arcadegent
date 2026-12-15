@@ -4,19 +4,92 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    env_file:
-      - .env
+    # Explicit runtime environment allowlist: excludes SUPABASE_DB_URL and VITE_* vars.
+    # Default APP_ENV=dev keeps local HTTP quickstart (http://localhost:8080) cookies working;
+    # for public HTTPS deployments set APP_ENV=prod, ENABLE_API_DOCS=false, and a strong SESSION_TOKEN_SECRET.
     environment:
+      APP_NAME: ${APP_NAME:-Arcadegent Agent API}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_ENV: ${APP_ENV:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       HOST: 0.0.0.0
       PORT: 8000
-      # Set explicit proxy IPs/CIDRs so Uvicorn can resolve the real client IP.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
-      CORS_ALLOW_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173
+      # Trust only loopback and the dedicated compose bridge subnet so Nginx's
+      # X-Forwarded-For is honored without allowing arbitrary spoofed headers.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.28.0.0/24}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173}
+      SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:-}
+      INTERNAL_HEALTH_TOKEN: ${INTERNAL_HEALTH_TOKEN:-}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-}
+      ARCADE_DATA_SOURCE: ${ARCADE_DATA_SOURCE:-jsonl}
+      ARCADE_DATA_JSONL: ${ARCADE_DATA_JSONL:-datasets/arcades/arcades.jsonl}
+      SESSION_STORAGE: ${SESSION_STORAGE:-auto}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_TIMEOUT_SECONDS: ${SUPABASE_TIMEOUT_SECONDS:-8}
+      REPLAY_BUFFER_SIZE: ${REPLAY_BUFFER_SIZE:-2000}
+      SSE_KEEPALIVE_SECONDS: ${SSE_KEEPALIVE_SECONDS:-1}
+      SSE_MAX_DURATION_SECONDS: ${SSE_MAX_DURATION_SECONDS:-900}
+      SSE_MAX_CONNECTIONS_PER_CLIENT: ${SSE_MAX_CONNECTIONS_PER_CLIENT:-4}
+      SSE_MAX_CONNECTIONS_PER_IP: ${SSE_MAX_CONNECTIONS_PER_IP:-8}
+      SSE_MAX_REPLAY_EVENTS: ${SSE_MAX_REPLAY_EVENTS:-500}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-262144}
+      REVERSE_GEOCODE_REQUESTS_PER_MINUTE: ${REVERSE_GEOCODE_REQUESTS_PER_MINUTE:-30}
+      ARCADE_LIST_REQUESTS_PER_MINUTE: ${ARCADE_LIST_REQUESTS_PER_MINUTE:-120}
+      IDENTITY_REQUESTS_PER_MINUTE: ${IDENTITY_REQUESTS_PER_MINUTE:-30}
+      SESSION_API_REQUESTS_PER_MINUTE: ${SESSION_API_REQUESTS_PER_MINUTE:-180}
+      ENABLE_PROVIDER_FALLBACK: ${ENABLE_PROVIDER_FALLBACK:-true}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-32768}
+      LLM_STREAM: ${LLM_STREAM:-false}
+      ASR_ENABLED: ${ASR_ENABLED:-true}
+      ASR_API_KEY: ${ASR_API_KEY:-}
+      ASR_BASE_URL: ${ASR_BASE_URL:-https://api.deepseek.com}
+      ASR_TIMEOUT_SECONDS: ${ASR_TIMEOUT_SECONDS:-60}
+      ASR_MAX_AUDIO_BYTES: ${ASR_MAX_AUDIO_BYTES:-8388608}
+      ASR_MAX_DURATION_SECONDS: ${ASR_MAX_DURATION_SECONDS:-120}
+      ASR_REQUESTS_PER_MINUTE: ${ASR_REQUESTS_PER_MINUTE:-15}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-20}
+      AGENT_CONTEXT_WINDOW: ${AGENT_CONTEXT_WINDOW:-24}
+      AGENT_PROVIDER_PROFILE: ${AGENT_PROVIDER_PROFILE:-default}
+      MCP_DEFAULT_TIMEOUT_SECONDS: ${MCP_DEFAULT_TIMEOUT_SECONDS:-10}
+      MCP_ALLOW_UNTRUSTED_STDIO: ${MCP_ALLOW_UNTRUSTED_STDIO:-false}
+      AMAP_API_KEY: ${AMAP_API_KEY:-}
+      AMAP_BASE_URL: ${AMAP_BASE_URL:-https://restapi.amap.com}
+      AMAP_TIMEOUT_SECONDS: ${AMAP_TIMEOUT_SECONDS:-8}
+      GLOBAL_ROUTE_PROVIDER: ${GLOBAL_ROUTE_PROVIDER:-auto}
+      GLOBAL_REVERSE_GEOCODER: ${GLOBAL_REVERSE_GEOCODER:-auto}
+      GLOBAL_PLACE_GEOCODER: ${GLOBAL_PLACE_GEOCODER:-auto}
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+      TOMTOM_BASE_URL: ${TOMTOM_BASE_URL:-https://api.tomtom.com}
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+      GEOAPIFY_BASE_URL: ${GEOAPIFY_BASE_URL:-https://api.geoapify.com}
+      GLOBAL_MAP_TIMEOUT_SECONDS: ${GLOBAL_MAP_TIMEOUT_SECONDS:-8}
+      REVERSE_GEOCODE_CACHE_SECONDS: ${REVERSE_GEOCODE_CACHE_SECONDS:-600}
+      REVERSE_GEOCODE_GRID_DEGREES: ${REVERSE_GEOCODE_GRID_DEGREES:-0.001}
+      ARCADE_GEO_CACHE_PATH: ${ARCADE_GEO_CACHE_PATH:-data/runtime/arcade_geo_cache.json}
+      ARCADE_GEO_SYNC_LIMIT: ${ARCADE_GEO_SYNC_LIMIT:-8}
+      ARCADE_GEO_MAX_WORKERS: ${ARCADE_GEO_MAX_WORKERS:-4}
+      ARCADE_GEO_REQUEST_TIMEOUT_SECONDS: ${ARCADE_GEO_REQUEST_TIMEOUT_SECONDS:-1.2}
     volumes:
       - ./data:/app/data
       - ./datasets:/app/datasets:ro
     ports:
       - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    networks:
+      - arcadegent_net
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
       interval: 15s
@@ -42,5 +115,22 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    networks:
+      - arcadegent_net
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid
+      - /var/cache/nginx:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+
+networks:
+  arcadegent_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

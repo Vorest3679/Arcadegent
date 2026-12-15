@@ -204,13 +204,22 @@ async function main() {
 
   if (backendInUse) {
     try {
-      const resp = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) });
+      const headers = env.INTERNAL_HEALTH_TOKEN
+        ? { Authorization: `Bearer ${env.INTERNAL_HEALTH_TOKEN}` }
+        : undefined;
+      let resp = await fetch(`http://127.0.0.1:${port}/internal/health`, {
+        headers,
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!resp.ok) {
+        resp = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) });
+      }
       if (resp.ok) {
         const health = await resp.json();
-        ok(
-          `Backend :${port}`,
-          `running & healthy (store=${health?.store?.backend}:${health?.store?.loaded_rows ?? "?"}, sessions=${health?.session_store?.backend ?? "?"})`,
-        );
+        const details = health?.store
+          ? ` (store=${health?.store?.backend}:${health?.store?.loaded_rows ?? "?"}, sessions=${health?.session_store?.backend ?? "?"})`
+          : "";
+        ok(`Backend :${port}`, `running & healthy${details}`);
       } else {
         warn(`Backend :${port}`, `port in use, /health returned HTTP ${resp.status}`);
       }

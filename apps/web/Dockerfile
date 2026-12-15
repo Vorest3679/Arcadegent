@@ -23,11 +23,12 @@ ENV VITE_API_BASE=${VITE_API_BASE} \
 
 RUN pnpm run build
 
-FROM nginx:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 
+COPY apps/web/nginx-security-headers.inc /etc/nginx/conf.d/nginx-security-headers.inc
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]
