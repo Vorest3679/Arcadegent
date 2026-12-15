@@ -2,7 +2,7 @@
 
 Arcadegent 是一个面向音游机厅检索、Agent 问答和路线建议的全栈应用。仓库内置一份经脱敏、带来源署名的全球合并机厅数据集（[datasets/arcades](datasets/arcades/README.md)，7,543 家门店，MPL-2.0），干净检出后无需准备私有数据或数据库即可启动体验。
 
-数据源来自 nearcade https://nearcade.cn/ （海外门店经 nearcade 收录自 Zenius -I- vanisher.com），另外项目数据早期来自于全国音游地图 https://map.bemanicn.com/，特此说明。
+数据源来自 nearcade https://nearcade.cn/ （海外门店经 nearcade 收录自 Zenius -I- vanisher.com），另外项目数据早期来自于全国音游地图 https://map.bemanicn.com/  ，特此说明。
 
 QQ群：1091316877
 
