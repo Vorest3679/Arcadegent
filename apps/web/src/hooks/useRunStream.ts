@@ -35,7 +35,7 @@ export type RunStreamCallbacks = {
 // Follows one run over SSE and appends what it produces to the chat feed.
 // Session loading, hand-over and cancellation stay with the caller, reached
 // through `callbacks`.
-export function useRunStream(clientId: string, callbacks: RunStreamCallbacks) {
+export function useRunStream(callbacks: RunStreamCallbacks) {
   const streamRef = useRef<RunStream | null>(null);
   // Always the latest callbacks, so a long-lived stream never calls a stale closure.
   const callbacksRef = useRef(callbacks);
@@ -106,7 +106,7 @@ export function useRunStream(clientId: string, callbacks: RunStreamCallbacks) {
     sessionState().setActiveSessionStatus("running");
 
     const stream: RunStream = openRunStream({
-      url: (afterId) => buildChatStreamUrl(sessionId, runId, afterId, clientId),
+      url: (afterId) => buildChatStreamUrl(sessionId, runId, afterId),
       sessionId,
       runId,
       handlers: {

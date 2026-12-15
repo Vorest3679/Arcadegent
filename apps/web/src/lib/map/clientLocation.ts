@@ -3,6 +3,33 @@ import type { ClientLocationContext, ReverseGeocodeResponse } from "../../types"
 
 const LOCATION_CACHE_KEY = "arcadegent.client_location.v1";
 const LOCATION_EQUALITY_METERS = 30;
+const LOCATION_CACHE_TTL_MS = 15 * 60 * 1000;
+
+type StoredClientLocation = {
+  savedAt: number;
+  location: ClientLocationContext;
+};
+
+function coarsenCoordinate(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function getLocationStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    // Migrate away from persistent localStorage so coordinates do not outlive the tab session.
+    window.localStorage?.removeItem(LOCATION_CACHE_KEY);
+  } catch {
+    // Ignore storage access errors.
+  }
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 type BrowserCoordinates = Pick<ClientLocationContext, "lng" | "lat" | "accuracy_m">;
 
@@ -100,15 +127,26 @@ function getCurrentBrowserCoordinates(maximumAge: number): Promise<BrowserCoordi
 }
 
 function readLocationCache(): ClientLocationContext | null {
-  if (typeof window === "undefined") {
+  const storage = getLocationStorage();
+  if (!storage) {
     return null;
   }
   try {
-    const raw = window.localStorage.getItem(LOCATION_CACHE_KEY);
+    const raw = storage.getItem(LOCATION_CACHE_KEY);
     if (!raw) {
       return null;
     }
-    const parsed = JSON.parse(raw) as Partial<ClientLocationContext>;
+    const envelope = JSON.parse(raw) as Partial<StoredClientLocation>;
+    if (
+      typeof envelope.savedAt !== "number"
+      || Date.now() - envelope.savedAt > LOCATION_CACHE_TTL_MS
+      || !envelope.location
+      || typeof envelope.location !== "object"
+    ) {
+      storage.removeItem(LOCATION_CACHE_KEY);
+      return null;
+    }
+    const parsed = envelope.location as Partial<ClientLocationContext>;
     if (typeof parsed.lng !== "number" || typeof parsed.lat !== "number") {
       return null;
     }
@@ -131,13 +169,34 @@ function readLocationCache(): ClientLocationContext | null {
 }
 
 function writeLocationCache(location: ClientLocationContext): void {
-  if (typeof window === "undefined") {
+  const storage = getLocationStorage();
+  if (!storage) {
+    return;
+  }
+  const stored: StoredClientLocation = {
+    savedAt: Date.now(),
+    location: {
+      ...location,
+      lng: coarsenCoordinate(location.lng),
+      lat: coarsenCoordinate(location.lat)
+    }
+  };
+  try {
+    storage.setItem(LOCATION_CACHE_KEY, JSON.stringify(stored));
+  } catch {
+    // Ignore storage failures and keep chat flow usable.
+  }
+}
+
+export function clearCachedClientLocation(): void {
+  const storage = getLocationStorage();
+  if (!storage) {
     return;
   }
   try {
-    window.localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify(location));
+    storage.removeItem(LOCATION_CACHE_KEY);
   } catch {
-    // Ignore storage failures and keep chat flow usable.
+    // Ignore storage failures.
   }
 }
 

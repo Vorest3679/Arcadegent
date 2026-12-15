@@ -13,7 +13,6 @@ import {
   warmupClientLocationCache
 } from "../lib/map/clientLocation";
 import {
-  getChatClientId,
   readStoredActiveSessionId,
   writeStoredActiveSessionId
 } from "../lib/session/storage";
@@ -68,13 +67,9 @@ export function useChatSessionController() {
   // StrictMode runs mount effects twice; bootstrapping twice would race the
   // URL session against the list's fallback selection.
   const bootstrappedRef = useRef(false);
-  const clientIdRef = useRef("");
-  if (!clientIdRef.current) {
-    clientIdRef.current = getChatClientId();
-  }
 
   const { startStream, commitRunLocally, resetRunView } =
-    useRunStream(clientIdRef.current, {
+    useRunStream({
       // The run's reply becomes a history turn once the detail is loaded; the
       // composer stays locked until then (applySessionDetail releases it). A
       // different run already active (e.g. from another tab) is followed.
@@ -122,9 +117,9 @@ export function useChatSessionController() {
     const isLatest = beginDetailRequest();
     try {
       // Only cancel when the run we lost is still the one running.
-      let detail = await getChatSession(sessionId, clientIdRef.current);
+      let detail = await getChatSession(sessionId);
       if (detail.current_run?.run_id === runId && isRunActive(detail)) {
-        detail = await cancelChatSession(sessionId, runId, clientIdRef.current);
+        detail = await cancelChatSession(sessionId, runId);
       }
       if (isLatest()) {
         applySessionDetail(sessionId, detail, { preserveStreamState: true, reconnectStream: false });
@@ -205,7 +200,7 @@ export function useChatSessionController() {
     }
 
     try {
-      const rows = await listChatSessions(60, clientIdRef.current);
+      const rows = await listChatSessions(60);
       const latestStore = sessionState();
       const activeOptimisticSession = preserveStreamState && latestStore.activeSessionStatus === "running"
         ? latestStore.sessions.find((item) => item.session_id === latestStore.activeSessionId)
@@ -279,7 +274,7 @@ export function useChatSessionController() {
     }
 
     try {
-      const detail = await getChatSession(sessionId, clientIdRef.current);
+      const detail = await getChatSession(sessionId);
       if (!isLatest()) {
         return null;
       }
@@ -383,7 +378,6 @@ export function useChatSessionController() {
 
       const dispatched = await dispatchChatSession({
         session_id: sessionId,
-        client_id: clientIdRef.current,
         message,
         location: location ?? undefined,
         page_size: 5,
@@ -446,7 +440,7 @@ export function useChatSessionController() {
     }
 
     try {
-      await deleteChatSession(sessionId, clientIdRef.current);
+      await deleteChatSession(sessionId);
     } catch (err) {
       sessionState().setDeletingSessionId(null);
       window.alert(`删除会话失败：${toUserErrorText(err, "请稍后重试。")}`);
@@ -482,7 +476,7 @@ export function useChatSessionController() {
     pinRequestsRef.current.add(sessionId);
     applySessionPin(sessionId, pinned ? new Date().toISOString() : null);
     try {
-      const updated = await setChatSessionPinned(sessionId, pinned, clientIdRef.current);
+      const updated = await setChatSessionPinned(sessionId, pinned);
       applySessionPin(sessionId, updated.pinned_at ?? null);
     } catch (err) {
       applySessionPin(sessionId, previousPinnedAt);

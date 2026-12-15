@@ -284,7 +284,7 @@ test("deleting the open session shows the start panel before the server answers"
 
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/chat/sessions/s_e2e?**", async (route) => {
+  await page.route("**/api/chat/sessions/s_e2e", async (route) => {
     if (route.request().method() === "DELETE") {
       await gate;
       await route.fulfill({ status: 204 });
@@ -327,7 +327,7 @@ test("a failed delete alerts and does not reopen the session", async ({ page }) 
   await installChatApiMocks(page, { sessionVisible: true });
   await page.goto("/");
   await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();
-  await page.route("**/api/chat/sessions/s_e2e?**", async (route) => {
+  await page.route("**/api/chat/sessions/s_e2e", async (route) => {
     if (route.request().method() === "DELETE") {
       await route.fulfill({ status: 500, body: "boom" });
     } else {

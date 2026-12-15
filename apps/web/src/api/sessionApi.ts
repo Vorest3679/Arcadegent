@@ -5,59 +5,90 @@ import type {
   ChatSessionSummary
 } from "../types";
 import { assertChatSessionDetail } from "../lib/session/schema";
-import { buildUrl, deleteJson, fetchJson, postJson, putJson } from "./http";
+import { HttpStatusError, buildUrl, deleteJson, fetchJson, postJson, putJson } from "./http";
+
+let identityPromise: Promise<void> | null = null;
+
+export async function ensureChatIdentity(): Promise<void> {
+  if (!identityPromise) {
+    identityPromise = postJson<{ authenticated: boolean }>("/api/chat/identity", {})
+      .then(() => undefined)
+      .catch((error) => {
+        identityPromise = null;
+        throw error;
+      });
+  }
+  return identityPromise;
+}
+
+async function withIdentityRetry<T>(run: () => Promise<T>): Promise<T> {
+  await ensureChatIdentity();
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 401) {
+      identityPromise = null;
+      await ensureChatIdentity();
+      return run();
+    }
+    throw error;
+  }
+}
 
 export async function dispatchChatSession(payload: ChatRequest): Promise<ChatSessionDispatch> {
-  return postJson<ChatSessionDispatch>("/api/chat/sessions", payload);
+  return withIdentityRetry(() => postJson<ChatSessionDispatch>("/api/chat/sessions", payload));
 }
 
 export async function cancelChatSession(
   sessionId: string,
-  runId: string,
-  clientId?: string
+  runId: string
 ): Promise<ChatSessionDetail> {
-  const detail = await postJson<unknown>(
-    `/api/chat/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/cancel`,
-    {},
-    { client_id: clientId }
+  const detail = await withIdentityRetry(() =>
+    postJson<unknown>(
+      `/api/chat/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/cancel`,
+      {}
+    )
   );
   return assertChatSessionDetail(detail);
 }
 
-export function buildChatStreamUrl(sessionId: string, runId: string, afterId?: number, clientId?: string): string {
+export function buildChatStreamUrl(sessionId: string, runId: string, afterId?: number): string {
   return buildUrl(`/api/stream/${encodeURIComponent(sessionId)}`, {
     run_id: runId,
-    client_id: clientId,
     last_event_id: typeof afterId === "number" ? afterId : undefined
   });
 }
 
-export async function listChatSessions(limit = 40, clientId?: string): Promise<ChatSessionSummary[]> {
-  return fetchJson<ChatSessionSummary[]>(buildUrl("/api/chat/sessions", { limit, client_id: clientId }));
+export async function listChatSessions(limit = 40): Promise<ChatSessionSummary[]> {
+  return withIdentityRetry(() =>
+    fetchJson<ChatSessionSummary[]>(buildUrl("/api/chat/sessions", { limit }))
+  );
 }
 
-export async function getChatSession(sessionId: string, clientId?: string): Promise<ChatSessionDetail> {
-  const detail = await fetchJson<unknown>(
-    buildUrl(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { client_id: clientId })
+export async function getChatSession(sessionId: string): Promise<ChatSessionDetail> {
+  const detail = await withIdentityRetry(() =>
+    fetchJson<unknown>(buildUrl(`/api/chat/sessions/${encodeURIComponent(sessionId)}`))
   );
   return assertChatSessionDetail(detail);
 }
 
-export async function deleteChatSession(sessionId: string, clientId?: string): Promise<void> {
-  return deleteJson(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { client_id: clientId });
+export async function deleteChatSession(sessionId: string): Promise<void> {
+  return withIdentityRetry(() =>
+    deleteJson(`/api/chat/sessions/${encodeURIComponent(sessionId)}`)
+  );
 }
 
 // Pin state lives on the server; the response is the updated summary, whose
 // `pinned_at` the caller uses to settle the optimistic update.
 export async function setChatSessionPinned(
   sessionId: string,
-  pinned: boolean,
-  clientId?: string
+  pinned: boolean
 ): Promise<ChatSessionSummary> {
-  return putJson<ChatSessionSummary>(
-    `/api/chat/sessions/${encodeURIComponent(sessionId)}/pin`,
-    { pinned },
-    { client_id: clientId }
+  return withIdentityRetry(() =>
+    putJson<ChatSessionSummary>(
+      `/api/chat/sessions/${encodeURIComponent(sessionId)}/pin`,
+      { pinned }
+    )
   );
 }
 

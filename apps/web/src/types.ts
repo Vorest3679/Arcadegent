@@ -144,7 +144,7 @@ export type ThinkingEffort = "none" | "medium";
 
 export type ChatRequest = {
   session_id?: string;
-  client_id: string;
+  client_id?: string;
   message: string;
   intent?: IntentType;
   shop_id?: number;

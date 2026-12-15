@@ -156,7 +156,7 @@ test("giving up on reconnects cancels the current run by run_id", async ({ page 
   await installAmapMock(page);
   await installStreamMock(page, [[{ at: 20, error: true }]]);
   await installChatApiMocks(page, { detailStatus: "running" });
-  await page.route("**/api/chat/sessions/s_e2e/runs/*/cancel?**", async (route) => {
+  await page.route("**/api/chat/sessions/s_e2e/runs/*/cancel", async (route) => {
     await route.fulfill({
       json: {
         session_id: "s_e2e",
@@ -175,12 +175,12 @@ test("giving up on reconnects cancels the current run by run_id", async ({ page 
     });
   });
 
-  const cancelRequest = page.waitForRequest("**/api/chat/sessions/s_e2e/runs/*/cancel?**", { timeout: 10_000 });
+  const cancelRequest = page.waitForRequest("**/api/chat/sessions/s_e2e/runs/*/cancel", { timeout: 10_000 });
   await sendChat(page);
   const request = await cancelRequest;
   const url = new URL(request.url());
   expect(url.pathname).toBe(`/api/chat/sessions/s_e2e/runs/${E2E_RUN_ID}/cancel`);
-  expect(url.searchParams.get("client_id")).toBeTruthy();
+  expect(url.searchParams.has("client_id")).toBe(false);
   expect(await readStreamUrls(page)).toHaveLength(4);
   await expect(streamingReply(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "发送" })).toBeVisible();

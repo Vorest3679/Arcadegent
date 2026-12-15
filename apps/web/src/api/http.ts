@@ -1,5 +1,15 @@
 export type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
+export class HttpStatusError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HttpStatusError";
+    this.status = status;
+  }
+}
+
 function resolveApiBase(): string {
   const fallback = typeof window !== "undefined" ? window.location.origin : "http://localhost:8000";
   const configured = import.meta.env.VITE_API_BASE?.trim();
@@ -117,7 +127,7 @@ function describeFetchFailure(error: unknown): string {
 
 async function sendRequest(url: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, init);
+    return await fetch(url, { credentials: "include", ...init });
   } catch (error) {
     throw new Error(describeFetchFailure(error));
   }
@@ -148,7 +158,7 @@ export async function parseJsonResponse<T>(resp: Response, requestLabel: string)
 
   if (!resp.ok) {
     logFailure(resp.status, requestLabel);
-    throw new Error(httpFailureMessage(resp.status, text));
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
   }
 
   if (!contentType.includes("application/json")) {
@@ -220,6 +230,6 @@ export async function deleteJson(
   if (!resp.ok) {
     logFailure(resp.status, path);
     const text = await resp.text().catch(() => "");
-    throw new Error(httpFailureMessage(resp.status, text));
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
   }
 }

@@ -96,7 +96,12 @@ export function ArcadeShareCardDialog({
   const objectUrlRef = useRef<string | null>(null);
 
   const filename = `arcadegent-${shopId ?? "arcade"}.png`;
-  const shareUrl = typeof window !== "undefined" ? window.location.href : "";
+  const shareUrl =
+    typeof window !== "undefined"
+      ? shopId !== null
+        ? `${window.location.origin}/arcade/${encodeURIComponent(String(shopId))}`
+        : `${window.location.origin}${window.location.pathname}`
+      : "";
 
   const cardData = useMemo<ArcadeShareCardData>(
     () => ({
@@ -111,9 +116,9 @@ export function ArcadeShareCardDialog({
       titles,
       mapped,
       updatedDate,
-      sourceUrl: typeof window !== "undefined" ? window.location.href : null
+      sourceUrl: shareUrl || null
     }),
-    [address, kindCount, mapped, name, openingHours, priceText, regionLabel, shopId, titles, totalMachines, updatedDate]
+    [address, kindCount, mapped, name, openingHours, priceText, regionLabel, shareUrl, shopId, titles, totalMachines, updatedDate]
   );
   // Parent re-renders can recreate arrays (e.g. openingHours); re-render the
   // bitmap only when the actual card content changes.

@@ -289,13 +289,16 @@ export async function installAmapMock(page: Page) {
       }
     };
 
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       "arcadegent.client_location.v1",
       JSON.stringify({
-        lng: 121.4,
-        lat: 31.2,
-        accuracy_m: 25,
-        city: "上海市"
+        savedAt: Date.now(),
+        location: {
+          lng: 121.4,
+          lat: 31.2,
+          accuracy_m: 25,
+          city: "上海市"
+        }
       })
     );
   });
@@ -408,16 +411,19 @@ export async function installMapLibreMock(page: Page) {
       Marker: MockMarker
     };
     (window as any).__ARCADEGENT_MAPLIBRE_LOADS__ += 1;
-    window.localStorage.setItem(
+    window.sessionStorage.setItem(
       "arcadegent.client_location.v1",
       JSON.stringify({
-        lng: 139.76,
-        lat: 35.68,
-        accuracy_m: 25,
-        country_code: "JP",
-        province: "東京都",
-        city: "千代田区",
-        region_text: "东京 / 千代田区"
+        savedAt: Date.now(),
+        location: {
+          lng: 139.76,
+          lat: 35.68,
+          accuracy_m: 25,
+          country_code: "JP",
+          province: "東京都",
+          city: "千代田区",
+          region_text: "东京 / 千代田区"
+        }
       })
     );
   });
@@ -581,6 +587,9 @@ export async function installApiMocks(
   const totalPages = options.totalPages ?? 1;
   const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
+  await page.route("**/api/chat/identity", async (route) => {
+    await route.fulfill({ json: { authenticated: true } });
+  });
   await page.route("**/api/chat/sessions**", async (route) => {
     await route.fulfill({ json: [] });
   });
@@ -706,7 +715,10 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
     created_at: "2026-04-15T00:00:00Z"
   };
 
-  await page.route("**/api/chat/sessions/s_e2e?**", async (route) => {
+  await page.route("**/api/chat/identity", async (route) => {
+    await route.fulfill({ json: { authenticated: true } });
+  });
+  await page.route("**/api/chat/sessions/s_e2e", async (route) => {
     detailCalls += 1;
     const status = detailStatus !== "follow-stream"
       ? detailStatus
@@ -894,7 +906,7 @@ export async function waitForHandOver(page: Page) {
 
 // Every session detail request fails, so the run cannot be handed over.
 export async function failSessionDetail(page: Page) {
-  await page.route("**/api/chat/sessions/s_e2e?**", async (route) => {
+  await page.route("**/api/chat/sessions/s_e2e", async (route) => {
     await route.fulfill({ status: 500, body: "boom" });
   });
 }

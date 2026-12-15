@@ -132,7 +132,7 @@ export function openRunStream(options: {
     if (closed) {
       return;
     }
-    const current = new EventSource(url(lastId));
+    const current = new EventSource(url(lastId), { withCredentials: true });
     source = current;
 
     current.onopen = () => {

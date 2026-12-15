@@ -1,5 +1,11 @@
 const RECENT_SEARCHES_KEY = "arcadegent.arcade_recent_searches.v1";
 const MAX_RECENT_SEARCHES = 8;
+const RECENT_SEARCHES_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type StoredSearchEnvelope = {
+  savedAt: number;
+  items: string[];
+};
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -19,12 +25,22 @@ export function loadRecentArcadeSearches(): string[] {
       return [];
     }
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
+    let list: unknown[];
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (parsed && typeof parsed === "object" && "items" in parsed && Array.isArray((parsed as StoredSearchEnvelope).items)) {
+      const envelope = parsed as Partial<StoredSearchEnvelope>;
+      if (typeof envelope.savedAt === "number" && Date.now() - envelope.savedAt > RECENT_SEARCHES_TTL_MS) {
+        window.localStorage.removeItem(RECENT_SEARCHES_KEY);
+        return [];
+      }
+      list = envelope.items ?? [];
+    } else {
       return [];
     }
     const seen = new Set<string>();
     const result: string[] = [];
-    for (const item of parsed) {
+    for (const item of list) {
       if (typeof item !== "string") {
         continue;
       }
@@ -48,7 +64,8 @@ export function loadRecentArcadeSearches(): string[] {
 function persistRecentArcadeSearches(items: string[]): string[] {
   if (canUseStorage()) {
     try {
-      window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items));
+      const envelope: StoredSearchEnvelope = { savedAt: Date.now(), items };
+      window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(envelope));
     } catch {
       // Ignore storage quota or private-mode errors.
     }

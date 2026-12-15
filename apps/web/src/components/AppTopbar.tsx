@@ -32,7 +32,11 @@ export function AppTopbar() {
   }, []);
 
   const handleShareLink = useCallback(async () => {
-    const ok = await copyTextToClipboard(window.location.href);
+    const shareUrl =
+      route.view === "arcade_detail" && route.shopId !== null
+        ? `${window.location.origin}/arcade/${encodeURIComponent(String(route.shopId))}`
+        : `${window.location.origin}${window.location.pathname}`;
+    const ok = await copyTextToClipboard(shareUrl);
     if (!ok) {
       return;
     }
@@ -43,7 +47,7 @@ export function AppTopbar() {
     copyTimerRef.current = window.setTimeout(() => {
       setLinkCopied(false);
     }, 2000);
-  }, []);
+  }, [route]);
 
   let title = "Agent 对话";
   let subtitle: string | null = null;
