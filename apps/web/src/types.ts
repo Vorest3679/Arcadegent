@@ -140,6 +140,8 @@ export type ReverseGeocodeResponse = ClientLocationContext & {
   resolved: boolean;
 };
 
+export type ThinkingEffort = "none" | "medium";
+
 export type ChatRequest = {
   session_id?: string;
   client_id: string;
@@ -152,6 +154,7 @@ export type ChatRequest = {
   city_code?: string;
   county_code?: string;
   page_size?: number;
+  reasoning_effort?: ThinkingEffort;
 };
 
 export type MapEngine = "amap" | "maplibre";
@@ -249,6 +252,7 @@ export type ChatSessionDetail = {
   client_location?: ClientLocationContext | null;
   destination?: ArcadeSummary | null;
   view_payload?: Record<string, unknown> | null;
+  reasoning_effort?: ThinkingEffort;
   turn_count: number;
   created_at: string;
   updated_at: string;

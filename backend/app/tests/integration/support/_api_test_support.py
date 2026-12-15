@@ -22,7 +22,7 @@ def _stub_provider_adapter(client: TestClient, reply: str = "stubbed model reply
     """Replace the provider adapter with a deterministic model response."""
     adapter = client.app.state.container.react_runtime._provider_adapter
 
-    async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         return ModelResponse(
             text=reply,
             status="completed",
@@ -37,7 +37,7 @@ def _slow_provider(client: TestClient, *, delay_seconds: float = 5.0) -> None:
     """Replace the provider adapter with a slow response for cancel/concurrency tests."""
     adapter = client.app.state.container.react_runtime._provider_adapter
 
-    async def slow_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def slow_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         await asyncio.sleep(delay_seconds)
         return ModelResponse(text="too late", status="completed", protocol="responses")
 

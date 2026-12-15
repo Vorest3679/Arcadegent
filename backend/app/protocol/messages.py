@@ -10,6 +10,7 @@ from app.session.models import RunStatus
 
 
 IntentType = Literal["search_nearby", "navigate", "search"]
+ThinkingEffortType = Literal["none", "medium"]
 ChatRoleType = Literal["user", "assistant", "tool"]
 ProviderType = Literal["amap", "tomtom", "geoapify", "google", "none"]
 ChatSessionStatusType = Literal["idle", "running", "completed", "failed"]
@@ -236,6 +237,9 @@ class ChatRequest(BaseModel):
     city_code: str | None = None
     county_code: str | None = None
     page_size: int = Field(default=5, ge=1, le=50)
+    # Session-level thinking mode for this and later turns; an omitted value
+    # keeps the stored choice and defaults to "medium" for a new session.
+    reasoning_effort: ThinkingEffortType | None = None
 
 
 class ChatResponse(BaseModel):
@@ -354,6 +358,8 @@ class ChatSessionDetailDto(BaseModel):
     client_location: ClientLocationContext | None = None
     destination: ArcadeShopSummaryDto | None = None
     view_payload: dict[str, Any] | None = None
+    # Restored thinking mode of the session ("medium" when never selected).
+    reasoning_effort: ThinkingEffortType = "medium"
     turn_count: int
     created_at: str
     updated_at: str

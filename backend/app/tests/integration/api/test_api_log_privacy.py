@@ -131,7 +131,7 @@ def test_chat_and_access_logs_exclude_payload_query_and_reply(tmp_path) -> None:
     client = _build_client(tmp_path)
     calls = 0
 
-    async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         nonlocal calls
         calls += 1
         if calls == 1:

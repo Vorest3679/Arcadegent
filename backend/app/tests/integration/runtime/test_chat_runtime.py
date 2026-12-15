@@ -52,7 +52,7 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
     def call(name, args):
         return ModelResponse(tool_calls=[ModelToolCall(f"{name}-{main_calls}-{worker_calls}", name, args)])
 
-    async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         nonlocal main_calls, worker_calls
         serialized_messages = json.dumps(messages, ensure_ascii=False)
         # System instructions never carry loaded skill bodies (append-only KV-cache invariant).
@@ -204,7 +204,7 @@ def test_chat_records_native_tool_round_trip(tmp_path: Path) -> None:
     captured_messages: list[list[dict[str, object]]] = []
     calls = {"count": 0}
 
-    async def fake_complete(*, instructions, messages, tools, runtime_hints=None):
+    async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
         captured_messages.append(messages)
         calls["count"] += 1
         if calls["count"] == 1:

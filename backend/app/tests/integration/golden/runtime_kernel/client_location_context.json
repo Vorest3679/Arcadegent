@@ -22,6 +22,7 @@
     "destination": null,
     "intent": "search_nearby",
     "last_error": null,
+    "reasoning_effort": "medium",
     "reply": "附近有 Gamma Arcade。",
     "route": null,
     "session_id": "<s1>",
@@ -135,6 +136,7 @@
           "client_id": "test-client",
           "context_updates": [
             "runtime_state.client_location has updated:{\"accuracy_m\":35,\"coord_system\":\"wgs84\",\"formatted_address\":\"北京市海淀区测试路 1 号\",\"lat\":39.9,\"lng\":116.3,\"region\":\"北京市 / 海淀区\"}",
+            "runtime_state.reasoning_effort has updated:\"medium\"",
             "runtime_state.request_filters has updated:{\"keyword\":\"Gamma\",\"province_code\":\"110000000000\"}"
           ],
           "county_code": null,
@@ -156,6 +158,7 @@
           "message": "附近有什么",
           "page_size": 5,
           "province_code": "110000000000",
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -212,6 +215,7 @@
       "_context_snapshots": {
         "conversation": {
           "client_location": "{\"accuracy_m\":35,\"coord_system\":\"wgs84\",\"formatted_address\":\"北京市海淀区测试路 1 号\",\"lat\":39.9,\"lng\":116.3,\"region\":\"北京市 / 海淀区\"}",
+          "reasoning_effort": "\"medium\"",
           "request_filters": "{\"keyword\":\"Gamma\",\"province_code\":\"110000000000\"}"
         }
       },
@@ -258,9 +262,11 @@
         "message": "附近有什么",
         "page_size": 5,
         "province_code": "110000000000",
+        "reasoning_effort": "medium",
         "session_id": "<s1>",
         "shop_id": null
       },
+      "reasoning_effort": "medium",
       "reply": "附近有 Gamma Arcade。",
       "usage_totals": {
         "cached_input_tokens": 0,

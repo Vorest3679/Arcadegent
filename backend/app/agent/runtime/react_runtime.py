@@ -61,6 +61,9 @@ class ReactRuntime(AgentKernel):
             message=request.message,
             request=request,
             request_payload=request.model_dump(mode="json"),
+            # ChatRunService resolves the session default; direct kernel users
+            # keep the agent's YAML default when no choice is carried.
+            reasoning_effort=request.reasoning_effort,
         )
         result = await self.run_turn(turn, events=events)
         return cast(ChatResponse, result.response)

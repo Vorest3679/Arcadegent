@@ -54,6 +54,7 @@
     },
     "intent": "navigate",
     "last_error": null,
+    "reasoning_effort": "medium",
     "reply": "步行路线已经规划完成。",
     "route": {
       "degraded": false,
@@ -725,6 +726,9 @@
         "payload": {
           "city_code": null,
           "client_id": "test-client",
+          "context_updates": [
+            "runtime_state.reasoning_effort has updated:\"medium\""
+          ],
           "county_code": null,
           "intent": null,
           "keyword": null,
@@ -732,6 +736,7 @@
           "message": "从起点走到 Gamma Arcade",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -1343,6 +1348,7 @@
       "_context_snapshots": {
         "conversation": {
           "last_route_endpoints": "{\"destination\":{\"coord_system\":\"gcj02\",\"lat\":39.905,\"lng\":116.32,\"precision\":\"approx\",\"source\":\"route\"},\"mode\":\"walking\",\"origin\":{\"coord_system\":\"gcj02\",\"lat\":39.9,\"lng\":116.3,\"precision\":\"approx\",\"source\":\"client\"},\"provider\":\"amap\"}",
+          "reasoning_effort": "\"medium\"",
           "route": "{\"degraded\":false,\"destination_id\":10,\"destination_name\":\"Gamma Arcade\",\"distance_m\":1350,\"duration_s\":960,\"mode\":\"walking\",\"provider\":\"amap\",\"route_kind\":\"provider\"}",
           "shop_details": "[{\"arcades\":[{\"quantity\":2,\"title_name\":\"CHUNITHM\"}],\"basic\":{\"address\":\"Test Address\",\"arcade_count\":1,\"city_name\":\"Beijing\",\"county_name\":\"Dongcheng\",\"id\":10,\"name\":\"Gamma Arcade\",\"province_name\":\"Beijing\"},\"id\":10}]"
         }
@@ -1597,6 +1603,7 @@
         "message": "从起点走到 Gamma Arcade",
         "page_size": 5,
         "province_code": null,
+        "reasoning_effort": "medium",
         "session_id": "<s1>",
         "shop_id": null
       },
@@ -1619,6 +1626,7 @@
         "provider": "amap"
       },
       "provider": "amap",
+      "reasoning_effort": "medium",
       "reply": "步行路线已经规划完成。",
       "usage_totals": {
         "cached_input_tokens": 0,

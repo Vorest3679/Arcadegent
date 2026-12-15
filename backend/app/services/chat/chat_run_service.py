@@ -13,9 +13,12 @@ from uuid import uuid4
 
 from app.agent.runtime.react_runtime import ReactRuntime
 from app.agent.runtime.session_state import (
+    DEFAULT_REASONING_EFFORT,
     AgentSessionState,
     SessionOwnershipError,
     ensure_working_memory_shape,
+    reasoning_effort_from_memory,
+    set_reasoning_effort,
 )
 from app.infra.db.protocols import SessionStateRepository
 from app.infra.observability.logger import get_logger, log_ref
@@ -129,10 +132,21 @@ class ChatRunService:
         state.last_error = None
         state.updated_at = _utc_now_iso()
         state.working_memory = ensure_working_memory_shape(state.working_memory)
+        # Persist the thinking choice before dispatch returns so the session
+        # detail (and a concurrent reload) already exposes the new mode. An
+        # omitted value means "keep the stored choice", then the chat default.
+        effort = (
+            request.reasoning_effort
+            or reasoning_effort_from_memory(state.working_memory)
+            or DEFAULT_REASONING_EFFORT
+        )
+        set_reasoning_effort(state.working_memory, effort)
         self._session_store.save_session(state)
         if request.session_id == session_id:
-            return request
-        return request.model_copy(update={"session_id": session_id})
+            return request.model_copy(update={"reasoning_effort": effort})
+        return request.model_copy(
+            update={"session_id": session_id, "reasoning_effort": effort}
+        )
 
     def _executor(self, request: ChatRequest):
         async def execute(context: RunContext) -> ChatResponse:

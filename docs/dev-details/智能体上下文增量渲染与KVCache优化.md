@@ -98,15 +98,17 @@ OpenAI 与 DeepSeek 的 Chat Completions 及 Responses API 均严格禁止**没�
 | 触发源 | 固化位置 | 模型组装方式 | 兼容保证 |
 | --- | --- | --- | --- |
 | 工具调用（`db_query_tool`、`route_plan_tool`、`invoke_worker`、MCP 等） | 该条合法 `role="tool"` turn 的 `payload["context_updates"]` | 附在裁剪后的 `tool` 内容末尾（位于 8,192 字符裁剪之后，避免被截断） | `turn.content` 保持纯 JSON，`evaluate/scoring.py` 解析零受影响 |
-| 外界环境（`client_location`、`request_filters`）与 worker fork 初始状态 | 触发它的 `role="user"` turn 的 `payload["context_updates"]` | 附在该条 `user` 消息前部 | `turn.content` 保持原始用户输入，前端聊天气泡与会话详情零污染 |
+| 外界环境（`client_location`、`request_filters`）、会话思考模式（`reasoning_effort`）与 worker fork 初始状态 | 触发它的 `role="user"` turn 的 `payload["context_updates"]` | 附在该条 `user` 消息前部 | `turn.content` 保持原始用户输入，前端聊天气泡与会话详情零污染 |
 
 增量一经写入 `turn.payload["context_updates"]` 即永久冻结；后续所有 step 与 turn 回放该位置时逐字节一致。
+
+会话思考模式由 `AgentKernel` 的合并快照补充到 domain 快照中：`ChatRunService` 在 run 开始前把 `none|medium` 写入 `working_memory.reasoning_effort`，内核读取后同时用于主 Agent、worker 与 `ContextRenderer` 的 `runtime_state.reasoning_effort`。用户切换模式时，renderer 自动输出一条 `runtime_state.reasoning_effort has updated:"<value>"`，无需改写历史消息；Provider 适配层再将其映射为 DeepSeek 的 `thinking` + `reasoning_effort` 或 Responses API 的 `reasoning.effort`。
 
 ### 3. 主/子 Agent 隔离与初始 `runtime_state` Fork
 
 - **Prompt 彻底隔离**：`main_agent`、`search_worker`、`navigation_worker` 各自仅加载 `base_prompt` + 自己的 `subagent_prompt` + 自己可见的静态 `skills` 目录，各自跨会话共享全局静态前缀。
 - **子 Agent 初始状态 Fork（`ContextRenderer.fork_for_worker`）**：
-  - `WorkerRunner` 挂载子 Agent 时，在 `on_worker_mount` 复制父级工作记忆快照后，调用 `fork_for_worker` 生成子 Agent 初始 `runtime_state`（例如 `client_location`、`request_filters`、`shop_details`、`last_route_endpoints`，并过滤掉过期 `route` 要求 worker 重新规划），写入子 Agent 初始 `user` task turn 的 `payload["context_updates"]`，同时把子 Agent 的渲染游标初始化为这份快照。
+  - `WorkerRunner` 挂载子 Agent 时，在 `on_worker_mount` 复制父级工作记忆快照后，调用 `fork_for_worker` 生成子 Agent 初始 `runtime_state`（例如 `client_location`、`request_filters`、`shop_details`、`last_route_endpoints` 与会话思考模式 `reasoning_effort`，并过滤掉过期 `route` 要求 worker 重新规划），写入子 Agent 初始 `user` task turn 的 `payload["context_updates"]`，同时把子 Agent 的渲染游标初始化为这份快照。
   - 子 Agent 后续 step 仅对自身工具调用产生的新增变化输出增量，绝不重复已 fork 的键。
   - 子 Agent commit 回主 Agent 后，主 Agent 拿调用 worker 前的游标与回流后的新快照做 diff，仅在 `invoke_worker` 的 `tool` 消息末尾追加真正变化的键（例如 `shop_details`、`route`、`last_route_endpoints`），父级未变的 `client_location` 绝不重发。
 

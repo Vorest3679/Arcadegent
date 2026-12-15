@@ -10,6 +10,7 @@
     "destination": null,
     "intent": "search",
     "last_error": null,
+    "reasoning_effort": "medium",
     "reply": "第一段，第二段。",
     "route": null,
     "session_id": "<s1>",
@@ -131,6 +132,9 @@
         "payload": {
           "city_code": null,
           "client_id": "test-client",
+          "context_updates": [
+            "runtime_state.reasoning_effort has updated:\"medium\""
+          ],
           "county_code": null,
           "intent": null,
           "keyword": null,
@@ -138,6 +142,7 @@
           "message": "find Gamma",
           "page_size": 5,
           "province_code": null,
+          "reasoning_effort": "medium",
           "session_id": "<s1>",
           "shop_id": null
         },
@@ -192,7 +197,9 @@
     ],
     "working_memory": {
       "_context_snapshots": {
-        "conversation": {}
+        "conversation": {
+          "reasoning_effort": "\"medium\""
+        }
       },
       "artifacts": {},
       "keyword": "Gamma",
@@ -206,9 +213,11 @@
         "message": "find Gamma",
         "page_size": 5,
         "province_code": null,
+        "reasoning_effort": "medium",
         "session_id": "<s1>",
         "shop_id": null
       },
+      "reasoning_effort": "medium",
       "reply": "第一段，第二段。",
       "usage_totals": {
         "cached_input_tokens": 0,

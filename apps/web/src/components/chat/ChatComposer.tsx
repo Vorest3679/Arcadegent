@@ -5,12 +5,13 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { ArrowUp, Keyboard, Loader2, Mic } from "lucide-react";
+import { ArrowUp, Brain, BrainOff, Keyboard, Loader2, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useVoiceComposer } from "@/hooks/useVoiceComposer";
 import type { VoiceInput } from "@/hooks/useVoiceInput";
 import { useAppStore } from "@/stores/appStore";
+import { useSessionStore } from "@/stores/sessionStore";
 
 export const CHAT_PLACEHOLDER = "尽管问机厅相关问题";
 
@@ -79,6 +80,9 @@ export function ChatComposer({ busy, sending, onSubmit }: {
 }) {
   const inputValue = useAppStore((state) => state.inputValue);
   const setInputValue = useAppStore((state) => state.setInputValue);
+  const reasoningEffort = useSessionStore((state) => state.reasoningEffort);
+  const setReasoningEffort = useSessionStore((state) => state.setReasoningEffort);
+  const thinkingEnabled = reasoningEffort !== "none";
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const voiceButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -233,6 +237,24 @@ export function ChatComposer({ busy, sending, onSubmit }: {
             className="max-h-42 min-h-11 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base shadow-none focus-visible:ring-0 md:text-[0.95rem]"
           />
         )}
+        <Button
+          type="button"
+          size="icon"
+          variant={thinkingEnabled ? "secondary" : "ghost"}
+          aria-label="思考模式"
+          aria-pressed={thinkingEnabled}
+          title={thinkingEnabled ? "关闭思考模式" : "开启思考模式"}
+          data-testid="thinking-toggle"
+          className="size-11 shrink-0 rounded-xl"
+          disabled={busy}
+          onClick={() => setReasoningEffort(thinkingEnabled ? "none" : "medium")}
+        >
+          {thinkingEnabled ? (
+            <Brain className="size-5" aria-hidden="true" />
+          ) : (
+            <BrainOff className="size-5" aria-hidden="true" />
+          )}
+        </Button>
         {!configLoaded || speechEnabled ? (
           <Button
             type="button"
