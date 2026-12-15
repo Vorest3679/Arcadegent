@@ -12,16 +12,44 @@ import json
 from typing import Any
 
 from app.agent.tools.mcp.client_manager import MCPClientManager
-from app.agent.tools.mcp.discovery import coerce_str
+from app.agent.tools.mcp.discovery import coerce_str, redact_urls_in_text, sanitize_mcp_error
 from app.agent.tools.mcp.models import MCPExecutionResult, MCPServerConfig, MCPToolDescriptor
 
 
-def _serialize_json_safe(value: Any) -> Any:
-    try:
-        json.dumps(value, ensure_ascii=False)
+MAX_MCP_RESULT_DEPTH = 12
+MAX_MCP_RESULT_ITEMS = 200
+MAX_MCP_RESULT_TEXT_CHARS = 16_000
+
+
+def _bound_json_value(value: Any, *, depth: int = 0) -> Any:
+    if depth >= MAX_MCP_RESULT_DEPTH:
+        return "<truncated>"
+    if value is None or isinstance(value, (bool, int, float)):
         return value
+    if isinstance(value, str):
+        if len(value) <= MAX_MCP_RESULT_TEXT_CHARS:
+            return value
+        return value[:MAX_MCP_RESULT_TEXT_CHARS] + "...[truncated]"
+    if isinstance(value, list):
+        return [_bound_json_value(item, depth=depth + 1) for item in value[:MAX_MCP_RESULT_ITEMS]]
+    if isinstance(value, dict):
+        bounded: dict[str, Any] = {}
+        for index, (k, v) in enumerate(value.items()):
+            if index >= MAX_MCP_RESULT_ITEMS:
+                break
+            bounded[str(k)[:256]] = _bound_json_value(v, depth=depth + 1)
+        return bounded
+    text = str(value)
+    return text if len(text) <= MAX_MCP_RESULT_TEXT_CHARS else text[:MAX_MCP_RESULT_TEXT_CHARS] + "...[truncated]"
+
+
+def _serialize_json_safe(value: Any) -> Any:
+    bounded = _bound_json_value(value)
+    try:
+        json.dumps(bounded, ensure_ascii=False)
+        return bounded
     except TypeError:
-        return str(value)
+        return _bound_json_value(str(bounded))
 
 
 def _serialize_content_block(block: Any) -> dict[str, Any]:
@@ -29,16 +57,16 @@ def _serialize_content_block(block: Any) -> dict[str, Any]:
         try:
             dumped = block.model_dump(mode="json")  # type: ignore[attr-defined]
             if isinstance(dumped, dict):
-                return dumped
+                return _bound_json_value(dumped)
         except Exception:
             pass
     block_type = getattr(block, "type", None)
     text = getattr(block, "text", None)
     payload: dict[str, Any] = {"type": block_type or type(block).__name__}
     if isinstance(text, str):
-        payload["text"] = text
+        payload["text"] = _bound_json_value(text)
     else:
-        payload["value"] = str(block)
+        payload["value"] = _bound_json_value(str(block))
     return payload
 
 
@@ -83,7 +111,7 @@ class MCPDispatcher:
                 arguments=raw_arguments,
             )
         except Exception as exc:
-            message = str(exc)
+            message = sanitize_mcp_error(exc)
             return MCPExecutionResult(
                 status="failed",
                 output={"error": {"type": "runtime_error", "message": message}},
@@ -104,11 +132,12 @@ class MCPDispatcher:
         }
 
         if is_error:
-            message = (
+            raw_message = (
                 _extract_text_from_content(content)
                 or coerce_str(payload.get("data"))
                 or f"mcp tool '{descriptor.remote_name}' returned is_error=true"
             )
+            message = redact_urls_in_text(raw_message)
             payload["error"] = {"type": "runtime_error", "message": message}
             return MCPExecutionResult(status="failed", output=payload, error_message=message)
         return MCPExecutionResult(status="completed", output=payload)

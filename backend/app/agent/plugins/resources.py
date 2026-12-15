@@ -9,7 +9,7 @@ gateway. Paths are host-internal and never appear in plugin errors.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import cast
 
@@ -119,15 +119,26 @@ def build_plugin_mcp_servers(
     resources: Mapping[str, PluginResources],
     *,
     default_timeout_seconds: float,
+    trusted: Collection[str] = (),
+    allow_untrusted_stdio: bool = False,
 ) -> list[MCPServerConfig]:
     """Build MCP server configs from plugin directories, expanding config placeholders.
 
-    Server names stay globally unique. Errors name the plugin and a stable code
-    only: server files may contain secrets or host paths.
+    Untrusted plugins are restricted to remote transports unless
+    ``allow_untrusted_stdio`` is explicitly enabled by the host. Server names
+    stay globally unique; errors name the plugin and a stable code only.
     """
+    trusted_set = frozenset(trusted)
     owned: dict[str, tuple[str, MCPServerConfig]] = {}
     for name, item in resources.items():
-        for server in _plugin_mcp_servers(name, configs[name], item, default_timeout_seconds):
+        allow_stdio = (name in trusted_set) or allow_untrusted_stdio
+        for server in _plugin_mcp_servers(
+            name,
+            configs[name],
+            item,
+            default_timeout_seconds,
+            allow_stdio=allow_stdio,
+        ):
             # One lookup claims the name; the same name from any other file,
             # in this plugin or another, is a conflict.
             owner, claimed = owned.setdefault(server.name, (name, server))
@@ -141,6 +152,8 @@ def _plugin_mcp_servers(
     config: PluginConfig,
     resources: PluginResources,
     default_timeout_seconds: float,
+    *,
+    allow_stdio: bool,
 ) -> list[MCPServerConfig]:
     """Every server in one plugin's directories, in directory order."""
     placeholders = config_placeholders(config)
@@ -152,9 +165,12 @@ def _plugin_mcp_servers(
                 config_dir=directory,
                 default_timeout_seconds=default_timeout_seconds,
                 placeholders=placeholders,
+                allow_stdio=allow_stdio,
             )
         ]
     except ValueError as exc:
+        if str(exc).startswith("mcp_stdio_disallowed:"):
+            raise PluginError(f"plugin:{name}:stdio_mcp_disallowed") from exc
         raise PluginError(f"plugin:{name}:invalid_mcp_servers") from exc
 
 

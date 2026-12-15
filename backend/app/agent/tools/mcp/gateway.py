@@ -27,7 +27,8 @@ from app.agent.tools.mcp.discovery import (
     discover_tools,
     infer_source_type,
     local_tool_name,
-    mask_url,
+    public_url_origin,
+    sanitize_mcp_error,
     utc_now_iso,
 )
 from app.agent.tools.mcp.dispatcher import MCPDispatcher
@@ -172,7 +173,12 @@ def _load_server_configs_from_directory(config_dir: Path) -> dict[str, Any]:
     return merged
 
 
-def _normalize_server_payload(server_name: str, raw_payload: Any) -> dict[str, Any]:
+def _normalize_server_payload(
+    server_name: str,
+    raw_payload: Any,
+    *,
+    allow_stdio: bool = True,
+) -> dict[str, Any]:
     if not isinstance(raw_payload, dict):
         raise ValueError(f"mcp server '{server_name}' config must be an object")
 
@@ -183,6 +189,9 @@ def _normalize_server_payload(server_name: str, raw_payload: Any) -> dict[str, A
         payload["transport"] = transport_type
     if "url" not in payload and "command" not in payload:
         raise ValueError(f"mcp server '{server_name}' must define either 'url' or 'command'")
+    is_stdio = "command" in payload or payload.get("transport") == "stdio"
+    if is_stdio and not allow_stdio:
+        raise ValueError(f"mcp_stdio_disallowed:{server_name}")
     return payload
 
 
@@ -213,6 +222,7 @@ def build_mcp_server_configs(
     config_dir: str | Path | None = None,
     default_timeout_seconds: float = 10.0,
     placeholders: Mapping[str, str] | None = None,
+    allow_stdio: bool = True,
 ) -> list[MCPServerConfig]:
     """Build runtime server configs from standard MCP JSON objects or directories.
 
@@ -241,7 +251,11 @@ def build_mcp_server_configs(
         if not name:
             raise ValueError("mcp server name must not be empty")
 
-        payload = _normalize_server_payload(name, _expand_placeholders(raw_payload, placeholders or {}))
+        payload = _normalize_server_payload(
+            name,
+            _expand_placeholders(raw_payload, placeholders or {}),
+            allow_stdio=allow_stdio,
+        )
         enabled = _coerce_bool(payload.pop("enabled", True), default=True)
         if "disabled" in payload:
             enabled = not _coerce_bool(payload.pop("disabled"), default=False)
@@ -285,7 +299,7 @@ class MCPToolGateway:
             item.name: MCPServerState(
                 enabled=item.enabled,
                 configured=bool(item.enabled and item.source is not None),
-                url=mask_url(item.url),
+                url=public_url_origin(item.url),
                 source_type=item.source_type or infer_source_type(item.source),
             )
             for item in (servers or [])
@@ -321,7 +335,7 @@ class MCPToolGateway:
             state.selected_tools = {}
             state.last_error = None
             state.discovered = False
-            state.url = mask_url(config.url)
+            state.url = public_url_origin(config.url)
             state.source_type = config.source_type or infer_source_type(config.source)
 
             if not config.enabled:
@@ -348,7 +362,7 @@ class MCPToolGateway:
                     len(state.selected_tools),
                 )
             except Exception as exc:  # pragma: no cover - exercised by integration/network failures
-                state.last_error = str(exc)
+                state.last_error = sanitize_mcp_error(exc)
                 logger.warning(
                     "mcp.discovery.failed server_ref=%s source_type=%s exception_type=%s",
                     log_ref(server_name),

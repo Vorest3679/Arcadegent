@@ -51,7 +51,11 @@ def _resolve_path(value: Path, info: ValidationInfo) -> Path:
     base_dir = (info.context or {}).get("base_dir")
     if base_dir is None:
         raise ValueError("relative_path_requires_base_dir")
-    return (Path(base_dir) / value).resolve()
+    base_resolved = Path(base_dir).resolve()
+    resolved = (base_resolved / value).resolve()
+    if not resolved.is_relative_to(base_resolved):
+        raise ValueError("path_escapes_base_dir")
+    return resolved
 
 
 # A path field; relative values are anchored to the plugins file's directory.

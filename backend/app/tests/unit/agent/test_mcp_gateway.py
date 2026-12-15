@@ -190,7 +190,7 @@ def test_mcp_gateway_reports_discovery_failure_without_crashing() -> None:
     assert health["enabled"] is True
     assert health["discovered_tool_count"] == 0
     assert health["servers"]["amap"]["discovered"] is False
-    assert "fastmcp" in (health["servers"]["amap"]["last_error"] or "")
+    assert health["servers"]["amap"]["last_error"] == "mcp_error:ImportError"
 
 
 @pytest.mark.requires_mcp

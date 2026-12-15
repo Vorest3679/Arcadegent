@@ -19,6 +19,16 @@ class OpenAICompatibleConfig:
     max_tokens: int
 
 
+class _NoRedirectHandler(request.HTTPRedirectHandler):
+    """Refuse HTTP redirects so Authorization headers are never forwarded cross-origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise error.HTTPError(req.full_url, code, "redirects_disabled", headers, fp)
+
+
+_NO_REDIRECT_OPENER = request.build_opener(_NoRedirectHandler)
+
+
 class OpenAICompatibleClient:
     """Minimal sync client for `/v1/chat/completions` compatible providers."""
 
@@ -51,7 +61,7 @@ class OpenAICompatibleClient:
 
         req = request.Request(endpoint, data=body, headers=headers, method="POST")
         try:
-            with request.urlopen(req, timeout=self._config.timeout_seconds) as resp:
+            with _NO_REDIRECT_OPENER.open(req, timeout=self._config.timeout_seconds) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
         except (error.URLError, error.HTTPError, TimeoutError):
             return None
