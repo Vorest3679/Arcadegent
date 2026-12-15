@@ -75,6 +75,31 @@ class RunManager:
         task.add_done_callback(lambda done: self._on_task_done(context, done))
         return self._runs[context.run_id]
 
+    def accept_inline(
+        self,
+        session_id: str,
+        *,
+        on_terminal: TerminalHook | None = None,
+    ) -> tuple[RunContext, RunRecord]:
+        """Reserve ``session_id`` for an inline run so callers can release outer locks before executing."""
+        context = self._accept(session_id, on_terminal)
+        # Keep the record: once finished, a next run may replace the registry entry.
+        record = self._runs[context.run_id]
+        current_task = asyncio.current_task()
+        if current_task is not None:
+            self._tasks[context.run_id] = current_task
+        return context, record
+
+    async def execute_inline(
+        self,
+        context: RunContext,
+        record: RunRecord,
+        executor: RunExecutor,
+    ) -> tuple[Any, RunRecord]:
+        """Run a previously accepted inline execution to completion."""
+        result = await self._execute(context, executor)
+        return result, record
+
     async def run_inline(
         self,
         session_id: str,
@@ -83,14 +108,8 @@ class RunManager:
         on_terminal: TerminalHook | None = None,
     ) -> tuple[Any, RunRecord]:
         """Run ``executor`` in the caller's task with the same lifecycle as dispatch."""
-        context = self._accept(session_id, on_terminal)
-        # Keep the record: once finished, a next run may replace the registry entry.
-        record = self._runs[context.run_id]
-        current_task = asyncio.current_task()
-        if current_task is not None:
-            self._tasks[context.run_id] = current_task
-        result = await self._execute(context, executor)
-        return result, record
+        context, record = self.accept_inline(session_id, on_terminal=on_terminal)
+        return await self.execute_inline(context, record, executor)
 
     # -- cancel / drain -----------------------------------------------------
     async def cancel(self, session_id: str, run_id: str, *, reason: str) -> RunRecord:

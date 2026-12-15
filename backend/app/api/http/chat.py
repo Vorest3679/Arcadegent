@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from ipaddress import ip_address
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field
 
 from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipError
+from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
+from app.api.request_ip import extract_source_ip
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_ref
 from app.protocol.messages import (
@@ -23,6 +23,7 @@ from app.protocol.messages import (
 )
 from app.services.chat.chat_rate_limit import ChatRateLimitExceeded
 from app.services.chat.chat_session_detail import normalize_intent
+from app.services.security.rate_limit import RateLimitExceeded
 from app.session.models import (
     RunConflictError,
     RunNotFoundError,
@@ -38,9 +39,21 @@ CANCEL_REASON = "实时连接中断，当前请求已停止；再次输入会继
 
 
 class ChatSubmissionRequest(ChatRequest):
-    """HTTP submissions require an identity; internal runtime calls may omit it."""
+    """HTTP chat submission payload; server-verified cookie determines the owner."""
 
-    client_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+    session_id: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN
+    )
+    # Kept optional for backward payload compatibility, never trusted for ownership.
+    client_id: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN
+    )
+
+
+class ChatIdentityResponse(BaseModel):
+    """Confirmation that the browser now holds a signed HttpOnly identity cookie."""
+
+    authenticated: bool = True
 
 
 class ChatSessionPinRequest(BaseModel):
@@ -49,23 +62,25 @@ class ChatSessionPinRequest(BaseModel):
     pinned: bool
 
 
-def _limit_chat(request: ChatSubmissionRequest, http_request: Request, container: AppContainer) -> None:
-    # Uvicorn resolves forwarding headers only for explicitly trusted proxies.
-    # Never read X-Forwarded-For/X-Real-IP directly from user-controlled headers.
-    if http_request.client is None:
-        raise HTTPException(status_code=400, detail="无法确定请求来源 IP")
-    source_ip = http_request.client.host
+def _limit_chat(client_id: str, http_request: Request, container: AppContainer) -> None:
+    source_ip = extract_source_ip(http_request)
     try:
-        address = ip_address(source_ip)
-        source_ip = str(getattr(address, "ipv4_mapped", None) or address)
-    except ValueError:
-        # ASGI test transports and Unix sockets may use a non-IP peer name.
-        pass
-    try:
-        container.chat_rate_limiter.acquire(client_id=request.client_id, source_ip=source_ip)
+        container.chat_rate_limiter.acquire(client_id=client_id, source_ip=source_ip)
     except ChatRateLimitExceeded as exc:
         raise HTTPException(
             status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}
+        ) from exc
+
+
+def _limit_sliding(limiter, http_request: Request) -> None:
+    source_ip = extract_source_ip(http_request)
+    try:
+        limiter.acquire(source_ip)
+    except RateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=exc.detail,
+            headers={"Retry-After": str(exc.retry_after)},
         ) from exc
 
 
@@ -101,32 +116,49 @@ def _to_detail(state: AgentSessionState, *, container: AppContainer) -> ChatSess
     )
 
 
+@router.post("/chat/identity", response_model=ChatIdentityResponse)
+def issue_chat_identity(
+    http_request: Request,
+    response: Response,
+    container: AppContainer = Depends(get_container),
+) -> ChatIdentityResponse:
+    """Issue (or retain) a server-signed HttpOnly identity cookie for this browser."""
+    _limit_sliding(container.identity_rate_limiter, http_request)
+    client_id = container.client_identity.extract_client_id(http_request)
+    if client_id is None:
+        client_id = container.client_identity.mint_client_id()
+    container.client_identity.set_cookie(response, client_id, request=http_request)
+    return ChatIdentityResponse(authenticated=True)
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatSubmissionRequest,
     http_request: Request,
     container: AppContainer = Depends(get_container),
 ) -> ChatResponse:
-    _limit_chat(request, http_request, container)
+    client_id = container.client_identity.require_client_id(http_request)
+    scoped_request = request.model_copy(update={"client_id": client_id})
+    _limit_chat(client_id, http_request, container)
     logger.info(
         "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s",
-        log_ref(request.session_id),
-        request.intent or "auto",
-        request.page_size,
-        len(request.message),
+        log_ref(scoped_request.session_id),
+        scoped_request.intent or "auto",
+        scoped_request.page_size,
+        len(scoped_request.message),
     )
     try:
-        response, record = await container.chat_runs.run(request)
+        chat_response, record = await container.chat_runs.run(scoped_request)
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
-    response = response.model_copy(update={"run_id": record.run_id})
+    chat_response = chat_response.model_copy(update={"run_id": record.run_id})
     logger.info(
         "api.chat.response session_ref=%s intent=%s shops=%s",
-        log_ref(response.session_id),
-        response.intent,
-        len(response.shops),
+        log_ref(chat_response.session_id),
+        chat_response.intent,
+        len(chat_response.shops),
     )
-    return response
+    return chat_response
 
 
 @router.post(
@@ -139,16 +171,18 @@ async def dispatch_chat_session(
     http_request: Request,
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDispatchDto:
-    _limit_chat(request, http_request, container)
+    client_id = container.client_identity.require_client_id(http_request)
+    scoped_request = request.model_copy(update={"client_id": client_id})
+    _limit_chat(client_id, http_request, container)
     logger.info(
         "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s",
-        log_ref(request.session_id),
-        request.intent or "auto",
-        request.page_size,
-        len(request.message),
+        log_ref(scoped_request.session_id),
+        scoped_request.intent or "auto",
+        scoped_request.page_size,
+        len(scoped_request.message),
     )
     try:
-        _normalized, record = await container.chat_runs.dispatch(request)
+        _normalized, record = await container.chat_runs.dispatch(scoped_request)
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
     return ChatSessionDispatchDto(session_id=record.session_id, run_id=record.run_id, status="running")
@@ -156,38 +190,46 @@ async def dispatch_chat_session(
 
 @router.post("/chat/sessions/{session_id}/runs/{run_id}/cancel", response_model=ChatSessionDetailDto)
 async def cancel_chat_session(
-    session_id: str,
-    run_id: str = Path(min_length=1, max_length=64),
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDetailDto:
-    session = container.session_store.get_session(session_id, client_id=client_id)
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
+    session = await asyncio.to_thread(
+        container.session_store.get_session, session_id, client_id=client_id
+    )
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
     try:
         await container.chat_runs.cancel(session_id, run_id=run_id, reason=CANCEL_REASON)
     except SessionError as exc:
         raise _http_error(exc) from exc
-    updated = container.session_store.get_session(session_id, client_id=client_id)
+    updated = await asyncio.to_thread(
+        container.session_store.get_session, session_id, client_id=client_id
+    )
     # The DTO mapping may geocode rows; keep it off the event loop.
     return await asyncio.to_thread(_to_detail, updated or session, container=container)
 
 
 @router.get("/chat/sessions", response_model=list[ChatSessionSummaryDto])
 def list_chat_sessions(
+    http_request: Request,
     limit: int = Query(default=40, ge=1, le=200),
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
     container: AppContainer = Depends(get_container),
 ) -> list[ChatSessionSummaryDto]:
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
     records = container.session_store.list_session_summaries(limit=limit, client_id=client_id)
     summaries: list[ChatSessionSummaryDto] = []
     for record in records:
-        status = _live_status(record.session_id, record.status, container=container)
-        if record.turn_count == 0 and status != "running":
+        status_label = _live_status(record.session_id, record.status, container=container)
+        if record.turn_count == 0 and status_label != "running":
             continue
         summaries.append(
             ChatSessionSummaryDto.model_validate(
-                {**record.model_dump(), "intent": normalize_intent(record.intent), "status": status}
+                {**record.model_dump(), "intent": normalize_intent(record.intent), "status": status_label}
             )
         )
     return summaries
@@ -195,10 +237,12 @@ def list_chat_sessions(
 
 @router.get("/chat/sessions/{session_id}", response_model=ChatSessionDetailDto)
 def get_chat_session(
-    session_id: str,
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDetailDto:
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
     session = container.session_store.get_session_for_display(session_id, client_id=client_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
@@ -206,31 +250,32 @@ def get_chat_session(
 
 
 @router.delete("/chat/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_chat_session(
-    session_id: str,
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
+async def delete_chat_session(
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> Response:
-    if container.run_manager.is_active(session_id):
-        # Only here is a full read needed: a foreign session must stay a 404, not a 409.
-        if container.session_store.get_session(session_id, client_id=client_id) is None:
-            raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
-        raise HTTPException(status_code=409, detail=f"session '{session_id}' is currently running")
-    deleted = container.session_store.delete_session(session_id, client_id=client_id)
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
+    try:
+        deleted = await container.chat_runs.delete_session(session_id, client_id=client_id)
+    except (SessionError, SessionOwnershipError) as exc:
+        raise _http_error(exc) from exc
     if not deleted:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
-    container.run_manager.forget(session_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/chat/sessions/{session_id}/pin", response_model=ChatSessionSummaryDto)
 def pin_chat_session(
-    session_id: str,
+    http_request: Request,
     request: ChatSessionPinRequest,
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionSummaryDto:
     """Pin a history session to the top of the list, or clear its pin."""
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
     record = container.session_store.set_session_pinned(
         session_id, pinned=request.pinned, client_id=client_id
     )

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall
 from backend.app.tests.integration.support._api_test_support import (
+    _authenticate_client,
     _build_client,
     _stub_provider_adapter,
     _wait_for_session_status,
@@ -57,6 +58,7 @@ def _run_round(client, session_id: str, message: str) -> dict:
 
 def test_detail_returns_intermediate_text_and_tool_steps_on_the_user_turn(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     _two_step_provider(client)
 
     detail = _run_round(client, "s_steps1", "find Gamma")
@@ -93,6 +95,7 @@ def test_detail_returns_intermediate_text_and_tool_steps_on_the_user_turn(tmp_pa
 
 def test_steps_are_attached_to_the_round_that_produced_them(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _two_step_provider(client)
     _run_round(client, "s_steps3", "find Gamma")
     _two_step_provider(client)  # reset call counters for the second round
@@ -109,6 +112,7 @@ def test_steps_are_attached_to_the_round_that_produced_them(tmp_path: Path, chat
 
 def test_round_without_tools_has_no_steps(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client, reply="直接回答。")
 
     detail = _run_round(client, "s_steps4", "你好")

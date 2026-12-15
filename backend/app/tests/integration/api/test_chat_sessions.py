@@ -7,6 +7,7 @@ from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from backend.app.tests.integration.support._api_test_support import (
     InMemorySessionStateRepository,
+    _authenticate_client,
     _build_client,
     _slow_provider,
     _stub_provider_adapter,
@@ -30,6 +31,7 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
     fake_store.seed(
         AgentSessionState(
             session_id="legacy-session",
+            client_id="legacy-owner",
             turn_index=1,
             intent="navigate",
             status="completed",
@@ -53,6 +55,7 @@ def test_chat_session_detail_supports_legacy_route_payload(tmp_path: Path) -> No
         )
     )
     client = _build_client(tmp_path, session_store=fake_store)
+    _authenticate_client(client, "legacy-owner")
 
     resp = client.get("/api/chat/sessions/legacy-session")
 
@@ -70,6 +73,7 @@ def test_session_list_exposes_artifact_shop_search_index(tmp_path: Path) -> None
     store.seed(
         AgentSessionState(
             session_id="s_artifacts",
+            client_id="artifact-owner",
             status="completed",
             turns=[
                 AgentTurn(role="user", content="星极怎么走"),
@@ -88,6 +92,7 @@ def test_session_list_exposes_artifact_shop_search_index(tmp_path: Path) -> None
         )
     )
     client = _build_client(tmp_path, session_store=store)
+    _authenticate_client(client, "artifact-owner")
 
     response = client.get("/api/chat/sessions")
 
@@ -100,6 +105,7 @@ def test_session_list_exposes_artifact_shop_search_index(tmp_path: Path) -> None
 
 def test_chat_reuses_session_context(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client)
 
     first_resp = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma", "page_size": 3})
@@ -143,6 +149,7 @@ def test_chat_reuses_session_context(tmp_path: Path, chat_clock) -> None:
 
 def test_chat_session_persists_thinking_effort_and_renders_updates(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     efforts: list[str | None] = []
 
     async def fake_complete(**kwargs):
@@ -157,7 +164,7 @@ def test_chat_session_persists_thinking_effort_and_renders_updates(tmp_path: Pat
     session_id = first.json()["session_id"]
     detail = client.get(f"/api/chat/sessions/{session_id}").json()
     assert detail["reasoning_effort"] == "medium"
-    state = client.app.state.container.session_store.get_session(session_id)
+    state = client.app.state.container.session_store.get_session(session_id, client_id="test-client")
     assert state is not None
     assert state.working_memory["reasoning_effort"] == "medium"
     assert any(
@@ -181,7 +188,7 @@ def test_chat_session_persists_thinking_effort_and_renders_updates(tmp_path: Pat
     assert second.status_code == 200
     detail = client.get(f"/api/chat/sessions/{session_id}").json()
     assert detail["reasoning_effort"] == "none"
-    state = client.app.state.container.session_store.get_session(session_id)
+    state = client.app.state.container.session_store.get_session(session_id, client_id="test-client")
     assert state is not None
     assert state.working_memory["reasoning_effort"] == "none"
     latest_user_turn = [turn for turn in state.turns if turn.role == "user"][-1]
@@ -203,10 +210,11 @@ def test_chat_session_persists_thinking_effort_and_renders_updates(tmp_path: Pat
 
 def test_chat_rejects_unknown_thinking_effort(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
 
     response = client.post(
         "/api/chat",
-        json={"client_id": "test-client", "message": "你好", "reasoning_effort": "high"},
+        json={"message": "你好", "reasoning_effort": "high"},
     )
 
     assert response.status_code == 422
@@ -215,60 +223,57 @@ def test_chat_rejects_unknown_thinking_effort(tmp_path: Path) -> None:
 def test_chat_sessions_are_scoped_by_client_id(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
 
+    _authenticate_client(client, "client-a")
     first_resp = client.post(
         "/api/chat",
-        json={"client_id": "client-a", "message": "find Gamma", "page_size": 3},
+        json={"message": "find Gamma", "page_size": 3},
     )
     assert first_resp.status_code == 200
     first_session_id = first_resp.json()["session_id"]
 
     chat_clock.advance()  # Pass the submission cooldown without sleeping.
+    _authenticate_client(client, "client-b")
     second_resp = client.post(
         "/api/chat",
-        json={"client_id": "client-b", "message": "find Gamma", "page_size": 3},
+        json={"message": "find Gamma", "page_size": 3},
     )
     assert second_resp.status_code == 200
     second_session_id = second_resp.json()["session_id"]
 
-    first_list_resp = client.get("/api/chat/sessions", params={"client_id": "client-a"})
+    _authenticate_client(client, "client-a")
+    first_list_resp = client.get("/api/chat/sessions")
     assert first_list_resp.status_code == 200
     assert [row["session_id"] for row in first_list_resp.json()] == [first_session_id]
 
-    second_list_resp = client.get("/api/chat/sessions", params={"client_id": "client-b"})
+    _authenticate_client(client, "client-b")
+    second_list_resp = client.get("/api/chat/sessions")
     assert second_list_resp.status_code == 200
     assert [row["session_id"] for row in second_list_resp.json()] == [second_session_id]
 
-    wrong_detail_resp = client.get(
-        f"/api/chat/sessions/{first_session_id}",
-        params={"client_id": "client-b"},
-    )
+    wrong_detail_resp = client.get(f"/api/chat/sessions/{first_session_id}")
     assert wrong_detail_resp.status_code == 404
 
     chat_clock.advance()  # Pass the submission cooldown without sleeping.
     wrong_continue_resp = client.post(
         "/api/chat",
         json={
-            "client_id": "client-b",
+            "client_id": "client-a",  # Untrusted body field must not override cookie owner.
             "session_id": first_session_id,
             "message": "continue from another client",
         },
     )
     assert wrong_continue_resp.status_code == 404
 
-    wrong_delete_resp = client.delete(
-        f"/api/chat/sessions/{first_session_id}",
-        params={"client_id": "client-b"},
-    )
+    wrong_delete_resp = client.delete(f"/api/chat/sessions/{first_session_id}")
     assert wrong_delete_resp.status_code == 404
 
-    right_delete_resp = client.delete(
-        f"/api/chat/sessions/{first_session_id}",
-        params={"client_id": "client-a"},
-    )
+    _authenticate_client(client, "client-a")
+    right_delete_resp = client.delete(f"/api/chat/sessions/{first_session_id}")
     assert right_delete_resp.status_code == 204
 
 def test_chat_dispatch_rejects_duplicate_running_session(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client)
     runtime = client.app.state.container.react_runtime
     original_run_chat = runtime.run_chat
@@ -297,6 +302,7 @@ def test_chat_dispatch_rejects_duplicate_running_session(tmp_path: Path, chat_cl
 
 def test_cancel_running_chat_preserves_context_for_the_next_input(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _slow_provider(client)
     session_id = "s_cancelled123"
     first = client.post(
@@ -329,24 +335,23 @@ def test_cancel_running_chat_preserves_context_for_the_next_input(tmp_path: Path
 
 def test_chat_session_pin_round_trip(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "client-a")
     _stub_provider_adapter(client)
 
-    first = client.post("/api/chat", json={"client_id": "client-a", "message": "find Gamma", "page_size": 3})
+    first = client.post("/api/chat", json={"message": "find Gamma", "page_size": 3})
     assert first.status_code == 200
     first_id = first.json()["session_id"]
     chat_clock.advance()  # Pass the submission cooldown without sleeping.
-    second = client.post("/api/chat", json={"client_id": "client-a", "message": "find another", "page_size": 3})
+    second = client.post("/api/chat", json={"message": "find another", "page_size": 3})
     assert second.status_code == 200
     second_id = second.json()["session_id"]
 
-    before = client.get("/api/chat/sessions", params={"client_id": "client-a"}).json()
+    before = client.get("/api/chat/sessions").json()
     before_order = [row["session_id"] for row in before]
     assert set(before_order) == {first_id, second_id}
     assert all(row["pinned_at"] is None for row in before)
 
-    pinned = client.put(
-        f"/api/chat/sessions/{first_id}/pin", json={"pinned": True}, params={"client_id": "client-a"}
-    )
+    pinned = client.put(f"/api/chat/sessions/{first_id}/pin", json={"pinned": True})
     assert pinned.status_code == 200
     pinned_payload = pinned.json()
     assert pinned_payload["session_id"] == first_id
@@ -355,22 +360,20 @@ def test_chat_session_pin_round_trip(tmp_path: Path, chat_clock) -> None:
     # A pin is UI state: it must not bump updated_at or reorder the API list.
     assert pinned_payload["updated_at"] == before_first["updated_at"]
 
-    after = client.get("/api/chat/sessions", params={"client_id": "client-a"}).json()
+    after = client.get("/api/chat/sessions").json()
     assert [row["session_id"] for row in after] == before_order
     pins = {row["session_id"]: row["pinned_at"] for row in after}
     assert pins[first_id] == pinned_payload["pinned_at"]
     assert pins[second_id] is None
 
-    foreign = client.put(
-        f"/api/chat/sessions/{first_id}/pin", json={"pinned": False}, params={"client_id": "client-b"}
-    )
+    _authenticate_client(client, "client-b")
+    foreign = client.put(f"/api/chat/sessions/{first_id}/pin", json={"pinned": False})
     assert foreign.status_code == 404
+    _authenticate_client(client, "client-a")
     missing = client.put("/api/chat/sessions/s_missing/pin", json={"pinned": True})
     assert missing.status_code == 404
 
-    unpinned = client.put(
-        f"/api/chat/sessions/{first_id}/pin", json={"pinned": False}, params={"client_id": "client-a"}
-    )
+    unpinned = client.put(f"/api/chat/sessions/{first_id}/pin", json={"pinned": False})
     assert unpinned.status_code == 200
     assert unpinned.json()["pinned_at"] is None
     assert all(row["pinned_at"] is None for row in client.get("/api/chat/sessions").json())

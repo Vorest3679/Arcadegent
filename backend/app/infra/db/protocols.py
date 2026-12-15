@@ -79,16 +79,20 @@ class SessionStateRepository(SessionStore, Protocol):
         """Return diagnostics for the active repository backend."""
         ...
 
-    def get_session(self, session_id: str, *, client_id: str | None = None) -> AgentSessionState | None:
+    def get_session_unscoped(self, session_id: str) -> AgentSessionState | None:
+        """Internal trusted read bypassing client scope (never call from HTTP handlers)."""
+        ...
+
+    def get_session(self, session_id: str, *, client_id: str) -> AgentSessionState | None:
         """Return a deep-copied session state for API serialization.
 
-        Applies client-scope access control: if ``client_id`` is provided and
-        does not match the session's owner, returns ``None``.
+        Requires a non-empty ``client_id`` matching the session's owner; otherwise
+        returns ``None``.
         """
         ...
 
     def get_session_for_display(
-        self, session_id: str, *, client_id: str | None = None
+        self, session_id: str, *, client_id: str
     ) -> AgentSessionState | None:
         """Like ``get_session`` but reduced to what the session detail API shows.
 
@@ -101,17 +105,17 @@ class SessionStateRepository(SessionStore, Protocol):
         self,
         *,
         limit: int = 50,
-        client_id: str | None = None,
+        client_id: str,
     ) -> list[ChatSessionSummaryRecord]:
         """Return summaries for the history list, newest first, without loading turns."""
         ...
 
-    def delete_session(self, session_id: str, *, client_id: str | None = None) -> bool:
-        """Delete one session by id; return True when it existed."""
+    def delete_session(self, session_id: str, *, client_id: str) -> bool:
+        """Delete one session by id; return True when it existed and belonged to ``client_id``."""
         ...
 
     def set_session_pinned(
-        self, session_id: str, *, pinned: bool, client_id: str | None = None
+        self, session_id: str, *, pinned: bool, client_id: str
     ) -> ChatSessionSummaryRecord | None:
         """Pin or unpin one session and return its updated summary.
 

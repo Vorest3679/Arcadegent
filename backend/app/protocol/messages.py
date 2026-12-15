@@ -22,16 +22,28 @@ GeoPrecisionType = Literal["exact", "approx"]
 class Location(BaseModel):
     """Client-side location DTO."""
 
-    lng: float = Field(..., description="Longitude in WGS84 unless coord_system says otherwise.")
-    lat: float = Field(..., description="Latitude in WGS84 unless coord_system says otherwise.")
+    lng: float = Field(
+        ...,
+        ge=-180,
+        le=180,
+        allow_inf_nan=False,
+        description="Longitude in WGS84 unless coord_system says otherwise.",
+    )
+    lat: float = Field(
+        ...,
+        ge=-90,
+        le=90,
+        allow_inf_nan=False,
+        description="Latitude in WGS84 unless coord_system says otherwise.",
+    )
     coord_system: CoordSystemType | None = None
 
 
 class GeoPoint(BaseModel):
     """Public geo payload with explicit coordinate-system semantics."""
 
-    lng: float
-    lat: float
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
     coord_system: CoordSystemType = "gcj02"
     source: GeoSourceType = "route"
     precision: GeoPrecisionType = "approx"
@@ -62,25 +74,35 @@ class ArcadeGeoDto(BaseModel):
 class ClientLocationContext(BaseModel):
     """Browser geolocation plus optional reverse-geocoded region context."""
 
-    lng: float = Field(..., description="Longitude in WGS84.")
-    lat: float = Field(..., description="Latitude in WGS84.")
-    accuracy_m: float | None = Field(default=None, ge=0, description="Browser-reported accuracy in meters.")
-    country_code: str | None = None
-    province: str | None = None
-    city: str | None = None
-    district: str | None = None
-    township: str | None = None
-    adcode: str | None = None
-    formatted_address: str | None = None
-    region_text: str | None = None
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False, description="Longitude in WGS84.")
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False, description="Latitude in WGS84.")
+    accuracy_m: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description="Browser-reported accuracy in meters.",
+    )
+    country_code: str | None = Field(default=None, max_length=16)
+    province: str | None = Field(default=None, max_length=128)
+    city: str | None = Field(default=None, max_length=128)
+    district: str | None = Field(default=None, max_length=128)
+    township: str | None = Field(default=None, max_length=128)
+    adcode: str | None = Field(default=None, max_length=32)
+    formatted_address: str | None = Field(default=None, max_length=256)
+    region_text: str | None = Field(default=None, max_length=256)
 
 
 class ReverseGeocodeRequest(BaseModel):
     """Lookup request for browser coordinates."""
 
-    lng: float = Field(..., description="Longitude in WGS84.")
-    lat: float = Field(..., description="Latitude in WGS84.")
-    accuracy_m: float | None = Field(default=None, ge=0, description="Browser-reported accuracy in meters.")
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False, description="Longitude in WGS84.")
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False, description="Latitude in WGS84.")
+    accuracy_m: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description="Browser-reported accuracy in meters.",
+    )
 
 
 class ReverseGeocodeResponse(ClientLocationContext):
@@ -226,16 +248,20 @@ class RouteSummaryDto(BaseModel):
 class ChatRequest(BaseModel):
     """Chat entrypoint request accepted by the chat API and runtime."""
 
-    session_id: str | None = None
-    client_id: str | None = Field(default=None, min_length=1, max_length=128)
+    session_id: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$"
+    )
+    client_id: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$"
+    )
     message: str = Field(..., min_length=1, max_length=2000)
     intent: IntentType | None = None
     shop_id: int | None = None
     location: ClientLocationContext | None = None
-    keyword: str | None = None
-    province_code: str | None = None
-    city_code: str | None = None
-    county_code: str | None = None
+    keyword: str | None = Field(default=None, max_length=128)
+    province_code: str | None = Field(default=None, max_length=32)
+    city_code: str | None = Field(default=None, max_length=32)
+    county_code: str | None = Field(default=None, max_length=32)
     page_size: int = Field(default=5, ge=1, le=50)
     # Session-level thinking mode for this and later turns; an omitted value
     # keeps the stored choice and defaults to "medium" for a new session.

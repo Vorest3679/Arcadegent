@@ -115,6 +115,18 @@ class Settings:
     supabase_timeout_seconds: float = 8.0
     replay_buffer_size: int = 2000
     sse_keepalive_seconds: float = 1.0
+    sse_max_duration_seconds: float = 900.0
+    sse_max_connections_per_client: int = 4
+    sse_max_connections_per_ip: int = 8
+    sse_max_replay_events: int = 500
+    session_token_secret: str = ""
+    internal_health_token: str = ""
+    enable_api_docs: bool | None = None
+    reverse_geocode_requests_per_minute: int = 30
+    arcade_list_requests_per_minute: int = 120
+    identity_requests_per_minute: int = 30
+    session_api_requests_per_minute: int = 180
+    max_request_body_bytes: int = 256 * 1024
     enable_provider_fallback: bool = True
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
@@ -137,6 +149,7 @@ class Settings:
     agent_provider_profile: str = "default"
     agent_plugins_file: Path = _PROJECT_ROOT / "backend" / "plugins.yaml"
     mcp_default_timeout_seconds: float = 10.0
+    mcp_allow_untrusted_stdio: bool = False
     amap_api_key: str = ""
     amap_base_url: str = "https://restapi.amap.com"
     amap_timeout_seconds: float = 8.0
@@ -198,6 +211,67 @@ class Settings:
         )
         if asr_requests_per_minute < 1:
             raise ValueError("invalid_asr_requests_per_minute")
+        raw_enable_docs = os.getenv("ENABLE_API_DOCS")
+        enable_api_docs = (
+            raw_enable_docs.strip().lower() in {"1", "true", "yes", "on"}
+            if raw_enable_docs is not None and raw_enable_docs.strip() != ""
+            else None
+        )
+        sse_max_duration_seconds = float(
+            os.getenv("SSE_MAX_DURATION_SECONDS", str(cls.sse_max_duration_seconds))
+        )
+        if not math.isfinite(sse_max_duration_seconds) or sse_max_duration_seconds <= 0:
+            raise ValueError("invalid_sse_max_duration_seconds")
+        sse_max_connections_per_client = int(
+            os.getenv("SSE_MAX_CONNECTIONS_PER_CLIENT", str(cls.sse_max_connections_per_client))
+        )
+        sse_max_connections_per_ip = int(
+            os.getenv("SSE_MAX_CONNECTIONS_PER_IP", str(cls.sse_max_connections_per_ip))
+        )
+        sse_max_replay_events = int(
+            os.getenv("SSE_MAX_REPLAY_EVENTS", str(cls.sse_max_replay_events))
+        )
+        if (
+            sse_max_connections_per_client < 1
+            or sse_max_connections_per_ip < 1
+            or sse_max_replay_events < 1
+        ):
+            raise ValueError("invalid_sse_limits")
+        reverse_geocode_requests_per_minute = int(
+            os.getenv(
+                "REVERSE_GEOCODE_REQUESTS_PER_MINUTE",
+                str(cls.reverse_geocode_requests_per_minute),
+            )
+        )
+        arcade_list_requests_per_minute = int(
+            os.getenv(
+                "ARCADE_LIST_REQUESTS_PER_MINUTE",
+                str(cls.arcade_list_requests_per_minute),
+            )
+        )
+        identity_requests_per_minute = int(
+            os.getenv(
+                "IDENTITY_REQUESTS_PER_MINUTE",
+                str(cls.identity_requests_per_minute),
+            )
+        )
+        session_api_requests_per_minute = int(
+            os.getenv(
+                "SESSION_API_REQUESTS_PER_MINUTE",
+                str(cls.session_api_requests_per_minute),
+            )
+        )
+        max_request_body_bytes = int(
+            os.getenv("MAX_REQUEST_BODY_BYTES", str(cls.max_request_body_bytes))
+        )
+        if (
+            reverse_geocode_requests_per_minute < 1
+            or arcade_list_requests_per_minute < 1
+            or identity_requests_per_minute < 1
+            or session_api_requests_per_minute < 1
+            or max_request_body_bytes < 1024
+        ):
+            raise ValueError("invalid_api_rate_or_body_limits")
         return cls(
             app_name=os.getenv("APP_NAME", cls.app_name),
             app_version=os.getenv("APP_VERSION", cls.app_version),
@@ -227,6 +301,18 @@ class Settings:
             sse_keepalive_seconds=float(
                 os.getenv("SSE_KEEPALIVE_SECONDS", str(cls.sse_keepalive_seconds))
             ),
+            sse_max_duration_seconds=sse_max_duration_seconds,
+            sse_max_connections_per_client=sse_max_connections_per_client,
+            sse_max_connections_per_ip=sse_max_connections_per_ip,
+            sse_max_replay_events=sse_max_replay_events,
+            session_token_secret=os.getenv("SESSION_TOKEN_SECRET", cls.session_token_secret).strip(),
+            internal_health_token=os.getenv("INTERNAL_HEALTH_TOKEN", cls.internal_health_token).strip(),
+            enable_api_docs=enable_api_docs,
+            reverse_geocode_requests_per_minute=reverse_geocode_requests_per_minute,
+            arcade_list_requests_per_minute=arcade_list_requests_per_minute,
+            identity_requests_per_minute=identity_requests_per_minute,
+            session_api_requests_per_minute=session_api_requests_per_minute,
+            max_request_body_bytes=max_request_body_bytes,
             enable_provider_fallback=_env_bool(
                 "ENABLE_PROVIDER_FALLBACK", cls.enable_provider_fallback
             ),
@@ -271,6 +357,9 @@ class Settings:
             ),
             mcp_default_timeout_seconds=float(
                 os.getenv("MCP_DEFAULT_TIMEOUT_SECONDS", str(cls.mcp_default_timeout_seconds))
+            ),
+            mcp_allow_untrusted_stdio=_env_bool(
+                "MCP_ALLOW_UNTRUSTED_STDIO", cls.mcp_allow_untrusted_stdio
             ),
             amap_api_key=os.getenv("AMAP_API_KEY", cls.amap_api_key),
             amap_base_url=os.getenv("AMAP_BASE_URL", cls.amap_base_url),

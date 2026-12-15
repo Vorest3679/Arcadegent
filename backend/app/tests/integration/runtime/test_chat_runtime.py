@@ -116,7 +116,7 @@ def test_skill_discovery_loading_business_tools_and_execution_isolation(tmp_path
     payload = response.json()
     assert payload["reply"] == "已找到 Gamma Arcade。"
     assert worker_calls == 4
-    state = client.app.state.container.session_store.get_session(payload["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(payload["session_id"])
     query = next(turn for turn in state.turns if turn.name == "db_query_tool")
     assert query.payload["status"] == "completed"
     assert json.loads(query.content)["total"] == 1
@@ -191,7 +191,7 @@ def test_navigation_worker_hydrates_route_strings_and_returns_route(tmp_path: Pa
     assert payload["route"]["mode"] == "walking"
     assert payload["route"]["origin"]["lng"] == 116.3
     assert payload["route"]["destination"]["lng"] == 116.32
-    state = client.app.state.container.session_store.get_session(payload["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(payload["session_id"])
     assert state.working_memory["last_route_endpoints"]["destination"]["lng"] == 116.32
     route_turn = next(turn for turn in state.turns if turn.name == "route_plan_tool")
     assert route_turn.payload["argument_evidence"]["hydrated_fields"] == ["origin", "destination"]
@@ -254,13 +254,13 @@ def test_chat_records_native_tool_round_trip(tmp_path: Path) -> None:
     detail = client.get(f"/api/chat/sessions/{payload['session_id']}").json()
     assert detail["status"] == "completed"
     model_turns = [
-        turn.__dict__ for turn in client.app.state.container.session_store.get_session(payload["session_id"]).turns
+        turn.__dict__ for turn in client.app.state.container.session_store.get_session_unscoped(payload["session_id"]).turns
         if turn.role == "assistant" and turn.payload.get("model")
     ]
     assert model_turns
     first_model = model_turns[0]["payload"]["model"]
     assert first_model["tool_calls"][0]["raw_arguments"] == '{"keyword": "Gamma", "page": 1, "page_size": 3}'
-    tool_turns = [turn.__dict__ for turn in client.app.state.container.session_store.get_session(payload["session_id"]).turns if turn.role == "tool"]
+    tool_turns = [turn.__dict__ for turn in client.app.state.container.session_store.get_session_unscoped(payload["session_id"]).turns if turn.role == "tool"]
     assert tool_turns
     evidence = tool_turns[0].get("payload", {}).get("argument_evidence")
     assert evidence is not None
@@ -324,7 +324,7 @@ def test_incomplete_text_fails_without_success_event(tmp_path: Path) -> None:
         return ModelResponse(text="partial", status="incomplete", error={"type": "incomplete_response", "message": "length"})
     client.app.state.container.react_runtime._provider_adapter.complete = fake_complete
     response = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma"}).json()
-    state = client.app.state.container.session_store.get_session(response["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(response["session_id"])
     assert state.status == "failed"
     names = [event["event"] for event in _stream_events(client, state.session_id, run_id=response["run_id"])]
     assert "session.failed" in names
@@ -344,7 +344,7 @@ def test_invalid_json_cannot_be_hydrated_into_success(tmp_path: Path) -> None:
     response = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma"}).json()
     events = _stream_events(client, response["session_id"], run_id=response["run_id"])
     assert [event["event"] for event in events if event["event"].startswith("tool.")] == ["tool.started", "tool.failed"]
-    state = client.app.state.container.session_store.get_session(response["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(response["session_id"])
     evidence = next(turn.payload["argument_evidence"] for turn in state.turns if turn.role == "tool")
     assert evidence["parse_error"] == "invalid JSON"
     assert evidence["hydrated_fields"] == []

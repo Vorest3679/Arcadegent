@@ -2,39 +2,56 @@
 
 from __future__ import annotations
 
-from math import ceil
+from math import ceil, isfinite
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import get_container
+from app.api.request_ip import extract_source_ip
 from app.core.container import AppContainer
 from app.protocol.messages import ArcadeShopDetailDto, PagedArcadeResponse
+from app.services.security.rate_limit import RateLimitExceeded
 
 router = APIRouter(prefix="/api/arcades", tags=["arcades"])
 
+
 @router.get("", response_model=PagedArcadeResponse)
 def list_arcades(
-    keyword: str | None = Query(default=None),
-    shop_name: str | None = Query(default=None),
-    title_name: str | None = Query(default=None),
-    country_code: str | None = Query(default=None),
-    province_code: str | None = Query(default=None),
-    city_code: str | None = Query(default=None),
-    county_code: str | None = Query(default=None),
+    http_request: Request,
+    keyword: str | None = Query(default=None, max_length=128),
+    shop_name: str | None = Query(default=None, max_length=128),
+    title_name: str | None = Query(default=None, max_length=128),
+    country_code: str | None = Query(default=None, max_length=16),
+    province_code: str | None = Query(default=None, max_length=32),
+    city_code: str | None = Query(default=None, max_length=32),
+    county_code: str | None = Query(default=None, max_length=32),
     has_arcades: bool | None = Query(default=None),
     sort_by: Literal["default", "updated_at", "id", "arcade_count", "title_quantity", "distance"] = Query(
         default="default"
     ),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
-    sort_title_name: str | None = Query(default=None),
+    sort_title_name: str | None = Query(default=None, max_length=128),
     origin_lng: float | None = Query(default=None, ge=-180, le=180),
     origin_lat: float | None = Query(default=None, ge=-90, le=90),
     origin_coord_system: Literal["wgs84", "gcj02"] = Query(default="wgs84"),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=20, ge=1, le=100),
     container: AppContainer = Depends(get_container),
 ) -> PagedArcadeResponse:
+    if (origin_lng is not None and not isfinite(origin_lng)) or (
+        origin_lat is not None and not isfinite(origin_lat)
+    ):
+        raise HTTPException(status_code=422, detail="invalid origin coordinates")
+    source_ip = extract_source_ip(http_request)
+    try:
+        container.arcade_list_rate_limiter.acquire(source_ip)
+    except RateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=exc.detail,
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
     rows, total = container.store.list_shops(
         keyword=keyword,
         shop_name=shop_name,

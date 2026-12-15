@@ -18,12 +18,16 @@ def test_health_and_basic_arcade_listing(tmp_path: Path) -> None:
 
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["status"] == "ok"
-    assert health.json()["session_store"]["backend"] == "memory"
-    assert health.json()["session_store"]["ephemeral"] is True
-    assert health.json()["session_store"]["persistent"] is False
-    assert health.json()["mcp"]["enabled"] is False
-    plugins = health.json()["plugins"]
+    assert health.json() == {"status": "ok"}
+
+    internal = client.get("/internal/health")
+    assert internal.status_code == 200
+    assert internal.json()["status"] == "ok"
+    assert internal.json()["session_store"]["backend"] == "memory"
+    assert internal.json()["session_store"]["ephemeral"] is True
+    assert internal.json()["session_store"]["persistent"] is False
+    assert internal.json()["mcp"]["enabled"] is False
+    plugins = internal.json()["plugins"]
     assert [(plugin["name"], plugin["trusted"]) for plugin in plugins] == [("core", True), ("arcade", False)]
     assert plugins[1]["contributions"]["hooks"] is True
     assert "route_plan_tool" in plugins[1]["contributions"]["tools"]
@@ -32,8 +36,8 @@ def test_health_and_basic_arcade_listing(tmp_path: Path) -> None:
         "global_map.geoapify_api_key": "missing",
         "global_map.tomtom_api_key": "missing",
     }
-    assert "test-amap-key" not in health.text
-    assert list(health.json()["tool_providers"]) == ["mcp", "core", "arcade", "runtime"]
+    assert "test-amap-key" not in internal.text
+    assert list(internal.json()["tool_providers"]) == ["mcp", "core", "arcade", "runtime"]
 
     listing = client.get("/api/arcades", params={"keyword": "Gamma"})
     assert listing.status_code == 200
@@ -248,7 +252,11 @@ def test_health_reports_mcp_tools_loaded_from_config_directory(tmp_path: Path) -
 
     health = client.get("/health")
     assert health.status_code == 200
-    payload = health.json()
+    assert health.json() == {"status": "ok"}
+
+    internal = client.get("/internal/health")
+    assert internal.status_code == 200
+    payload = internal.json()
     assert payload["mcp"]["enabled"] is True
     assert payload["mcp"]["discovered_tool_count"] == 1
     assert payload["mcp"]["servers"]["amap"]["discovered"] is True
@@ -301,8 +309,12 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
     with TestClient(create_app()) as client:
         health = client.get("/health")
         assert health.status_code == 200
-        assert health.json()["session_store"]["backend"] == "memory"
-        assert health.json()["session_store"]["ephemeral"] is True
+        assert health.json() == {"status": "ok"}
+
+        internal = client.get("/internal/health")
+        assert internal.status_code == 200
+        assert internal.json()["session_store"]["backend"] == "memory"
+        assert internal.json()["session_store"]["ephemeral"] is True
 
         listing = client.get(
             "/api/arcades",
@@ -324,7 +336,9 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
         rev = client.post("/api/location/reverse-geocode", json={"lng": 121.455458, "lat": 31.22933, "coord_system": "gcj02"})
         assert rev.status_code < 500
 
-        chat = client.post("/api/chat", json={"message": "上海有哪些机厅", "client_id": "zero-key-client"})
+        identity = client.post("/api/chat/identity")
+        assert identity.status_code == 200
+        chat = client.post("/api/chat", json={"message": "上海有哪些机厅"})
         assert chat.status_code == 200
         assert chat.json()["reply"]
 

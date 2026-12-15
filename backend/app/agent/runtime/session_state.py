@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import hmac
 from typing import Any, Literal
 
 from app.agent.skills.execution import SkillExecution
@@ -326,14 +327,14 @@ def _coerce_active_agent(raw: object, *, default: str) -> str:
 
 
 def client_can_access(owner_id: str | None, client_id: str | None) -> bool:
-    """Single-session access: unowned sessions are readable by any client."""
-    if client_id is None:
-        return True
-    return owner_id in {None, client_id}
+    """Single-session access: require non-empty matching owner and client ids."""
+    if not owner_id or not client_id:
+        return False
+    return hmac.compare_digest(owner_id.encode("utf-8"), client_id.encode("utf-8"))
 
 
 def client_matches_list_scope(owner_id: str | None, client_id: str | None) -> bool:
-    """History lists only show the client's own sessions."""
-    if client_id is None:
-        return True
-    return owner_id == client_id
+    """History lists only show sessions explicitly owned by the authenticated client."""
+    if not owner_id or not client_id:
+        return False
+    return hmac.compare_digest(owner_id.encode("utf-8"), client_id.encode("utf-8"))

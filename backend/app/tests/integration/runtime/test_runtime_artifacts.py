@@ -95,7 +95,7 @@ def test_explicit_empty_selection_stays_empty_in_response_and_detail(tmp_path) -
 
     assert response["shops"] == []
     assert detail["shops"] == []
-    state = client.app.state.container.session_store.get_session(response["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(response["session_id"])
     final = next(turn for turn in state.turns if turn.payload.get("final"))
     assert final.payload["map_artifacts"]["shops"] == []
 
@@ -135,7 +135,7 @@ def test_new_search_replaces_old_selection_and_cards(tmp_path, chat_clock) -> No
     assert _ids(second["shops"]) == [11]
     assert _ids(detail["shops"]) == [11]
     assert _ids(_last_assistant_turn(detail)["map_artifacts"]["shops"]) == [11]
-    state = client.app.state.container.session_store.get_session(first["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(first["session_id"])
     assert "selected_shops" not in state.working_memory["artifacts"]
 
 
@@ -182,7 +182,7 @@ def test_plain_search_does_not_inherit_previous_navigate(tmp_path, chat_clock) -
     second = _post(client, "find Gamma", page_size=5, session_id=first["session_id"])
 
     assert second["intent"] == "search"
-    state = client.app.state.container.session_store.get_session(first["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(first["session_id"])
     assert state.intent == "search"
 
 
@@ -209,7 +209,7 @@ def test_navigation_clarification_keeps_navigate_intent(tmp_path, chat_clock) ->
     second = _post(client, "我在人民广场", session_id=first["session_id"])
 
     assert second["intent"] == "navigate"
-    state = client.app.state.container.session_store.get_session(first["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(first["session_id"])
     assert state.intent == "navigate"
 
 
@@ -265,7 +265,7 @@ def test_worker_search_without_selection_clears_previous_selection(tmp_path, cha
     second = _post(client, "find Beta", page_size=5, session_id=first["session_id"])
 
     assert _ids(second["shops"]) == [11]
-    state = client.app.state.container.session_store.get_session(first["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(first["session_id"])
     assert "selected_shops" not in state.working_memory["artifacts"]
 
 

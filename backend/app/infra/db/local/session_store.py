@@ -77,9 +77,19 @@ class InMemorySessionStateRepository:
                 self._touch(session_id)
             return deepcopy(state)
 
+    def get_session_unscoped(self, session_id: str) -> AgentSessionState | None:
+        with self._lock:
+            state = self._states.get(session_id)
+            if state is None:
+                return None
+            self._touch(session_id)
+            return deepcopy(state)
+
     def get_session(
-        self, session_id: str, *, client_id: str | None = None
+        self, session_id: str, *, client_id: str
     ) -> AgentSessionState | None:
+        if not client_id:
+            return None
         with self._lock:
             state = self._states.get(session_id)
             if state is None:
@@ -90,7 +100,7 @@ class InMemorySessionStateRepository:
             return deepcopy(state)
 
     def get_session_for_display(
-        self, session_id: str, *, client_id: str | None = None
+        self, session_id: str, *, client_id: str
     ) -> AgentSessionState | None:
         return self.get_session(session_id, client_id=client_id)
 
@@ -98,8 +108,10 @@ class InMemorySessionStateRepository:
         self,
         *,
         limit: int = 50,
-        client_id: str | None = None,
+        client_id: str,
     ) -> list[ChatSessionSummaryRecord]:
+        if not client_id:
+            return []
         safe_limit = max(1, min(limit, 200))
         with self._lock:
             states = [
@@ -115,7 +127,9 @@ class InMemorySessionStateRepository:
                 for state in states[:safe_limit]
             ]
 
-    def delete_session(self, session_id: str, *, client_id: str | None = None) -> bool:
+    def delete_session(self, session_id: str, *, client_id: str) -> bool:
+        if not client_id:
+            return False
         with self._lock:
             state = self._states.get(session_id)
             if state is None:
@@ -128,8 +142,10 @@ class InMemorySessionStateRepository:
             return True
 
     def set_session_pinned(
-        self, session_id: str, *, pinned: bool, client_id: str | None = None
+        self, session_id: str, *, pinned: bool, client_id: str
     ) -> ChatSessionSummaryRecord | None:
+        if not client_id:
+            return None
         with self._lock:
             state = self._states.get(session_id)
             if state is None:

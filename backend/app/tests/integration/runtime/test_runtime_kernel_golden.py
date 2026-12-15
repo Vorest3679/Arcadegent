@@ -93,7 +93,7 @@ def _snapshot(client, payloads: list[dict[str, Any]]) -> dict[str, Any]:
                 for event in events
             ],
         })
-    state = client.app.state.container.session_store.get_session(session_id)
+    state = client.app.state.container.session_store.get_session_unscoped(session_id)
     detail = client.get(f"/api/chat/sessions/{session_id}").json()
     return normalize({
         "runs": runs,

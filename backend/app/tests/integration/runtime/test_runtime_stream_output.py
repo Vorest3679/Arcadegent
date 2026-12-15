@@ -74,7 +74,8 @@ def test_sse_client_receives_first_delta_before_provider_finishes(tmp_path: Path
     _adapter(client).stream = gated_stream  # type: ignore[method-assign]
 
     with _live_server(client.app) as base, httpx.Client(base_url=base, timeout=5) as http:
-        dispatched = http.post("/api/chat/sessions", json={"client_id": "test-client", "message": "find Gamma"}).json()
+        assert http.post("/api/chat/identity").status_code == 200
+        dispatched = http.post("/api/chat/sessions", json={"message": "find Gamma"}).json()
         session_id, run_id = dispatched["session_id"], dispatched["run_id"]
         events = []
         with http.stream("GET", f"/api/stream/{session_id}", params={"run_id": run_id}) as response:
@@ -199,7 +200,7 @@ def test_tool_arguments_split_across_provider_chunks_execute_once(tmp_path: Path
     events = _stream_events(client, payload["session_id"], run_id=payload["run_id"])
     started = [event for event in events if event["event"] == "tool.started"]
     assert [(e["data"]["tool"], e["data"]["call_id"]) for e in started] == [("db_query_tool", "call_1")]
-    state = client.app.state.container.session_store.get_session(payload["session_id"])
+    state = client.app.state.container.session_store.get_session_unscoped(payload["session_id"])
     evidence = next(turn.payload["argument_evidence"] for turn in state.turns if turn.role == "tool")
     assert evidence["parsed_arguments"] == {"keyword": "Gamma", "page": 1, "page_size": 3}
     model_turn = next(turn.payload["model"] for turn in state.turns if turn.payload.get("model"))

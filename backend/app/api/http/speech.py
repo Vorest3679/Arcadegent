@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from ipaddress import ip_address
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
@@ -11,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from app.api.deps import get_container
+from app.api.request_ip import extract_source_ip
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_ref
 from app.protocol.speech_dto import SpeechConfigDto, SpeechTranscriptionDto
@@ -24,10 +24,10 @@ SPEECH_MULTIPART_OVERHEAD_BYTES = 16 * 1024
 
 
 class _SpeechRoute(APIRoute):
-    """Reject an oversized declared upload before Starlette parses multipart.
+    """Reject oversized uploads before or during streaming multipart reads.
 
-    FastAPI parses multipart before the endpoint runs, so the size check lives
-    in the route handler wrapper rather than in a global app middleware.
+    Checks both the declared Content-Length header and cumulative chunk bytes
+    at the ASGI receive boundary so chunked transfers cannot bypass the limit.
     """
 
     def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
@@ -35,21 +35,39 @@ class _SpeechRoute(APIRoute):
 
         async def guarded_handler(request: Request) -> Response:
             if request.method == "POST":
+                max_bytes = (
+                    request.app.state.container.settings.asr_max_audio_bytes
+                    + SPEECH_MULTIPART_OVERHEAD_BYTES
+                )
                 raw_length = request.headers.get("content-length")
                 if raw_length is not None:
                     try:
                         declared_length = int(raw_length)
                     except ValueError:
                         declared_length = -1
-                    max_bytes = request.app.state.container.settings.asr_max_audio_bytes
-                    if (
-                        declared_length < 0
-                        or declared_length > max_bytes + SPEECH_MULTIPART_OVERHEAD_BYTES
-                    ):
+                    if declared_length < 0 or declared_length > max_bytes:
                         return JSONResponse(
                             status_code=413,
                             content={"detail": "录音文件过大，请缩短后重试。"},
                         )
+
+                original_receive = request._receive
+                received = 0
+
+                async def bounded_receive():
+                    nonlocal received
+                    message = await original_receive()
+                    if message.get("type") == "http.request":
+                        body = message.get("body") or b""
+                        received += len(body)
+                        if received > max_bytes:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="录音文件过大，请缩短后重试。",
+                            )
+                    return message
+
+                request._receive = bounded_receive  # type: ignore[assignment]
             return await handler(request)
 
         return guarded_handler
@@ -60,15 +78,7 @@ logger = get_logger(__name__)
 
 
 def _source_ip(request: Request) -> str:
-    if request.client is None:
-        raise HTTPException(status_code=400, detail="无法确定请求来源 IP")
-    source_ip = request.client.host
-    try:
-        address = ip_address(source_ip)
-        return str(getattr(address, "ipv4_mapped", None) or address)
-    except ValueError:
-        # ASGI test transports and Unix sockets may use a non-IP peer name.
-        return source_ip
+    return extract_source_ip(request)
 
 
 @router.get("/speech/config", response_model=SpeechConfigDto)

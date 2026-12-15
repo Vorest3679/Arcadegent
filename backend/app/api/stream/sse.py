@@ -9,14 +9,19 @@ log ends the stream once the run is sealed and every event was delivered.
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from time import monotonic
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
+from app.api.request_ip import extract_source_ip
 from app.core.container import AppContainer
+from app.services.security.rate_limit import SSEConnectionLimitExceeded
 from app.session.run_log import Heartbeat, StreamEvent
 
 router = APIRouter(tags=["stream"])
@@ -31,16 +36,33 @@ def format_sse(event: StreamEvent) -> str:
     return f"retry: 1000\nid: {event.id}\nevent: message\ndata: {body}\n\n"
 
 
-def sse_response(source: AsyncIterator[StreamEvent | Heartbeat], *, request: Request) -> StreamingResponse:
-    """Encode an async event source as an SSE response; stops when the client leaves."""
+def sse_response(
+    source: AsyncIterator[StreamEvent | Heartbeat],
+    *,
+    request: Request,
+    max_duration_seconds: float | None = None,
+    on_close: Callable[[], None] | None = None,
+) -> StreamingResponse:
+    """Encode an async event source as an SSE response; stops when client leaves or TTL expires."""
 
     async def iterator() -> AsyncIterator[str]:
-        async for item in source:
-            if await request.is_disconnected():
-                return
-            yield KEEP_ALIVE if isinstance(item, Heartbeat) else format_sse(item)
+        deadline = monotonic() + max_duration_seconds if max_duration_seconds else None
+        try:
+            async for item in source:
+                if await request.is_disconnected():
+                    return
+                if deadline is not None and monotonic() >= deadline:
+                    return
+                yield KEEP_ALIVE if isinstance(item, Heartbeat) else format_sse(item)
+        finally:
+            if on_close is not None:
+                on_close()
 
-    return StreamingResponse(iterator(), media_type="text/event-stream")
+    return StreamingResponse(
+        iterator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 def _parse_cursor(query_value: int | None, header_value: str | None) -> int | None:
@@ -56,25 +78,52 @@ def _parse_cursor(query_value: int | None, header_value: str | None) -> int | No
 
 @router.get("/api/stream/{session_id}")
 async def stream(
-    session_id: str,
     request: Request,
-    client_id: str | None = Query(default=None, min_length=1, max_length=128),
-    run_id: str = Query(min_length=1, max_length=64),
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    run_id: str = Query(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     last_event_id: int | None = Query(default=None, ge=0),
     last_event_id_header: str | None = Header(default=None, alias="Last-Event-ID"),
     container: AppContainer = Depends(get_container),
 ) -> StreamingResponse:
-    if client_id is not None and container.session_store.get_session(session_id, client_id=client_id) is None:
+    client_id = container.client_identity.require_client_id(request)
+    source_ip = extract_source_ip(request)
+    session = await asyncio.to_thread(
+        container.session_store.get_session, session_id, client_id=client_id
+    )
+    if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
 
     run_log = container.run_log
     if not run_log.has_run(session_id, run_id):
         raise HTTPException(status_code=404, detail=f"run '{run_id}' of session '{session_id}' not found")
 
-    source = run_log.subscribe(
-        session_id,
-        run_id,
-        after_id=_parse_cursor(last_event_id, last_event_id_header),
-        heartbeat_seconds=container.settings.sse_keepalive_seconds,
+    try:
+        container.sse_guard.acquire(client_id=client_id, source_ip=source_ip)
+    except SSEConnectionLimitExceeded as exc:
+        raise HTTPException(status_code=429, detail=exc.detail) from exc
+
+    released = False
+
+    def release() -> None:
+        nonlocal released
+        if not released:
+            released = True
+            container.sse_guard.release(client_id=client_id, source_ip=source_ip)
+
+    try:
+        source = run_log.subscribe(
+            session_id,
+            run_id,
+            after_id=_parse_cursor(last_event_id, last_event_id_header),
+            heartbeat_seconds=container.settings.sse_keepalive_seconds,
+            max_replay_events=container.settings.sse_max_replay_events,
+        )
+    except Exception:
+        release()
+        raise
+    return sse_response(
+        source,
+        request=request,
+        max_duration_seconds=container.settings.sse_max_duration_seconds,
+        on_close=release,
     )
-    return sse_response(source, request=request)

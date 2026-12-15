@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.agent.llm.provider_adapter import ModelResponse
+from app.api.client_identity import CLIENT_COOKIE_NAME
 from app.infra.db.local.session_store import InMemorySessionStateRepository
 from app.infra.db.protocols import SessionStateRepository
 from app.services.chat.chat_rate_limit import ChatRateLimiter
@@ -92,6 +93,7 @@ def _clear_mcp_env() -> None:
     for name in (
         "MCP_SERVERS_DIR",
         "MCP_DEFAULT_TIMEOUT_SECONDS",
+        "MCP_ALLOW_UNTRUSTED_STDIO",
     ):
         os.environ.pop(name, None)
 
@@ -135,6 +137,14 @@ def _stream_events(
     ]
 
 
+def _authenticate_client(client: TestClient, client_id: str | None = None) -> str:
+    """Attach a validly signed HttpOnly identity cookie to ``client`` and return its client_id."""
+    identity = client.app.state.container.client_identity
+    cid = client_id or identity.mint_client_id()
+    client.cookies.set(CLIENT_COOKIE_NAME, identity.sign(cid))
+    return cid
+
+
 def _build_client(
     tmp_path: Path,
     *,
@@ -143,6 +153,7 @@ def _build_client(
     mcp_servers_dir: Path | None = None,
     cache_path: Path | None = None,
     chat_clock: Callable[[], float] | None = None,
+    authenticate_as: str | None = "test-client",
 ) -> TestClient:
     data_path = tmp_path / ("shops_custom.jsonl" if rows is not None else "shops.jsonl")
     empty_mcp_dir = tmp_path / "mcp_empty"
@@ -174,6 +185,9 @@ def _build_client(
     os.environ["TOMTOM_API_KEY"] = ""
     os.environ["GEOAPIFY_API_KEY"] = ""
     os.environ["MCP_SERVERS_DIR"] = str(mcp_servers_dir or empty_mcp_dir)
+    if mcp_servers_dir is not None:
+        # Mock stdio fixture server lives in an injected test directory.
+        os.environ["MCP_ALLOW_UNTRUSTED_STDIO"] = "true"
     os.environ["SESSION_STORAGE"] = "memory"
     os.environ["SUPABASE_URL"] = ""
     os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""
@@ -191,6 +205,8 @@ def _build_client(
         if chat_clock is not None:
             client.app.state.container.chat_rate_limiter = ChatRateLimiter(clock=chat_clock)
         client.__enter__()
+        if authenticate_as is not None:
+            _authenticate_client(client, authenticate_as)
     finally:
         container_module._build_session_repository = original_build_session_repository
     return client

@@ -190,6 +190,7 @@ class RunLog:
         *,
         after_id: int | None,
         heartbeat_seconds: float,
+        max_replay_events: int | None = None,
     ) -> AsyncIterator[StreamEvent | Heartbeat]:
         """订阅指定 run：先补发游标之后已有的事件，再持续等待新事件。
 
@@ -205,9 +206,31 @@ class RunLog:
         if book is None or book.run_id != run_id:
             return
         cursor = max(0, after_id or 0)
+        replay_cap_applied = False
         while True:
             if self._books.get(session_id) is not book:
                 return
+            if (
+                not replay_cap_applied
+                and max_replay_events is not None
+                and max_replay_events > 0
+                and book.events
+            ):
+                replay_cap_applied = True
+                backlog_count = sum(1 for item in book.events if item.id > cursor)
+                if backlog_count > max_replay_events:
+                    # Cap initial replay volume and ask the client to sync full state via detail API.
+                    cutoff_index = len(book.events) - max_replay_events - 1
+                    cursor = book.events[cutoff_index].id
+                    yield StreamEvent(
+                        id=cursor,
+                        session_id=session_id,
+                        run_id=run_id,
+                        kind="control",
+                        event=ControlEvent.STREAM_RESET,
+                        data={"head_id": book.next_id - 1},
+                    )
+                    continue
             if cursor < book.evicted_until:
                 cursor = book.evicted_until
                 yield StreamEvent(

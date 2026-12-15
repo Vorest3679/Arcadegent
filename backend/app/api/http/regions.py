@@ -26,7 +26,7 @@ def list_countries(container: AppContainer = Depends(get_container)) -> list[Cou
 
 @router.get("/provinces", response_model=list[RegionItemDto])
 def list_provinces(
-    country_code: str | None = Query(default=None),
+    country_code: str | None = Query(default=None, max_length=16),
     container: AppContainer = Depends(get_container),
 ) -> list[RegionItemDto]:
     return [
@@ -37,8 +37,8 @@ def list_provinces(
 
 @router.get("/cities", response_model=list[RegionItemDto])
 def list_cities(
-    province_code: str | None = Query(default=None, min_length=1),
-    country_code: str | None = Query(default=None, min_length=1),
+    province_code: str | None = Query(default=None, min_length=1, max_length=32),
+    country_code: str | None = Query(default=None, min_length=1, max_length=16),
     container: AppContainer = Depends(get_container),
 ) -> list[RegionItemDto]:
     if not province_code and not country_code:
@@ -49,7 +49,7 @@ def list_cities(
 
 @router.get("/counties", response_model=list[RegionItemDto])
 def list_counties(
-    city_code: str = Query(..., min_length=1),
+    city_code: str = Query(..., min_length=1, max_length=32),
     container: AppContainer = Depends(get_container),
 ) -> list[RegionItemDto]:
     rows = container.store.list_counties(city_code=city_code)

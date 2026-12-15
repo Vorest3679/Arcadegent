@@ -10,6 +10,7 @@ import pytest
 from app.agent.llm.provider_adapter import ModelResponse
 from app.agent.llm.streaming import StreamDone, TextDelta
 from backend.app.tests.integration.support._api_test_support import (
+    _authenticate_client,
     _build_client,
     _slow_provider,
     _stream_events,
@@ -20,6 +21,7 @@ from backend.app.tests.integration.support._api_test_support import (
 
 def test_dispatch_returns_run_and_stream_ends_on_terminal_control(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client, reply="第一句。第二句。")
 
     dispatched = client.post("/api/chat/sessions", json={"client_id": "test-client", "message": "find Gamma", "page_size": 3}).json()
@@ -45,6 +47,7 @@ def test_dispatch_returns_run_and_stream_ends_on_terminal_control(tmp_path: Path
 
 def test_stream_replays_after_last_event_id_without_duplicates(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client)
     response = client.post("/api/chat", json={"client_id": "test-client", "message": "find Gamma"}).json()
     run_id = response["run_id"]
@@ -65,6 +68,7 @@ def test_stream_replays_after_last_event_id_without_duplicates(tmp_path: Path) -
 def test_evicted_cursor_receives_stream_reset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REPLAY_BUFFER_SIZE", "10")
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     adapter = client.app.state.container.react_runtime._provider_adapter
     adapter._config = replace(adapter._config, stream=True)
 
@@ -86,6 +90,7 @@ def test_evicted_cursor_receives_stream_reset(tmp_path: Path, monkeypatch: pytes
 
 def test_cancel_targets_run_and_stream_reports_cancellation(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     _slow_provider(client)
     dispatched = client.post("/api/chat/sessions", json={"client_id": "test-client", "session_id": "s_cancel1", "message": "find Gamma"}).json()
     run_id = dispatched["run_id"]
@@ -113,6 +118,7 @@ def test_cancel_targets_run_and_stream_reports_cancellation(tmp_path: Path) -> N
 
 def test_cancel_of_stale_run_does_not_touch_the_new_run(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client)
     first = client.post("/api/chat", json={"client_id": "test-client", "session_id": "s_stale1", "message": "find Gamma"}).json()
 
@@ -142,6 +148,7 @@ def test_cancel_of_stale_run_does_not_touch_the_new_run(tmp_path: Path, chat_clo
 
 def test_request_refused_while_draining_leaves_session_unchanged(tmp_path: Path, chat_clock) -> None:
     client = _build_client(tmp_path, chat_clock=chat_clock)
+    _authenticate_client(client, "test-client")
     _stub_provider_adapter(client)
     first = client.post("/api/chat", json={"client_id": "test-client", "session_id": "s_drain1", "message": "find Gamma"}).json()
     before = client.get("/api/chat/sessions/s_drain1").json()

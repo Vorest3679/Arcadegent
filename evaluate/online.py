@@ -421,7 +421,7 @@ async def run_attempt(config, model, case, attempt, budget, evidence):
                 response = await container.react_runtime.run_chat(ChatRequest(
                     session_id=session_id, client_id=attempt["attempt_id"], message=oracle.message, location=oracle.location),
                     events=events)
-                state = container.session_store.get_session(session_id)
+                state = container.session_store.get_session_unscoped(session_id)
                 snapshot = {"evidence_id": f"{attempt['attempt_id']}/turn/{index+1}", "turn_start": len(previous.turns),
                             "state": state_to_dict(state), "response": response.model_dump(mode="json")}
                 attempt["snapshots"].append(snapshot)
@@ -447,7 +447,7 @@ async def run_attempt(config, model, case, attempt, budget, evidence):
         attempt["usage"] = usage(provider.records)
         prefix = "EVAL_LLM_" if attempt["model_profile"] == "default" else f"EVAL_{attempt['model_profile'].upper()}_"
         attempt["cost"] = cost(provider.records, config.values, prefix)
-        partial = container.session_store.get_session(session_id)
+        partial = container.session_store.get_session_unscoped(session_id)
         evidence.json(f"snapshots/{attempt['attempt_id']}/session.json", state_to_dict(partial) if partial else {})
 
 

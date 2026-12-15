@@ -30,6 +30,10 @@ class MemorySessions:
     def get_or_create_session(self, session_id):
         return deepcopy(self.states.get(session_id) or AgentSessionState(session_id=session_id))
 
+    def get_session_unscoped(self, session_id):
+        state = self.states.get(session_id)
+        return deepcopy(state) if state is not None else None
+
     def get_session(self, session_id, *, client_id=None):
         state = self.states.get(session_id)
         return deepcopy(state) if state and client_can_access(state.client_id, client_id) else None

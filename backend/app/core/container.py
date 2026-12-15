@@ -34,6 +34,7 @@ from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.agent.tools.permission import ToolPermissionChecker
 from app.agent.tools.registry import ToolRegistry
 from app.agent_host.llm import resolve_llm_config
+from app.api.client_identity import ClientIdentityManager
 from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
 from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
@@ -47,6 +48,7 @@ from app.services.chat.chat_rate_limit import ChatRateLimiter
 from app.services.chat.chat_run_service import ChatRunService
 from app.services.chat.chat_session_detail import ChatSessionDetailService
 from app.services.geo.global_reverse_geocoder import CompositeReverseGeocoder
+from app.services.security.rate_limit import SSEConnectionGuard, SlidingWindowRateLimiter
 from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
 from app.services.speech.rate_limit import SpeechRateLimiter
 from app.session.run_log import RunLog
@@ -80,9 +82,31 @@ class AppContainer:
     react_runtime: ReactRuntime
     chat_runs: ChatRunService
     speech_asr: DeepSeekAsrClient
+    client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
     speech_rate_limiter: SpeechRateLimiter = field(default_factory=SpeechRateLimiter)
+    reverse_geocode_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=30, detail="定位解析过于频繁，请稍后再试。"
+        )
+    )
+    arcade_list_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=120, detail="查询过于频繁，请稍后再试。"
+        )
+    )
+    identity_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=30, detail="会话初始化过于频繁，请稍后再试。"
+        )
+    )
+    session_api_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=180, detail="会话请求过于频繁，请稍后再试。"
+        )
+    )
+    sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
 
 
 def build_container(
@@ -134,6 +158,8 @@ def build_container(
                 configs,
                 resources,
                 default_timeout_seconds=settings.mcp_default_timeout_seconds,
+                trusted=TRUSTED_PLUGINS,
+                allow_untrusted_stdio=settings.mcp_allow_untrusted_stdio,
             ),
             selectors=collect_mcp_selectors(resources),
             normalizers=collect_mcp_normalizers(resources),
@@ -202,6 +228,10 @@ def build_container(
             timeout_seconds=settings.asr_timeout_seconds,
         )
     )
+    client_identity = ClientIdentityManager(
+        secret=settings.session_token_secret,
+        secure_cookie=settings.env.strip().lower() not in {"dev", "development", "local", "test"},
+    )
     return AppContainer(
         settings=settings,
         store=store,
@@ -218,8 +248,29 @@ def build_container(
         react_runtime=react_runtime,
         chat_runs=chat_runs,
         speech_asr=speech_asr,
+        client_identity=client_identity,
         session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
+        reverse_geocode_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.reverse_geocode_requests_per_minute,
+            detail="定位解析过于频繁，请稍后再试。",
+        ),
+        arcade_list_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.arcade_list_requests_per_minute,
+            detail="查询过于频繁，请稍后再试。",
+        ),
+        identity_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.identity_requests_per_minute,
+            detail="会话初始化过于频繁，请稍后再试。",
+        ),
+        session_api_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.session_api_requests_per_minute,
+            detail="会话请求过于频繁，请稍后再试。",
+        ),
+        sse_guard=SSEConnectionGuard(
+            max_per_client=settings.sse_max_connections_per_client,
+            max_per_ip=settings.sse_max_connections_per_ip,
+        ),
     )
 
 

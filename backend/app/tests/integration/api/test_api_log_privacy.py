@@ -14,7 +14,10 @@ from app.agent.llm.llm_config import LLMConfig
 from app.agent.llm.provider_adapter import ModelResponse, ModelToolCall, ProviderAdapter
 from app.core.lifecycle import on_startup
 from app.infra.observability.logger import PrivacyFormatter, log_ref
-from backend.app.tests.integration.support._api_test_support import _build_client
+from backend.app.tests.integration.support._api_test_support import (
+    _authenticate_client,
+    _build_client,
+)
 
 
 @contextmanager
@@ -129,6 +132,7 @@ def test_startup_logs_only_allowlisted_numeric_health_counts() -> None:
 def test_chat_and_access_logs_exclude_payload_query_and_reply(tmp_path) -> None:
     secret = "synthetic-private-message-719"
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
     calls = 0
 
     async def fake_complete(*, instructions, messages, tools, runtime_hints=None, **kwargs):
@@ -167,6 +171,7 @@ def test_chat_and_access_logs_exclude_payload_query_and_reply(tmp_path) -> None:
 def test_runtime_failure_logs_exception_type_without_message(tmp_path) -> None:
     secret = "synthetic-provider-error-482"
     client = _build_client(tmp_path)
+    _authenticate_client(client, "test-client")
 
     async def fail_complete(**kwargs):
         raise RuntimeError(secret)

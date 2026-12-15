@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -30,6 +31,24 @@ _SUMMARY_COLUMNS = (
     "session_id,client_id,intent,status,title,preview,visible_turn_count,artifact_shops,"
     "created_at,updated_at"
 )
+_SAFE_POSTGREST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _encode_postgrest_eq(value: str) -> str:
+    """Safely encode a PostgREST ``eq.<value>`` filter parameter."""
+    return f"eq.{quote(value, safe='')}"
+
+
+def _encode_postgrest_in(values: list[str]) -> str | None:
+    """Build a safe PostgREST ``in.(...)`` filter from validated identifiers."""
+    encoded: list[str] = []
+    for item in values:
+        if not isinstance(item, str) or not _SAFE_POSTGREST_ID_RE.fullmatch(item):
+            continue
+        encoded.append(f'"{item}"')
+    if not encoded:
+        return None
+    return f"in.({','.join(encoded)})"
 
 
 def _utc_now_iso() -> str:
@@ -96,8 +115,15 @@ class SupabaseSessionStateRepository:
         )
         return AgentSessionState(session_id=session_id)
 
-    def get_session(self, session_id: str, *, client_id: str | None = None) -> AgentSessionState | None:
-        """Read one session with client-scope access control."""
+    def get_session_unscoped(self, session_id: str) -> AgentSessionState | None:
+        """Internal trusted read bypassing client scope."""
+        state = self._fetch_by_id(session_id)
+        return deepcopy(state) if state is not None else None
+
+    def get_session(self, session_id: str, *, client_id: str) -> AgentSessionState | None:
+        """Read one session with strict client-scope access control."""
+        if not client_id:
+            return None
         state = self._fetch_by_id(session_id)
         if state is None:
             return None
@@ -106,14 +132,16 @@ class SupabaseSessionStateRepository:
         return deepcopy(state)
 
     def get_session_for_display(
-        self, session_id: str, *, client_id: str | None = None
+        self, session_id: str, *, client_id: str
     ) -> AgentSessionState | None:
         """Read one session from the slim `chat_session_details` view."""
+        if not client_id:
+            return None
         response = self._http_get(
             "/chat_session_details",
             params={
                 "select": "*",
-                "session_id": f"eq.{quote(session_id, safe='')}",
+                "session_id": _encode_postgrest_eq(session_id),
                 "limit": "1",
             },
         )
@@ -126,17 +154,18 @@ class SupabaseSessionStateRepository:
         self,
         *,
         limit: int = 50,
-        client_id: str | None = None,
+        client_id: str,
     ) -> list[ChatSessionSummaryRecord]:
         """History list from the summary columns; `turns` is not transferred."""
+        if not client_id:
+            return []
         safe_limit = max(1, min(limit, 200))
         params: dict[str, str] = {
             "select": _SUMMARY_COLUMNS,
             "order": "updated_at.desc",
             "limit": str(safe_limit),
+            "client_id": _encode_postgrest_eq(client_id),
         }
-        if client_id is not None:
-            params["client_id"] = f"eq.{client_id}"
         rows = self._http_get("/chat_sessions", params=params).json()
         if not isinstance(rows, list):
             raise RuntimeError("supabase_session_invalid_response")
@@ -149,11 +178,11 @@ class SupabaseSessionStateRepository:
         # Rows saved before the summary columns existed: summarize them from turns.
         legacy_ids = [row["session_id"] for row in rows if row.get("title") is None]
         legacy: dict[str, ChatSessionSummaryRecord] = {}
-        if legacy_ids:
-            id_list = ",".join(f'"{sid}"' for sid in legacy_ids if '"' not in sid and "," not in sid)
+        in_filter = _encode_postgrest_in(legacy_ids) if legacy_ids else None
+        if in_filter is not None:
             response = self._http_get(
                 "/chat_sessions",
-                params={"select": "*", "session_id": f"in.({id_list})"},
+                params={"select": "*", "session_id": in_filter},
             )
             for state in self._parse_state_list(response.json()):
                 legacy[state.session_id] = summary_record_from_state(state).model_copy(
@@ -182,14 +211,16 @@ class SupabaseSessionStateRepository:
         return summaries
 
     def set_session_pinned(
-        self, session_id: str, *, pinned: bool, client_id: str | None = None
+        self, session_id: str, *, pinned: bool, client_id: str
     ) -> ChatSessionSummaryRecord | None:
         """Pin/unpin in `chat_session_pins`; never touches `chat_sessions.updated_at`."""
+        if not client_id:
+            return None
         ownership = self._http_get(
             "/chat_sessions",
             params={
                 "select": "session_id,client_id",
-                "session_id": f"eq.{quote(session_id, safe='')}",
+                "session_id": _encode_postgrest_eq(session_id),
                 "limit": "1",
             },
         )
@@ -208,16 +239,18 @@ class SupabaseSessionStateRepository:
                 prefer="resolution=merge-duplicates,return=minimal",
             )
         else:
-            self._http_delete(f"/chat_session_pins?session_id=eq.{quote(session_id, safe='')}")
+            self._http_delete(f"/chat_session_pins?session_id={_encode_postgrest_eq(session_id)}")
         return self._fetch_summary(session_id, pinned_at=pinned_at)
 
-    def delete_session(self, session_id: str, *, client_id: str | None = None) -> bool:
+    def delete_session(self, session_id: str, *, client_id: str) -> bool:
+        if not client_id:
+            return False
         # Ownership check on the two columns it needs, not the whole row.
         response = self._http_get(
             "/chat_sessions",
             params={
                 "select": "session_id,client_id",
-                "session_id": f"eq.{quote(session_id, safe='')}",
+                "session_id": _encode_postgrest_eq(session_id),
                 "limit": "1",
             },
         )
@@ -226,7 +259,7 @@ class SupabaseSessionStateRepository:
             return False
         if not client_can_access(rows[0].get("client_id"), client_id):
             return False
-        self._http_delete(f"/chat_sessions?session_id=eq.{quote(session_id, safe='')}")
+        self._http_delete(f"/chat_sessions?session_id={_encode_postgrest_eq(session_id)}")
         return True
 
     def save_session(self, state: AgentSessionState) -> None:
@@ -252,13 +285,12 @@ class SupabaseSessionStateRepository:
 
     def _fetch_pinned_at(self, session_ids: list[str]) -> dict[str, str]:
         """Pinned timestamps for the listed sessions, keyed by session id."""
-        ids = [sid for sid in session_ids if '"' not in sid and "," not in sid]
-        if not ids:
+        in_filter = _encode_postgrest_in(session_ids)
+        if in_filter is None:
             return {}
-        id_list = ",".join(f'"{sid}"' for sid in ids)
         response = self._http_get(
             "/chat_session_pins",
-            params={"select": "session_id,pinned_at", "session_id": f"in.({id_list})"},
+            params={"select": "session_id,pinned_at", "session_id": in_filter},
         )
         payload = response.json()
         if not isinstance(payload, list):
