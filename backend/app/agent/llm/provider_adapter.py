@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
-from time import perf_counter
+from time import monotonic, perf_counter
 from copy import deepcopy
 from typing import Any
 from uuid import uuid4
+from weakref import WeakKeyDictionary
 
 import httpx
 
@@ -90,11 +92,87 @@ async def collect_stream(
     return final
 
 
+@dataclass(frozen=True)
+class ModelCapabilities:
+    """Model limits discovered from an OpenAI-compatible ``GET /models`` endpoint."""
+
+    model_id: str
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+
+
+_CONTEXT_WINDOW_KEYS: tuple[str, ...] = (
+    "context_window",
+    "context_length",
+    "max_model_len",
+    "max_context_length",
+    "max_context_tokens",
+    "input_token_limit",
+)
+_MAX_OUTPUT_KEYS: tuple[str, ...] = (
+    "max_output_tokens",
+    "max_completion_tokens",
+    "output_token_limit",
+)
+_MODELS_RETRY_BACKOFF_SECONDS = 300.0
+_MODELS_FETCH_TIMEOUT_SECONDS = 10.0
+# Safety fallback only when the provider is enabled, LLM_CONTEXT_WINDOW_TOKENS
+# is unset, and GET /models fails or omits context_window — prevents unbounded
+# context growth while never clipping models that report their real limit.
+DEFAULT_FALLBACK_CONTEXT_WINDOW_TOKENS = 131072
+
+
+def _positive_int_from_mapping(payload: dict[str, Any], keys: tuple[str, ...]) -> int | None:
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, bool) or value is None:
+            continue
+        if isinstance(value, (int, float)):
+            parsed = int(value)
+            if parsed > 0:
+                return parsed
+        elif isinstance(value, str):
+            try:
+                parsed = int(value.strip())
+            except ValueError:
+                continue
+            if parsed > 0:
+                return parsed
+    return None
+
+
+def _extract_model_capabilities(item: Any) -> ModelCapabilities | None:
+    if not isinstance(item, dict):
+        return None
+    raw_id = item.get("id")
+    if not isinstance(raw_id, str) or not raw_id.strip():
+        return None
+    model_id = raw_id.strip()
+    context_window = _positive_int_from_mapping(item, _CONTEXT_WINDOW_KEYS)
+    max_output = _positive_int_from_mapping(item, _MAX_OUTPUT_KEYS)
+    top_provider = item.get("top_provider")
+    if isinstance(top_provider, dict):
+        if context_window is None:
+            context_window = _positive_int_from_mapping(top_provider, _CONTEXT_WINDOW_KEYS)
+        if max_output is None:
+            max_output = _positive_int_from_mapping(top_provider, _MAX_OUTPUT_KEYS)
+    return ModelCapabilities(
+        model_id=model_id,
+        context_window=context_window,
+        max_output_tokens=max_output,
+    )
+
+
 class ProviderAdapter:
     """Execute one model turn against OpenAI-compatible provider."""
 
     def __init__(self, config: LLMConfig) -> None:
         self._config = config
+        self._model_capabilities: dict[str, ModelCapabilities] = {}
+        self._models_loaded: bool = False
+        self._models_retry_after: float = 0.0
+        self._fallback_warned: bool = False
+        self._models_fetch_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
 
     @property
     def enabled(self) -> bool:
@@ -103,6 +181,105 @@ class ProviderAdapter:
     @property
     def streaming(self) -> bool:
         return self._config.stream
+
+    @property
+    def context_window_tokens(self) -> int | None:
+        """Configured context limit, or cached limit discovered from ``GET /models``."""
+        if self._config.context_window_tokens is not None:
+            return self._config.context_window_tokens
+        cap = self._lookup_model_capabilities(self._config.model)
+        return cap.context_window if cap is not None else None
+
+    def _lookup_model_capabilities(self, model: str | None) -> ModelCapabilities | None:
+        target = (model or self._config.model or "").strip()
+        if not target:
+            return None
+        direct = self._model_capabilities.get(target)
+        if direct is not None:
+            return direct
+        lowered = target.lower()
+        for key, value in self._model_capabilities.items():
+            if key.lower() == lowered:
+                return value
+        return None
+
+    async def refresh_model_metadata(self, *, force: bool = False) -> dict[str, ModelCapabilities]:
+        """Fetch model capabilities from ``GET {base_url}/models`` and cache them.
+
+        Never raises on upstream/network failure so startup and chat turns stay
+        resilient; failed fetches back off before retrying.
+        """
+        if not self.enabled:
+            return {}
+        now = monotonic()
+        if not force and (self._models_loaded or now < self._models_retry_after):
+            return dict(self._model_capabilities)
+        loop = asyncio.get_running_loop()
+        lock = self._models_fetch_locks.setdefault(loop, asyncio.Lock())
+        async with lock:
+            now = monotonic()
+            if not force and (self._models_loaded or now < self._models_retry_after):
+                return dict(self._model_capabilities)
+            endpoint = self._config.base_url.rstrip("/") + "/models"
+            timeout = min(self._config.timeout_seconds, _MODELS_FETCH_TIMEOUT_SECONDS)
+            try:
+                async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+                    response = await client.get(endpoint, headers=self._headers())
+                    response.raise_for_status()
+                decoded = _safe_json_loads(response.text)
+            except Exception as exc:
+                self._models_retry_after = monotonic() + _MODELS_RETRY_BACKOFF_SECONDS
+                logger.warning(
+                    "llm.models_fetch_failed model_ref=%s error_type=%s",
+                    log_ref(self._config.model),
+                    type(exc).__name__,
+                )
+                return dict(self._model_capabilities)
+
+            rows = decoded.get("data") if isinstance(decoded, dict) else None
+            if not isinstance(rows, list):
+                self._models_retry_after = monotonic() + _MODELS_RETRY_BACKOFF_SECONDS
+                return dict(self._model_capabilities)
+
+            discovered: dict[str, ModelCapabilities] = {}
+            for item in rows:
+                cap = _extract_model_capabilities(item)
+                if cap is not None:
+                    discovered[cap.model_id] = cap
+            self._model_capabilities = discovered
+            self._models_loaded = True
+            self._models_retry_after = 0.0
+            active = self._lookup_model_capabilities(self._config.model)
+            logger.info(
+                "llm.models_loaded model_ref=%s discovered_count=%s context_window=%s max_output_tokens=%s",
+                log_ref(self._config.model),
+                len(discovered),
+                active.context_window if active is not None else None,
+                active.max_output_tokens if active is not None else None,
+            )
+            return dict(discovered)
+
+    async def resolve_context_window_tokens(self, *, model: str | None = None) -> int | None:
+        """Resolve context window limit: explicit config, then dynamic ``GET /models``, then safe fallback."""
+        if self._config.context_window_tokens is not None:
+            return self._config.context_window_tokens
+        if not self.enabled:
+            return None
+        cap = self._lookup_model_capabilities(model)
+        if cap is None and not self._models_loaded:
+            await self.refresh_model_metadata()
+            cap = self._lookup_model_capabilities(model)
+        if cap is not None and cap.context_window is not None:
+            return cap.context_window
+        if not self._fallback_warned:
+            self._fallback_warned = True
+            logger.warning(
+                "llm.context_window_fallback model_ref=%s fallback_tokens=%s "
+                "reason=models_endpoint_missing_context_window",
+                log_ref((model or self._config.model or "").strip()),
+                DEFAULT_FALLBACK_CONTEXT_WINDOW_TOKENS,
+            )
+        return DEFAULT_FALLBACK_CONTEXT_WINDOW_TOKENS
 
     async def complete(
         self,

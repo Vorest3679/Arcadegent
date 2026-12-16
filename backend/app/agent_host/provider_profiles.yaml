@@ -5,6 +5,7 @@ profiles:
     timeout_seconds: 20
     temperature: 0.2
     max_tokens: 32768
+    # Leave context_window_tokens unset to load model limits dynamically from GET /models.
     extra_parameters:
       thinking:
         type: disabled
