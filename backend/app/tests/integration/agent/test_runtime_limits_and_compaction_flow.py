@@ -567,3 +567,69 @@ def test_compaction_failure_sanitizes_exception_details_from_sse_and_persisted_t
     for turn in compaction_turns:
         assert turn.payload["compaction"]["error"] == ERROR_COMPACTION_FAILED
         assert sensitive_secret not in str(turn.payload)
+
+
+def test_standalone_probe_context_compaction_script_verifies_short_summary(monkeypatch) -> None:
+    import json
+    import re
+    import httpx
+    from app.agent.llm.llm_config import LLMConfig
+    from app.agent.llm.provider_adapter import ProviderAdapter
+    from scripts.probe_context_compaction import run_probe
+
+    mode = {"bloated": False}
+    original = httpx.AsyncClient
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200,
+                json={"object": "list", "data": [{"id": "deepseek-flash", "context_window": 1_000_000}]},
+            )
+        payload = json.loads(request.content)
+        all_text = "\n".join(str(m.get("content") or "") for m in payload["messages"])
+        match = re.search(r"arcade-cmp-[0-9a-f]{8}", all_text)
+        assert match is not None
+        marker = match.group(0)
+        if mode["bloated"]:
+            reply = f"{marker} " + ("超长复读内容" * 800)
+        elif "系统记忆压缩指令" in str(payload["messages"][-1].get("content") or ""):
+            reply = f"【摘要】关键暗号：{marker}；上海地铁 10 分钟内，排除周日休息。"
+        else:
+            reply = marker
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 920, "completion_tokens": 25, "total_tokens": 945},
+            },
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    adapter = ProviderAdapter(
+        LLMConfig(
+            api_key="test-key",
+            base_url="https://fixture.invalid",
+            model="deepseek-flash",
+            timeout_seconds=10.0,
+            temperature=0.2,
+            max_tokens=1024,
+        )
+    )
+
+    passed = asyncio.run(run_probe(adapter, model_name="deepseek-flash"))
+    assert passed.status == "passed"
+    assert passed.discovered_context_window == 1_000_000
+    assert 0 < passed.summary_chars < passed.history_chars
+    assert passed.compression_ratio is not None and passed.compression_ratio < 0.2
+    assert passed.retained_marker is True
+    assert passed.followup_recalled_marker is True
+
+    mode["bloated"] = True
+    failed = asyncio.run(run_probe(adapter, model_name="deepseek-flash"))
+    assert failed.status == "failed"
+    assert failed.error == "compaction_summary_not_short"
