@@ -14,6 +14,7 @@ import {
   Map as MapIcon,
   MapPin,
   Maximize2,
+  Minimize2,
   Pickaxe,
   Route,
   Workflow,
@@ -23,7 +24,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useInView } from "@/hooks/useInView";
 import { useSmoothText } from "@/hooks/useSmoothText";
-import type { AssistantItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/session/feed";
+import type { AssistantItem, CompactionItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/session/feed";
 import { localizeErrorMessage } from "@/lib/errorText";
 import { mapSummary } from "@/lib/session/mapArtifacts";
 import { formatAgentName, formatTimeLabel, formatToolName } from "@/lib/session/sse/chatStream";
@@ -128,6 +129,41 @@ export function ToolCallRow({ item }: { item: ToolItem }) {
           </span>
         ) : null}
         <span className="truncate font-medium">{formatToolName(item.name)}</span>
+        {item.agent ? (
+          <Badge variant="secondary" className="shrink-0 font-normal text-muted-foreground">
+            {formatAgentName(item.agent)}
+          </Badge>
+        ) : null}
+        <ToolStatusIcon status={status} />
+      </div>
+    </div>
+  );
+}
+
+// Silent context memory compaction indicator: shows only the compaction call
+// status, never the compaction prompt or summary payload.
+export function CompactionRow({ item }: { item: CompactionItem }) {
+  const status = useChatFeedStore((state) => state.toolStatus[item.key]) ?? "running";
+  const running = status === "running";
+  return (
+    <div data-kind="compaction" data-status={status} className="flex">
+      <div
+        className={cn(
+          "inline-flex max-w-full items-center gap-2 rounded-full border bg-white/70 px-3 py-1.5 text-sm shadow-xs",
+          status === "failed" && "border-destructive/30 bg-destructive/5"
+        )}
+      >
+        <span
+          data-testid="compaction-icon"
+          className={cn(
+            "relative grid size-5 shrink-0 place-items-center rounded-full",
+            running ? "bg-highlight-soft text-highlight-foreground" : "bg-accent text-primary"
+          )}
+        >
+          {running ? <span className="absolute inset-0 animate-ping rounded-full bg-highlight/30" aria-hidden="true" /> : null}
+          <Minimize2 className={cn("relative size-3.5", running && "animate-pulse")} aria-hidden="true" />
+        </span>
+        <span className="truncate font-medium">{running ? "正在压缩上下文记忆" : "上下文记忆压缩"}</span>
         {item.agent ? (
           <Badge variant="secondary" className="shrink-0 font-normal text-muted-foreground">
             {formatAgentName(item.agent)}

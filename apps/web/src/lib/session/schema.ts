@@ -53,6 +53,12 @@ export function isChatTurnStep(value: unknown): value is ChatTurnStep {
       isOptionalString(value.call_id)
     );
   }
+  if (value.kind === "compaction") {
+    return (
+      (value.status === "completed" || value.status === "failed") &&
+      isOptionalString(value.compaction_id)
+    );
+  }
   return false;
 }
 

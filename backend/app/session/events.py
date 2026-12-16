@@ -32,6 +32,11 @@ Payloads read by the web client:
 - `tool.started` / `tool.completed`: `tool`, `call_id`, `active_subagent`,
   `worker_run_id` (`tool.completed` may add `distance_m`).
 - `tool.failed`: as above plus `error`.
+- `context.compaction_started` / `context.compaction_completed`: `compaction_id`,
+  `active_subagent`, optional `worker_run_id`, `tokens_before`, `context_limit`.
+  Prompt and summary text are never transmitted to the client.
+- `context.compaction_failed`: `compaction_id`, `active_subagent`,
+  optional `worker_run_id`, `error`.
 - `navigation.route_ready`: the route summary (`provider`, `mode`,
   `distance_m`, `duration_s`, `origin`, `destination`, `polyline`, `hint`).
 - `domain.arcade.results_ready`: `shops`, the shop summaries committed by

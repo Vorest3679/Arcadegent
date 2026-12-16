@@ -205,6 +205,13 @@ export type ChatTurnStep =
     agent?: string | null;
     status: "completed" | "failed";
     created_at: string;
+  }
+  | {
+    kind: "compaction";
+    compaction_id?: string | null;
+    agent?: string | null;
+    status: "completed" | "failed";
+    created_at: string;
   };
 
 export type ChatHistoryTurn = {
@@ -270,6 +277,9 @@ export const RUN_EVENT_NAMES = [
   "tool.started",
   "tool.completed",
   "tool.failed",
+  "context.compaction_started",
+  "context.compaction_completed",
+  "context.compaction_failed",
   "navigation.route_ready",
   // The arcade domain's selected shops, before the final reply.
   "domain.arcade.results_ready",
