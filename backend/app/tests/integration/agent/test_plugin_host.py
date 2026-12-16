@@ -151,7 +151,6 @@ def _run_turn(plugin_set):
         tool_registry=registry,
         provider_adapter=provider,  # type: ignore[arg-type]
         session_store=store,  # type: ignore[arg-type]
-        max_steps=4,
         domain=plugin_set.domain,
     )
     turn = TurnInput(session_id="s_plugin", client_id=None, message="hello",

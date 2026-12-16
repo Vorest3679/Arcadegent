@@ -158,7 +158,7 @@ def _runtime(
         tool_registry=registry,
         provider_adapter=provider,  # type: ignore[arg-type]
         session_store=store,  # type: ignore[arg-type]
-        max_steps=4,
+        worker_max_steps=4,
         domain=domain,
         artifacts=artifacts,
     )

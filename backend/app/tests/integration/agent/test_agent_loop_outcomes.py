@@ -71,12 +71,13 @@ def test_blank_main_text_is_not_a_reply_and_the_loop_continues() -> None:
     assert provider.calls == ["main_agent", "main_agent"]
 
 
-def test_only_blank_text_ends_as_step_limit_with_fallback() -> None:
-    provider = _Provider([("main_agent", _text(" "))] * 4)
+def test_only_blank_text_ends_as_empty_response_loop_with_fallback() -> None:
+    provider = _Provider([("main_agent", _text(" "))] * 5)
     result, _ = _run(_runtime(provider, _Store()), "go")
 
     assert result.status == "failed"
-    assert result.model_error == {"type": "step_limit", "message": "agent exhausted its step budget"}
+    assert result.model_error is not None
+    assert result.model_error["type"] == "empty_response_loop"
     assert result.reply_source == "fallback"
 
 
@@ -227,28 +228,33 @@ def test_concluding_tool_after_a_later_success_recovers_the_worker() -> None:
     assert recorder.statuses == ["completed"]
 
 
-def test_workers_draw_from_the_turn_budget() -> None:
+def test_main_agent_is_unbounded_while_workers_keep_their_step_cap() -> None:
     store = _Store()
     script: list[tuple[str, ModelResponse]] = []
-    for _ in range(3):
-        script.append(("main_agent", _call("spawn", worker="helper_worker", task="do it")))
+    for i in range(5):
+        script.append(("main_agent", _call("spawn", worker="helper_worker", task=f"task-{i}")))
         script.extend(("helper_worker", _call("echo", n=n)) for n in range(4))
-    # Pool of 16 calls is spent after this step; the fourth worker gets none.
-    script.append(("main_agent", _call("spawn", worker="helper_worker", task="do it")))
+    script.append(("main_agent", _text("main finished")))
     provider = _Provider(script)
     result, _ = _run(_runtime(provider, store), "go")
 
-    assert len(provider.calls) == 16
-    assert result.model_error == {"type": "step_limit", "message": "agent exhausted its step budget"}
+    assert result.status == "completed"
+    assert result.text == "main finished"
+    assert len(provider.calls) == 26
     assert _worker_run(store)["status"] == "failed"
+    assert _worker_run(store)["error"] == "worker exhausted its step budget"
 
 
-def test_child_budget_has_its_own_cap_and_shares_the_pool() -> None:
-    root = RunBudget(3, total_steps=5)
+def test_root_budget_is_unbounded_and_child_budget_uses_worker_cap() -> None:
+    root = RunBudget(worker_max_steps=3)
+    assert not root.bounded
+    assert [root.next() for _ in range(10)] == list(range(1, 11))
+    assert not root.exhausted
+
     child = root.child()
-    assert [root.next(), root.next()] == [1, 2]
+    assert child.bounded
     assert [child.next(), child.next(), child.next()] == [1, 2, 3]
     assert child.exhausted
-    assert root.exhausted  # pool of 5 is spent
+    assert not root.exhausted
     with pytest.raises(RuntimeError):
-        root.next()
+        child.next()

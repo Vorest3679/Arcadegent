@@ -16,7 +16,7 @@ def test_settings_reads_env_overrides(monkeypatch) -> None:
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "9")
     monkeypatch.setenv("LLM_TEMPERATURE", "0.4")
     monkeypatch.setenv("LLM_MAX_TOKENS", "321")
-    monkeypatch.setenv("AGENT_MAX_STEPS", "7")
+    monkeypatch.setenv("AGENT_WORKER_MAX_STEPS", "7")
     monkeypatch.setenv("AGENT_CONTEXT_WINDOW", "18")
     monkeypatch.setenv("AGENT_PROVIDER_PROFILES_FILE", "custom/provider_profiles.yaml")
     monkeypatch.setenv("AGENT_PROVIDER_PROFILE", "rule_based")
@@ -38,7 +38,7 @@ def test_settings_reads_env_overrides(monkeypatch) -> None:
     assert settings.llm_timeout_seconds == 9
     assert settings.llm_temperature == 0.4
     assert settings.llm_max_tokens == 321
-    assert settings.agent_max_steps == 7
+    assert settings.agent_worker_max_steps == 7
     assert settings.agent_context_window == 18
     assert settings.agent_provider_profiles_file == Path("custom/provider_profiles.yaml")
     assert settings.agent_provider_profile == "rule_based"
@@ -59,6 +59,50 @@ def test_settings_default_llm_targets_deepseek() -> None:
     assert defaults.llm_base_url == "https://api.deepseek.com"
     assert defaults.llm_model == "deepseek-flash"
     assert defaults.llm_max_tokens == 32768
+    assert defaults.llm_context_window_tokens is None
+    assert defaults.agent_worker_max_steps == 64
+    assert defaults.agent_step_timeout_seconds == 180.0
+    assert defaults.agent_max_consecutive_same_tool_calls == 5
+    assert defaults.agent_compaction_threshold == 0.85
+    assert defaults.agent_context_window is None
+
+
+def test_settings_runtime_limits_and_compaction_env_overrides(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_WORKER_MAX_STEPS", "32")
+    monkeypatch.setenv("AGENT_STEP_TIMEOUT_SECONDS", "90")
+    monkeypatch.setenv("AGENT_MAX_CONSECUTIVE_SAME_TOOL_CALLS", "6")
+    monkeypatch.setenv("LLM_CONTEXT_WINDOW_TOKENS", "65536")
+    monkeypatch.setenv("AGENT_COMPACTION_THRESHOLD", "0.8")
+    monkeypatch.setenv("AGENT_CONTEXT_WINDOW", "none")
+
+    settings = Settings.from_env()
+
+    assert settings.agent_worker_max_steps == 32
+    assert settings.agent_step_timeout_seconds == 90.0
+    assert settings.agent_max_consecutive_same_tool_calls == 6
+    assert settings.llm_context_window_tokens == 65536
+    assert settings.agent_compaction_threshold == 0.8
+    assert settings.agent_context_window is None
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("AGENT_WORKER_MAX_STEPS", "0"),
+        ("AGENT_WORKER_MAX_STEPS", "-1"),
+        ("AGENT_STEP_TIMEOUT_SECONDS", "-5"),
+        ("AGENT_STEP_TIMEOUT_SECONDS", "nan"),
+        ("AGENT_MAX_CONSECUTIVE_SAME_TOOL_CALLS", "0"),
+        ("AGENT_COMPACTION_THRESHOLD", "0"),
+        ("AGENT_COMPACTION_THRESHOLD", "1.2"),
+        ("LLM_CONTEXT_WINDOW_TOKENS", "-100"),
+    ],
+)
+def test_settings_rejects_invalid_runtime_limit_and_compaction_values(monkeypatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match=f"invalid_{name.lower()}"):
+        Settings.from_env()
 
 
 def test_settings_reuses_deepseek_chat_key_for_asr(monkeypatch) -> None:
