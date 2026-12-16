@@ -15,7 +15,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.agent.context.prompt_loader import PromptLoader
-from app.agent.context.renderer import CONTEXT_UPDATES_KEY, compact_json
+from app.agent.context.renderer import (
+    COMPACTION_CONTINUE_PROMPT,
+    CONTEXT_UPDATES_KEY,
+    compact_json,
+    is_compaction_turn,
+    is_completed_compaction_turn,
+    latest_compaction_index,
+)
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from app.agent.skills.registry import SkillRegistry
 from app.agent.subagents.roster import AgentDefinition
@@ -115,18 +122,22 @@ class ContextAssembler:
         self,
         *,
         prompt_loader: PromptLoader,
-        history_turn_limit: int = 12,
+        history_turn_limit: int | None = None,
         history_prune_target: int | None = None,
         skill_registry: SkillRegistry | None = None,
     ) -> None:
         self._prompt_loader = prompt_loader
         self._skill_registry = skill_registry
-        self._history_turn_limit = max(4, history_turn_limit)
-        if history_prune_target is None:
-            default_target = max(4, self._history_turn_limit // 2)
-            self._history_prune_target = min(default_target, self._history_turn_limit)
+        if history_turn_limit is None:
+            self._history_turn_limit: int | None = None
+            self._history_prune_target: int | None = None
         else:
-            self._history_prune_target = max(4, min(history_prune_target, self._history_turn_limit))
+            self._history_turn_limit = max(4, history_turn_limit)
+            if history_prune_target is None:
+                default_target = max(4, self._history_turn_limit // 2)
+                self._history_prune_target = min(default_target, self._history_turn_limit)
+            else:
+                self._history_prune_target = max(4, min(history_prune_target, self._history_turn_limit))
 
     def build(
         self,
@@ -141,12 +152,37 @@ class ContextAssembler:
         # Each agent sees only its own scope's turns. A worker's inner calls
         # reach the entry agent through its tool envelope and context_updates.
         dropped_turns, history_turns = self._partition_turns(session_state.turns, scope=turn_scope)
+        starts_with_compaction = bool(history_turns) and is_completed_compaction_turn(history_turns[0])
+        if starts_with_compaction:
+            anchor = history_turns[0]
+            rest = history_turns[1:]
+            messages = self._compaction_anchor_messages(anchor, needs_continue=not rest or rest[0].role != "user")
+            messages.extend(self._to_model_message(turn) for turn in rest)
+            return BuiltContext(instructions=instructions, messages=messages)
+
         carried = _carried_state_updates(dropped_turns, history_turns[0] if history_turns else None)
         messages = [
             self._to_model_message(turn, extra_updates=carried if index == 0 else ())
             for index, turn in enumerate(history_turns)
         ]
         return BuiltContext(instructions=instructions, messages=messages)
+
+    @staticmethod
+    def _compaction_anchor_messages(anchor: AgentTurn, *, needs_continue: bool) -> list[dict[str, Any]]:
+        """Project a compaction reset: Layer-3 state preface + Layer-2 assistant summary."""
+        updates = _extract_context_updates(anchor)
+        preface = (
+            "[context_updates]\n" + "\n".join(updates) + "\n\n[context_compaction]"
+            if updates
+            else "[context_compaction]"
+        )
+        messages: list[dict[str, Any]] = [
+            {"role": "user", "content": preface},
+            {"role": "assistant", "content": "[compacted_conversation_history]\n" + anchor.content},
+        ]
+        if needs_continue:
+            messages.append({"role": "user", "content": COMPACTION_CONTINUE_PROMPT})
+        return messages
 
     def _build_static_instructions(self, subagent: AgentDefinition) -> str:
         """Build a 100% static system prompt for ``subagent`` (prefix-cacheable).
@@ -174,15 +210,13 @@ class ContextAssembler:
         return "Available skills (JSON):\n" + compact_json(ordered)
 
     def _partition_turns(self, turns: list[AgentTurn], *, scope: str) -> tuple[list[AgentTurn], list[AgentTurn]]:
-        """Partition scoped turns into ``(dropped, kept)`` using chunked pruning.
+        """Partition scoped turns into ``(dropped, kept)``.
 
-        High/low watermark pruning drops in fixed batches of
-        ``stride = high - low`` so the message prefix stays pinned across
-        multiple steps instead of shifting on every call. The cut always walks
-        back to a ``user`` turn boundary so an ``assistant(tool_calls)`` /
-        ``tool`` group is never split (a single unusually long user turn may
-        therefore temporarily exceed ``history_turn_limit`` rather than violate
-        provider tool-pairing rules).
+        When a completed compaction message captured by ``ContextRenderer`` is
+        present, context assembly always anchors at that latest compaction turn
+        (everything before it is dropped from model input while remaining in
+        stored session history). Optional ``history_turn_limit`` chunked pruning
+        applies only when explicitly configured.
         """
         scoped_turns: list[AgentTurn] = []
         for index, turn in enumerate(turns):
@@ -192,15 +226,24 @@ class ContextAssembler:
             if self._is_legacy_final_evidence(turn, following):
                 continue
             scoped_turns.append(turn)
-        if len(scoped_turns) <= self._history_turn_limit:
-            return [], scoped_turns
+
+        compaction_idx = latest_compaction_index(scoped_turns)
+        dropped_prefix: list[AgentTurn] = []
+        if compaction_idx is not None:
+            dropped_prefix = scoped_turns[:compaction_idx]
+            scoped_turns = scoped_turns[compaction_idx:]
+
+        if self._history_turn_limit is None or len(scoped_turns) <= self._history_turn_limit:
+            return dropped_prefix, scoped_turns
+
+        assert self._history_prune_target is not None
         stride = max(1, self._history_turn_limit - self._history_prune_target)
         overflow = len(scoped_turns) - self._history_turn_limit
         start = math.ceil(overflow / stride) * stride
         start = min(start, len(scoped_turns) - 1)
         while start > 0 and scoped_turns[start].role != "user":
             start -= 1
-        return scoped_turns[:start], scoped_turns[start:]
+        return [*dropped_prefix, *scoped_turns[:start]], scoped_turns[start:]
 
     def _tail_turns(self, turns: list[AgentTurn], *, scope: str) -> list[AgentTurn]:
         """Return only the retained tail window for ``scope``."""
@@ -210,11 +253,13 @@ class ContextAssembler:
     def _is_context_evidence(turn: AgentTurn) -> bool:
         """Decide whether a stored turn belongs in the model message history.
 
-        Failed model calls carry no usable assistant message. A model call whose
-        text became the run's final reply is also represented by the dedicated
-        final assistant turn; replaying its evidence would duplicate the same
-        text in the next request.
+        Failed model calls and failed compaction attempts carry no usable
+        history. A model call whose text became the run's final reply is also
+        represented by the dedicated final assistant turn; replaying its
+        evidence would duplicate the same text in the next request.
         """
+        if is_compaction_turn(turn):
+            return is_completed_compaction_turn(turn)
         model = turn.payload.get("model") if isinstance(turn.payload, dict) else None
         if not isinstance(model, dict):
             return True

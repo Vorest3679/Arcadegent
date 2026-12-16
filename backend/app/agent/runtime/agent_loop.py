@@ -8,18 +8,21 @@ unresolved tool error fails the loop.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from contextlib import nullcontext
+from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import uuid4
 
 from app.agent._logging import get_logger, log_ref
 from app.agent.context.assembler import ContextAssembler
+from app.agent.context.compaction import ContextCompactor
 from app.agent.context.turn_recorder import record_model_call
 from app.agent.llm.model_gateway import ThinkRequest, ThinkResult, think
 from app.agent.llm.provider_adapter import ModelResponse, ProviderAdapter
 from app.agent.runtime.domain_port import TurnDomain
-from app.agent.runtime.actions import ToolActions
+from app.agent.runtime.actions import RepeatedToolCallError, ToolActions
 from app.agent.runtime.events import publish_assistant_text
 from app.agent.runtime.lifecycle import (
     LifecycleContext,
@@ -29,7 +32,7 @@ from app.agent.runtime.lifecycle import (
     StepPolicy,
     StepScope,
 )
-from app.agent.runtime.budget import RunBudget
+from app.agent.runtime.budget import ConsecutiveToolCallGuard, RunBudget
 from app.agent.runtime.session_state import AgentSessionState, reasoning_effort_from_memory
 from app.agent.subagents.agent_node import AgentNode
 from app.agent.subagents.roster import AgentDefinition
@@ -41,6 +44,12 @@ logger = get_logger(__name__)
 STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 STATUS_STEP_LIMIT = "step_limit"
+STATUS_REPEATED_TOOL_CALL = "repeated_tool_call"
+STATUS_STEP_TIMEOUT = "step_timeout"
+
+# Safety cap for consecutive empty-text, zero-tool-call responses when step
+# counts are unbounded.
+_MAX_UNBOUNDED_BLANK_STEPS = 5
 
 
 @dataclass
@@ -119,6 +128,9 @@ class AgentLoop:
         new_context: ContextFactory,
         emit: LifecycleCall,
         finish_step: LifecycleCall,
+        compactor: ContextCompactor | None = None,
+        step_timeout_seconds: float | None = 180.0,
+        max_consecutive_same_tool_calls: int | None = 5,
     ) -> None:
         self._context_builder = context_builder
         self._tool_registry = tool_registry
@@ -128,6 +140,15 @@ class AgentLoop:
         self._new_context = new_context
         self._emit = emit
         self._finish_step = finish_step
+        self._compactor = compactor
+        self._step_timeout_seconds = (
+            step_timeout_seconds if (step_timeout_seconds is not None and step_timeout_seconds > 0) else None
+        )
+        self._max_consecutive_same_tool_calls = (
+            max_consecutive_same_tool_calls
+            if (max_consecutive_same_tool_calls is not None and max_consecutive_same_tool_calls > 0)
+            else None
+        )
 
     async def run(self, spec: LoopSpec) -> LoopOutcome:
         state = spec.state
@@ -136,7 +157,11 @@ class AgentLoop:
         final_text: str | None = None
         output_id: str | None = None
         model_error: dict[str, Any] | None = None
+        loop_guard_error: dict[str, Any] | None = None
+        step_timeout_error: dict[str, Any] | None = None
         pending_tool_error: str | None = None
+        tool_call_guard = ConsecutiveToolCallGuard(self._max_consecutive_same_tool_calls)
+        consecutive_blank_steps = 0
 
         while not spec.budget.exhausted:
             step = spec.budget.next()
@@ -148,6 +173,8 @@ class AgentLoop:
                 step=StepScope(index=step, policy=StepPolicy(), state=StateView(state)),
                 **spec.scope,
             )
+            response: ModelResponse | None = None
+            turns_after_model = len(state.turns)
             try:
                 await self._emit(step_ctx)
                 state.active_subagent = profile.name
@@ -156,8 +183,7 @@ class AgentLoop:
                     request=spec.request,
                     subagent=profile,
                 )
-                self._log_context(spec, step, len(context.messages))
-                step_output_id = _new_output_id()
+                tools = await self._tool_registry.tool_definitions(allowed_tools=profile.allowed_tools)
                 hints: dict[str, Any] = {
                     **self._domain.runtime_hints(state),
                     **(step_ctx.step.policy.runtime_hints if step_ctx.step is not None else {}),
@@ -170,92 +196,196 @@ class AgentLoop:
                 # Chat turns carry a session-level choice that overrides the
                 # agent YAML default; kernels without one keep the node value.
                 effort = reasoning_effort_from_memory(state.working_memory) or spec.node.reasoning_effort
-                thought = await self._call_model(
-                    spec,
-                    output_id=step_output_id,
-                    request=ThinkRequest(
-                        instructions=context.instructions,
-                        messages=context.messages,
-                        tools=await self._tool_registry.tool_definitions(allowed_tools=profile.allowed_tools),
-                        model=spec.node.model,
-                        reasoning_effort=effort,
-                        hints=hints,
-                    ),
+                think_request = ThinkRequest(
+                    instructions=context.instructions,
+                    messages=context.messages,
+                    tools=tools,
+                    model=spec.node.model,
+                    reasoning_effort=effort,
+                    hints=hints,
                 )
-                response, published = thought.response, thought.published
-                text = (response.text or "").strip()
-                # A text response without tool calls becomes the final reply, which
-                # the main agent persists as its own assistant turn. Mark the
-                # evidence so the context projection does not replay it twice.
-                final_reply = (
-                    spec.publish_text and response.error is None and not response.tool_calls and bool(text)
-                )
-                record_model_call(
-                    state=state,
-                    response=response,
-                    agent_name=profile.name,
-                    step=step,
-                    worker_run_id=spec.worker_run_id,
-                    final_reply=final_reply,
-                )
-                if response.response_id:
-                    state.previous_response_id = response.response_id
-                self._log_step(spec, step, response)
+                if self._compactor is not None:
+                    scope = "worker" if spec.worker_run_id else "conversation"
+                    trigger = await self._compactor.check_threshold(
+                        state=state,
+                        request=think_request,
+                        scope=scope,
+                    )
+                    if trigger is not None:
+                        compacted = await self._compactor.compact(
+                            state=state,
+                            request=think_request,
+                            trigger=trigger,
+                            scope=scope,
+                            worker_run_id=spec.worker_run_id,
+                            persist=spec.persist,
+                            publish_events=spec.publish_text,
+                        )
+                        if compacted:
+                            context = self._context_builder.build(
+                                session_state=state,
+                                request=spec.request,
+                                subagent=profile,
+                            )
+                            think_request = replace(
+                                think_request,
+                                instructions=context.instructions,
+                                messages=context.messages,
+                            )
 
-                if response.error is not None:
-                    model_error = dict(response.error)
+                self._log_context(spec, step, len(think_request.messages))
+                step_output_id = _new_output_id()
+
+                timeout_cm = (
+                    asyncio.timeout(self._step_timeout_seconds)
+                    if self._step_timeout_seconds is not None
+                    else nullcontext()
+                )
+                try:
+                    async with timeout_cm:
+                        thought = await self._call_model(
+                            spec,
+                            output_id=step_output_id,
+                            request=think_request,
+                        )
+                        response, published = thought.response, thought.published
+                        text = (response.text or "").strip()
+                        # A text response without tool calls becomes the final reply, which
+                        # the main agent persists as its own assistant turn. Mark the
+                        # evidence so the context projection does not replay it twice.
+                        final_reply = (
+                            spec.publish_text and response.error is None and not response.tool_calls and bool(text)
+                        )
+                        record_model_call(
+                            state=state,
+                            response=response,
+                            agent_name=profile.name,
+                            step=step,
+                            worker_run_id=spec.worker_run_id,
+                            final_reply=final_reply,
+                        )
+                        turns_after_model = len(state.turns)
+                        if response.response_id:
+                            state.previous_response_id = response.response_id
+                        self._log_step(spec, step, response)
+
+                        if response.error is not None:
+                            model_error = dict(response.error)
+                            state.working_memory["last_error"] = {
+                                "message": model_error.get("message"),
+                                "type": model_error.get("type"),
+                                "source": "model",
+                            }
+                            logger.warning(
+                                "%s.model_error session_ref=%s step=%s error_ref=%s",
+                                spec.kind,
+                                log_ref(spec.session_id),
+                                step,
+                                log_ref(str(model_error.get("type") or "unknown")),
+                            )
+                            break
+
+                        if response.tool_calls:
+                            consecutive_blank_steps = 0
+                            results = await self._actions.execute_tool_calls(
+                                session_id=spec.session_id,
+                                session_state=state,
+                                tool_calls=response.tool_calls,
+                                profile=profile,
+                                worker_run_id=spec.worker_run_id,
+                                persist=spec.persist,
+                                step_ctx=step_ctx,
+                                budget=spec.budget,
+                                tool_call_guard=tool_call_guard,
+                            )
+                            outcome.tool_errors.extend(
+                                result.error_message or "tool execution failed"
+                                for result in results
+                                if result.status != "completed"
+                            )
+                            if spec.fail_on_tool_error:
+                                # Sync this batch before a concluding tool can end the loop:
+                                # a same-batch failure must still fail, while a clean batch
+                                # recovers an error left by an earlier batch.
+                                pending_tool_error = self._batch_tool_error(results)
+                            reply = self._concluding_reply(results)
+                            if reply is not None:
+                                final_text = reply
+                                break
+                            continue
+
+                        if text:
+                            final_text = text
+                            output_id = step_output_id if published else None
+                            break
+
+                        # Blank text without tool calls is not an answer: try another step,
+                        # bounded by a safety cap when step counts are unlimited.
+                        consecutive_blank_steps += 1
+                        if not spec.budget.bounded and consecutive_blank_steps >= _MAX_UNBOUNDED_BLANK_STEPS:
+                            model_error = {
+                                "type": "empty_response_loop",
+                                "message": "模型连续返回空响应，已中断本次执行。",
+                            }
+                            state.working_memory["last_error"] = {
+                                "message": model_error["message"],
+                                "type": model_error["type"],
+                                "source": "model",
+                            }
+                            break
+                except RepeatedToolCallError as exc:
+                    loop_guard_error = {
+                        "type": "repeated_tool_call",
+                        "message": exc.message,
+                    }
                     state.working_memory["last_error"] = {
-                        "message": model_error.get("message"),
-                        "type": model_error.get("type"),
-                        "source": "model",
+                        "message": exc.message,
+                        "type": "repeated_tool_call",
+                        "source": "guard",
+                    }
+                    break
+                except TimeoutError:
+                    timeout_label = (
+                        f"{self._step_timeout_seconds:g}" if self._step_timeout_seconds is not None else "180"
+                    )
+                    timeout_message = f"单步调用超过 {timeout_label} 秒上限，已强制打断。"
+                    if response is not None and response.tool_calls:
+                        await self._record_timed_out_tool_calls(
+                            spec=spec,
+                            tool_calls=response.tool_calls,
+                            turns_after_model=turns_after_model,
+                            step_ctx=step_ctx,
+                            message=timeout_message,
+                        )
+                    step_timeout_error = {
+                        "type": "step_timeout",
+                        "message": timeout_message,
+                    }
+                    state.working_memory["last_error"] = {
+                        "message": timeout_message,
+                        "type": "step_timeout",
+                        "source": "timeout",
                     }
                     logger.warning(
-                        "%s.model_error session_ref=%s step=%s error_ref=%s",
+                        "%s.step_timeout session_ref=%s step=%s timeout_s=%s",
                         spec.kind,
                         log_ref(spec.session_id),
                         step,
-                        log_ref(str(model_error.get("type") or "unknown")),
+                        self._step_timeout_seconds,
                     )
                     break
-
-                if response.tool_calls:
-                    results = await self._actions.execute_tool_calls(
-                        session_id=spec.session_id,
-                        session_state=state,
-                        tool_calls=response.tool_calls,
-                        profile=profile,
-                        worker_run_id=spec.worker_run_id,
-                        persist=spec.persist,
-                        step_ctx=step_ctx,
-                        budget=spec.budget,
-                    )
-                    outcome.tool_errors.extend(
-                        result.error_message or "tool execution failed"
-                        for result in results
-                        if result.status != "completed"
-                    )
-                    if spec.fail_on_tool_error:
-                        # Sync this batch before a concluding tool can end the loop:
-                        # a same-batch failure must still fail, while a clean batch
-                        # recovers an error left by an earlier batch.
-                        pending_tool_error = self._batch_tool_error(results)
-                    reply = self._concluding_reply(results)
-                    if reply is not None:
-                        final_text = reply
-                        break
-                    continue
-
-                if text:
-                    final_text = text
-                    output_id = step_output_id if published else None
-                    break
-                # Blank text without tool calls is not an answer: try another step.
             finally:
                 await self._finish_step(step_ctx)
 
         outcome.text = final_text
         outcome.output_id = output_id
-        if model_error is not None:
+        if loop_guard_error is not None:
+            outcome.status = STATUS_REPEATED_TOOL_CALL
+            outcome.error = loop_guard_error
+        elif step_timeout_error is not None:
+            outcome.status = STATUS_STEP_TIMEOUT
+            outcome.error = step_timeout_error
+        elif model_error is not None:
             outcome.status = STATUS_FAILED
             outcome.error = model_error
         elif final_text is None:
@@ -271,6 +401,43 @@ class AgentLoop:
         else:
             outcome.status = STATUS_COMPLETED
         return outcome
+
+    async def _record_timed_out_tool_calls(
+        self,
+        *,
+        spec: LoopSpec,
+        tool_calls: list[Any],
+        turns_after_model: int,
+        step_ctx: LifecycleContext,
+        message: str,
+    ) -> None:
+        """Close any unrecorded tool_calls after a step timeout so transcript pairing stays valid."""
+        recorded_ids = {
+            turn.call_id
+            for turn in spec.state.turns[turns_after_model:]
+            if turn.role == "tool" and turn.call_id
+        }
+        for call in tool_calls:
+            if call.call_id in recorded_ids:
+                continue
+            synthetic = ToolExecutionResult(
+                call_id=call.call_id,
+                tool_name=call.name,
+                status="failed",
+                output={"error": {"type": "step_timeout", "message": message}},
+                error_message=message,
+            )
+            await self._actions.record_tool_result(
+                state=spec.state,
+                result=synthetic,
+                agent_name=spec.profile.name,
+                profile=spec.profile,
+                worker_run_id=spec.worker_run_id,
+                tool_arguments=call.arguments if isinstance(call.arguments, dict) else {},
+                persist=spec.persist,
+                step_ctx=step_ctx,
+                clear_error=False,
+            )
 
     @staticmethod
     def _batch_tool_error(results: list[ToolExecutionResult]) -> str | None:

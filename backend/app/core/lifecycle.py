@@ -20,6 +20,10 @@ _SHUTDOWN_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 async def on_startup(container: AppContainer) -> None:
     stats = container.store.health()
     await container.tool_registry.refresh_tools()
+    try:
+        await container.react_runtime.refresh_model_metadata()
+    except Exception as exc:
+        logger.warning("LLM model metadata warmup failed: error_type=%s", type(exc).__name__)
     providers = container.tool_registry.provider_health()
     counts = {}
     if isinstance(stats, dict):

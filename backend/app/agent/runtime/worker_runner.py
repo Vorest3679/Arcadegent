@@ -25,7 +25,14 @@ from uuid import uuid4
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
 from app.agent.context.turn_recorder import merge_usage_totals, persist_worker_evidence_turns, save_session
-from app.agent.runtime.agent_loop import STATUS_COMPLETED, STATUS_FAILED, LoopOutcome, LoopSpec
+from app.agent.runtime.agent_loop import (
+    STATUS_COMPLETED,
+    STATUS_FAILED,
+    STATUS_REPEATED_TOOL_CALL,
+    STATUS_STEP_TIMEOUT,
+    LoopOutcome,
+    LoopSpec,
+)
 from app.agent.runtime.domain_port import TurnDomain
 from app.agent.runtime.events import KernelEvent, emit_agent_changed, publish as publish_event
 from app.agent.runtime.lifecycle import (
@@ -583,10 +590,10 @@ class WorkerRunner:
 
 
 def _worker_failed_error(outcome: LoopOutcome) -> str | None:
-    """Worker failure text: model/tool error first, then the step-limit notice."""
+    """Worker failure text: guard/timeout/model/tool error first, then the step-limit notice."""
     if outcome.status == STATUS_COMPLETED:
         return None
-    if outcome.status == STATUS_FAILED:
+    if outcome.status in {STATUS_FAILED, STATUS_REPEATED_TOOL_CALL, STATUS_STEP_TIMEOUT}:
         return _short(str((outcome.error or {}).get("message") or "model call failed"), limit=240)
     if outcome.pending_tool_error is not None:
         return _short(outcome.pending_tool_error, limit=240)
