@@ -29,6 +29,7 @@ from app.agent.runtime.react_runtime import ReactRuntime
 from app.agent.skills.config import SkillConfig
 from app.agent.skills.registry import SkillRegistry
 from app.agent.subagents.subagent_builder import SubAgentBuilder
+from app.agent.tools.builtin.web_fetch_client import WebFetchClient, WebFetchConfig
 from app.agent.tools.local import LocalToolProvider
 from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.agent.tools.permission import ToolPermissionChecker
@@ -86,6 +87,7 @@ class AppContainer:
     speech_asr: DeepSeekAsrClient
     public_api_auth: PublicApiAuthService
     public_chat_service: PublicChatService
+    web_fetch_client: WebFetchClient
     client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
@@ -187,9 +189,19 @@ def build_container(
         "memory" if isinstance(session_store, InMemorySessionStateRepository) else "supabase"
     )
     artifact_sink = ArtifactSink()
+    # A disabled feature keeps an empty key, so the client reports itself as
+    # not enabled and the tool answers with a model-readable unavailable note.
+    web_fetch_client = WebFetchClient(
+        WebFetchConfig(
+            api_key=settings.web_fetch_api_key if settings.web_fetch_enabled else "",
+            base_url=settings.web_fetch_base_url,
+            timeout_seconds=settings.web_fetch_timeout_seconds,
+            max_content_chars=settings.web_fetch_max_content_chars,
+        )
+    )
 
     plugins: dict[str, Plugin] = {
-        "core": CorePlugin(skill_registry=skill_registry),
+        "core": CorePlugin(skill_registry=skill_registry, web_fetch_client=web_fetch_client),
         "arcade": ArcadePlugin(
             store=store,
             payload_mapper=arcade.payload_mapper,
@@ -298,6 +310,7 @@ def build_container(
         speech_asr=speech_asr,
         public_api_auth=public_api_auth,
         public_chat_service=public_chat_service,
+        web_fetch_client=web_fetch_client,
         client_identity=client_identity,
         session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),

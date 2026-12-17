@@ -20,6 +20,7 @@ Objectives:
     - `["comment"]` for shop comments and `["transport"]` for transport directions.
     - `["all"]` for every section. Combine values, e.g. `["arcades_detail", "comment"]`.
     When requesting heavy sections, keep `page_size` at or below 5 so the result stays readable.
+15. Use `web_fetch` only when the task needs the content of a specific URL the user gave or live external information. Never fabricate page content; cite the source URL.
 
 Query and selection discipline:
 - Select ids only from result sets produced by this task's `db_query_tool` calls. When a later query changes the filters, use the new result set; paging the same filters keeps earlier pages eligible.

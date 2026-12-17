@@ -1,0 +1,24 @@
+{
+  "name": "web_fetch",
+  "kind": "function",
+  "description": "Fetch one http(s) web page and return its title and Markdown body. Use only when the task needs the content of a specific URL the user gave or live external information. Never invent page content, and cite the source URL. Credentials in the URL are rejected.",
+  "executor": "app.agent.tools.builtin.executors.web_fetch:web_fetch",
+  "capabilities": [
+    "builtin",
+    "read_only"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "Absolute http(s) URL to fetch, at most 8192 characters, without username or password."
+      }
+    },
+    "required": [
+      "url"
+    ],
+    "additionalProperties": false
+  },
+  "execution_mode": "exclusive"
+}

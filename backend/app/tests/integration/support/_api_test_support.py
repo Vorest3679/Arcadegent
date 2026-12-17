@@ -111,6 +111,11 @@ def _clear_llm_env() -> None:
         "ASR_MAX_AUDIO_BYTES",
         "ASR_MAX_DURATION_SECONDS",
         "ASR_REQUESTS_PER_MINUTE",
+        "WEB_FETCH_API_KEY",
+        "WEB_FETCH_BASE_URL",
+        "WEB_FETCH_ENABLED",
+        "WEB_FETCH_TIMEOUT_SECONDS",
+        "WEB_FETCH_MAX_CONTENT_CHARS",
     ):
         os.environ.pop(name, None)
 
@@ -179,6 +184,13 @@ def _build_client(
     os.environ["ASR_MAX_AUDIO_BYTES"] = str(8 * 1024 * 1024)
     os.environ["ASR_MAX_DURATION_SECONDS"] = "120"
     os.environ["ASR_REQUESTS_PER_MINUTE"] = "15"
+    # Keep web fetch off by default in integration tests unless a test injects
+    # a fake client or explicitly opts in through env.
+    os.environ["WEB_FETCH_ENABLED"] = "false"
+    os.environ["WEB_FETCH_API_KEY"] = ""
+    os.environ["WEB_FETCH_BASE_URL"] = "https://api.deepseek.com"
+    os.environ["WEB_FETCH_TIMEOUT_SECONDS"] = "15"
+    os.environ["WEB_FETCH_MAX_CONTENT_CHARS"] = "12000"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"
