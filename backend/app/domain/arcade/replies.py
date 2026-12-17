@@ -6,6 +6,7 @@ import asyncio
 from typing import Any
 
 from app.agent.artifacts.sink import ArtifactSink
+from app.agent.llm.provider_adapter import ERROR_PROVIDER_NOT_CONFIGURED
 from app.agent.runtime.session_state import AgentSessionState, get_working_memory_artifact
 from app.domain.arcade.display import ArcadeDisplay
 from app.domain.arcade.intent import IntentPolicy
@@ -174,6 +175,13 @@ def fallback_reply(
     if isinstance(reply, str) and reply.strip():
         return reply.strip()
 
+    last_error = state.working_memory.get("last_error")
+    if isinstance(last_error, dict) and last_error.get("type") == ERROR_PROVIDER_NOT_CONFIGURED:
+        return (
+            "当前尚未配置可用的模型服务，暂时无法进行智能问答；"
+            "请管理员在 `.env` 中设置 `LLM_API_KEY` 并确认所选 `AGENT_PROVIDER_PROFILE` 已启用后重启服务。"
+        )
+
     projection = display_artifacts(state, artifact_sink=artifact_sink)
     if intent_policy.normalize(state.intent) == "navigate":
         if projection.route:
@@ -186,7 +194,6 @@ def fallback_reply(
     if shops_payload:
         top = shops_payload[0]
         return f"我已经找到匹配机厅，先看 {top.get('name') or 'unknown arcade'}。"
-    last_error = state.working_memory.get("last_error")
     if isinstance(last_error, dict):
         message = last_error.get("message")
         if isinstance(message, str) and message.strip():

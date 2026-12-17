@@ -139,9 +139,14 @@ class ArcadePlugin(Plugin):
 
     @classmethod
     def resolved_resources(cls, config: ArcadeConfig) -> PluginResources:
-        if config.mcp_servers_dir is None:
-            return cls.resources
-        return replace(cls.resources, mcp_servers=(config.mcp_servers_dir,))
+        if config.mcp_servers_dir is not None:
+            return replace(cls.resources, mcp_servers=(config.mcp_servers_dir,))
+        # The bundled AMap MCP server is optional: without its API key the
+        # remote endpoint would only fail discovery after a network timeout.
+        # An explicit ``mcp_servers_dir`` override always wins.
+        if not config.amap.api_key.get_secret_value().strip():
+            return replace(cls.resources, mcp_servers=())
+        return cls.resources
 
     def hooks(self, config: ArcadeConfig) -> ArcadeTurnDomain:
         return ArcadeTurnDomain(payload_mapper=self._payload_mapper, artifact_sink=self._artifact_sink)

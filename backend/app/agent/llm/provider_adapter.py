@@ -38,6 +38,14 @@ def _safe_json_loads(raw: str | bytes | None) -> dict[str, Any]:
         return {}
 
 
+ERROR_PROVIDER_ERROR = "provider_error"
+ERROR_PROVIDER_NOT_CONFIGURED = "provider_not_configured"
+
+
+class ProviderNotConfiguredError(ValueError):
+    """The provider profile is disabled or has no API key."""
+
+
 @dataclass(frozen=True)
 class ModelToolCall:
     """Normalized function call emitted by provider model."""
@@ -307,6 +315,8 @@ class ProviderAdapter:
                                            tools=tools, tool_choice=tool_choice,
                                            reasoning_effort=reasoning_effort)
             response = response or self._error_response(error or "empty provider response")
+        except ProviderNotConfiguredError as exc:
+            response = self._error_response(str(exc), error_type=ERROR_PROVIDER_NOT_CONFIGURED)
         except (ValueError, TypeError) as exc:
             response = self._error_response(str(exc))
         return self._finish_response(response, started, protocol)
@@ -370,6 +380,15 @@ class ProviderAdapter:
                     instructions=instructions, messages=messages, tools=tools,
                     tool_choice=tool_choice, stream=True, reasoning_effort=reasoning_effort)
                 parse = self._parse_responses_body
+        except ProviderNotConfiguredError as exc:
+            yield StreamDone(
+                self._finish_response(
+                    self._error_response(str(exc), error_type=ERROR_PROVIDER_NOT_CONFIGURED),
+                    started,
+                    protocol,
+                )
+            )
+            return
         except (ValueError, TypeError) as exc:
             yield StreamDone(self._finish_response(self._error_response(str(exc)), started, protocol))
             return
@@ -436,7 +455,7 @@ class ProviderAdapter:
     ) -> str:
         """Check the provider is usable, resolve tool_choice and log the request; raises ValueError."""
         if not self.enabled:
-            raise ValueError("llm provider disabled or missing API key")
+            raise ProviderNotConfiguredError("模型服务未配置或已禁用。")
         tool_choice = self._resolve_tool_choice(tools=tools, runtime_hints=runtime_hints)
         self._log_request_summary(
             active_subagent=str((runtime_hints or {}).get("active_subagent") or "").strip(),
@@ -895,8 +914,13 @@ class ProviderAdapter:
         args, parse_error = self._parse_arguments(args_raw)
         return ModelToolCall(call_id=str(call_id), name=name, arguments=args, raw_arguments=args_raw, parse_error=parse_error)
 
-    def _error_response(self, message: str) -> ModelResponse:
-        return ModelResponse(error={"type": "provider_error", "message": message}, status="failed")
+    def _error_response(
+        self,
+        message: str,
+        *,
+        error_type: str = ERROR_PROVIDER_ERROR,
+    ) -> ModelResponse:
+        return ModelResponse(error={"type": error_type, "message": message}, status="failed")
 
     def _is_deepseek_compatible(self) -> bool:
         base = self._config.base_url.strip().lower()

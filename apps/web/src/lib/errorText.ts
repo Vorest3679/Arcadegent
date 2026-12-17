@@ -23,6 +23,10 @@ const KNOWN_ERROR_COPY: ReadonlyArray<readonly [RegExp, string]> = [
   [/repeated_tool_call/i, "同一工具连续重复调用次数过多，已强制中断。"],
   [/step_timeout/i, "单步调用超时，已强制打断，请稍后重试。"],
   [/context length|maximum context|token limit/i, "请求内容过长，请缩短后重试。"],
+  [
+    /provider_not_configured|disabled or missing api key/i,
+    "当前尚未配置可用的模型服务，请联系管理员检查配置。"
+  ],
   [/provider error|model error|completion failed/i, "模型服务暂时不可用，请稍后重试。"]
 ];
 
