@@ -120,6 +120,7 @@ docker-compose.yml               Docker Compose 编排（自动只读挂载 ./da
 - `POST /api/chat` / `POST /api/chat/sessions`：同步对话与异步会话派发（返回 `session_id`、`run_id`）
 - `GET /api/stream/{session_id}`：SSE 实时事件流（支持 `last_event_id` 断线重连）
 - `GET/DELETE /api/chat/sessions/{session_id}`、`PUT /api/chat/sessions/{session_id}/pin`、`POST .../cancel`：会话管理与取消
+- `GET /api/chat/sessions/{session_id}/export`：导出本人会话（`format=json` 默认，或 `format=markdown`；以附件下载返回，需有效客户端 Cookie）
 
 ## 故障排查
 
