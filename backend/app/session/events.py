@@ -51,8 +51,11 @@ Payloads read by the web client:
 Control events (`kind="control"`) are published by the run machinery:
 
 - `run.state`: envelope `status` is the run status; `data.error_code` on failure.
-- `stream.reset`: the subscriber's cursor fell behind the bounded log;
-  reload the session detail. `data.head_id` is the newest event id.
+- `stream.reset`: the subscriber's cursor fell behind the bounded log or the
+  per-subscription replay cap. `data.head_id` is the newest event id and
+  `data.outputs` maps every `output_id` seen up to the reset id to its full
+  assembled text (the snapshot covers the skipped events); reload the session
+  detail for history and continue from the reset id.
 """
 
 from __future__ import annotations

@@ -97,8 +97,52 @@ def test_evicted_cursor_yields_stream_reset_then_continues() -> None:
         assert items[0].event == "stream.reset"
         assert items[0].kind == "control"
         assert items[0].id == 5
-        assert items[0].data == {"head_id": 15}
+        # The snapshot covers every evicted event up to the reset id.
+        assert items[0].data == {"head_id": 15, "outputs": {"": "01234"}}
         assert [item.id for item in items[1:]] == list(range(6, 16))
+
+    asyncio.run(scenario())
+
+
+def test_stream_reset_snapshot_restores_outputs_across_eviction_and_replay_cap() -> None:
+    async def scenario() -> None:
+        log = RunLog(max_events_per_run=12)
+        log.open("s1", "r1")
+        channel = log.channel("s1", "r1")
+        channel.publish("assistant.token", {"delta": "甲"}, output_id="o1")
+        channel.publish("assistant.token", {"delta": "乙"}, output_id="o1")
+        channel.publish("tool.started", {"tool": "db", "call_id": "c1"})
+        channel.publish("tool.completed", {"tool": "db", "call_id": "c1"})
+        for index in range(20):
+            channel.publish("assistant.token", {"delta": str(index % 10)}, output_id="o2")
+        channel.publish("assistant.completed", {"reply": "最终回复"}, output_id="o3")
+        log.seal("s1", "r1")
+
+        # Event ids: 1-2 o1 tokens, 3-4 tools, 5-24 o2 tokens, 25 o3 completion.
+        # Eviction path: cursor below evicted_until (13); ids 1-13 are gone.
+        evicted = await _collect(log, "s1", "r1", after_id=1)
+        reset = evicted[0]
+        assert reset.event == "stream.reset"
+        assert reset.id == 13
+        assert reset.data == {"head_id": 25, "outputs": {"o1": "甲乙", "o2": "012345678"}}
+        assert [item.id for item in evicted[1:]] == list(range(14, 26))
+
+        # Replay cap path: events are still retained, the backlog exceeds the cap.
+        capped = []
+        async for item in log.subscribe(
+            "s1", "r1", after_id=None, heartbeat_seconds=0.05, max_replay_events=3
+        ):
+            capped.append(item)
+        reset = capped[0]
+        assert reset.event == "stream.reset"
+        assert reset.id == 22
+        assert reset.data["head_id"] == 25
+        # Every output's full text up to the reset id is present (o3 ends later).
+        assert reset.data["outputs"] == {
+            "o1": "甲乙",
+            "o2": "012345678901234567",
+        }
+        assert [item.id for item in capped[1:]] == [23, 24, 25]
 
     asyncio.run(scenario())
 

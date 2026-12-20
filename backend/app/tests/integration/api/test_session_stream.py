@@ -86,6 +86,16 @@ def test_evicted_cursor_receives_stream_reset(tmp_path: Path, monkeypatch: pytes
     head = events[0]["data"]["head_id"]
     assert [event["id"] for event in events[1:]] == list(range(events[0]["id"] + 1, head + 1))
     assert events[-1]["status"] == "completed"
+    # The reset snapshot covers every skipped token: the assembled text equals
+    # the full reply minus what the resumed stream still returns after the reset.
+    outputs = events[0]["data"]["outputs"]
+    assert len(outputs) == 1
+    skipped_text = next(iter(outputs.values()))
+    delta = "这是一段很长的回复。"
+    assert skipped_text
+    assert len(skipped_text) % len(delta) == 0
+    trailing = "".join(e["data"]["delta"] for e in events if e["event"] == "assistant.token")
+    assert skipped_text + trailing == delta * 30
 
 
 def test_cancel_targets_run_and_stream_reports_cancellation(tmp_path: Path) -> None:
