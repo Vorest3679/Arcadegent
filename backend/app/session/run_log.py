@@ -183,6 +183,13 @@ class RunLog:
         book = self._books.get(session_id)
         return book is not None and book.run_id == run_id
 
+    def head_id(self, session_id: str, run_id: str) -> int | None:
+        """Latest event id appended to ``run_id`` (0 if empty), or ``None`` if absent."""
+        book = self._books.get(session_id)
+        if book is None or book.run_id != run_id:
+            return None
+        return book.next_id - 1
+
     async def subscribe(
         self,
         session_id: str,

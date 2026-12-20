@@ -16,6 +16,7 @@ from app.api.http.arcades import router as arcades_router
 from app.api.http.chat import router as chat_router
 from app.api.http.health import router as health_router
 from app.api.http.location import router as location_router
+from app.api.http.public_chat import router as public_chat_router
 from app.api.http.regions import router as regions_router
 from app.api.http.speech import router as speech_router
 from app.api.stream.sse import router as sse_router
@@ -154,8 +155,20 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
-        _request: Request, exc: RequestValidationError
+        request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        if request.url.path.startswith("/api/v1/chat"):
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "protocol_version": 1,
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "请求参数不合法。",
+                    },
+                },
+                headers={"Cache-Control": "no-store"},
+            )
         return JSONResponse(
             status_code=422,
             content={"detail": _sanitize_validation_errors(list(exc.errors()))},
@@ -202,6 +215,7 @@ def create_app() -> FastAPI:
     app.include_router(location_router)
     app.include_router(regions_router)
     app.include_router(chat_router)
+    app.include_router(public_chat_router)
     app.include_router(speech_router)
     app.include_router(sse_router)
 

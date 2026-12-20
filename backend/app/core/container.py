@@ -47,7 +47,9 @@ from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 from app.services.chat.chat_rate_limit import ChatRateLimiter
 from app.services.chat.chat_run_service import ChatRunService
 from app.services.chat.chat_session_detail import ChatSessionDetailService
+from app.services.chat.public_chat_service import ProviderFactory, PublicChatService
 from app.services.geo.global_reverse_geocoder import CompositeReverseGeocoder
+from app.services.security.public_api_auth import PreflightFn, PublicApiAuthService
 from app.services.security.rate_limit import SSEConnectionGuard, SlidingWindowRateLimiter
 from app.services.speech.asr_client import AsrConfig, DeepSeekAsrClient
 from app.services.speech.rate_limit import SpeechRateLimiter
@@ -82,6 +84,8 @@ class AppContainer:
     react_runtime: ReactRuntime
     chat_runs: ChatRunService
     speech_asr: DeepSeekAsrClient
+    public_api_auth: PublicApiAuthService
+    public_chat_service: PublicChatService
     client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
@@ -106,7 +110,18 @@ class AppContainer:
             limit=180, detail="会话请求过于频繁，请稍后再试。"
         )
     )
+    public_api_principal_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=60, detail="对外 Chat API 请求过于频繁，请稍后重试。"
+        )
+    )
+    public_api_ip_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=60, detail="对外 Chat API 请求过于频繁，请稍后重试。"
+        )
+    )
     sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
+    public_api_sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
 
 
 def build_container(
@@ -117,6 +132,8 @@ def build_container(
     provider_adapter: ProviderAdapter | None = None,
     mcp_tool_gateway: MCPToolGateway | None = None,
     arcade_payload_mapper: ArcadePayloadMapper | None = None,
+    public_api_preflight_fn: PreflightFn | None = None,
+    public_api_provider_factory: ProviderFactory | None = None,
 ) -> AppContainer:
     """Construct runtime dependencies in one place.
 
@@ -134,7 +151,8 @@ def build_container(
     store = _build_arcade_repository(settings)
     run_log = RunLog(max_events_per_run=settings.replay_buffer_size)
     run_manager = RunManager(log=run_log)
-    provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(resolve_llm_config(settings))
+    base_llm_config = resolve_llm_config(settings)
+    provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(base_llm_config)
     configs = _resolve_plugin_configs(settings, plugin_configs)
     require_enabled_plugins(configs, REQUIRED_PLUGINS)
     arcade_config = cast(ArcadeConfig, configs["arcade"])
@@ -232,9 +250,35 @@ def build_container(
             timeout_seconds=settings.asr_timeout_seconds,
         )
     )
+    is_local_env = settings.env.strip().lower() in {"dev", "development", "local", "test"}
+    if settings.public_api_enabled and not settings.public_api_principal_pepper.strip() and not is_local_env:
+        raise ValueError(
+            "public_api_principal_pepper_required: set PUBLIC_API_PRINCIPAL_PEPPER "
+            "when PUBLIC_API_ENABLED=true outside dev/test"
+        )
     client_identity = ClientIdentityManager(
         secret=settings.session_token_secret,
-        secure_cookie=settings.env.strip().lower() not in {"dev", "development", "local", "test"},
+        secure_cookie=not is_local_env,
+    )
+    public_api_auth = PublicApiAuthService(
+        enabled=settings.public_api_enabled,
+        principal_pepper=settings.public_api_principal_pepper,
+        preflight_timeout_seconds=settings.public_api_preflight_timeout_seconds,
+        preflight_cache_seconds=settings.public_api_preflight_cache_seconds,
+        preflight_fn=public_api_preflight_fn,
+    )
+    public_chat_service = PublicChatService(
+        auth=public_api_auth,
+        chat_runs=chat_runs,
+        runs=run_manager,
+        session_store=session_store,
+        session_detail=chat_session_detail,
+        run_log=run_log,
+        base_llm_config=base_llm_config,
+        sync_timeout_seconds=settings.public_api_sync_timeout_seconds,
+        sse_keepalive_seconds=settings.sse_keepalive_seconds,
+        sse_max_replay_events=settings.sse_max_replay_events,
+        provider_factory=public_api_provider_factory,
     )
     return AppContainer(
         settings=settings,
@@ -252,6 +296,8 @@ def build_container(
         react_runtime=react_runtime,
         chat_runs=chat_runs,
         speech_asr=speech_asr,
+        public_api_auth=public_api_auth,
+        public_chat_service=public_chat_service,
         client_identity=client_identity,
         session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
@@ -271,9 +317,21 @@ def build_container(
             limit=settings.session_api_requests_per_minute,
             detail="会话请求过于频繁，请稍后再试。",
         ),
+        public_api_principal_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.public_api_requests_per_minute,
+            detail="对外 Chat API 请求过于频繁，请稍后重试。",
+        ),
+        public_api_ip_rate_limiter=SlidingWindowRateLimiter(
+            limit=settings.public_api_requests_per_minute,
+            detail="对外 Chat API 请求过于频繁，请稍后重试。",
+        ),
         sse_guard=SSEConnectionGuard(
             max_per_client=settings.sse_max_connections_per_client,
             max_per_ip=settings.sse_max_connections_per_ip,
+        ),
+        public_api_sse_guard=SSEConnectionGuard(
+            max_per_client=settings.public_api_max_streams_per_principal,
+            max_per_ip=settings.public_api_max_streams_per_ip,
         ),
     )
 

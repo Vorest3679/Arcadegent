@@ -51,9 +51,43 @@ class RunManager:
         """The session's current or most recent run."""
         return self._current.get(session_id)
 
+    def get_run(self, session_id: str, run_id: str) -> RunRecord | None:
+        """Return the named run if it belongs to ``session_id``."""
+        record = self._runs.get(run_id)
+        if record is None or record.session_id != session_id:
+            return None
+        return record
+
     def is_active(self, session_id: str) -> bool:
         """Whether the session still holds an unfinished run."""
         return session_id in self._active
+
+    async def wait(
+        self,
+        session_id: str,
+        run_id: str,
+        *,
+        timeout: float | None = None,
+    ) -> RunRecord | None:
+        """Wait for a run to reach a terminal state without cancelling it.
+
+        Returns the terminal ``RunRecord``, or ``None`` if ``timeout`` elapses
+        first. Cancelling the caller's await does not cancel the run.
+        """
+        record = self.get_run(session_id, run_id)
+        if record is None:
+            raise RunNotFoundError(session_id, run_id)
+        if record.is_terminal:
+            return record
+        done = self._done.get(run_id)
+        if done is None:
+            return record if record.is_terminal else None
+        try:
+            if timeout is None:
+                return await asyncio.shield(done)
+            return await asyncio.wait_for(asyncio.shield(done), timeout=timeout)
+        except asyncio.TimeoutError:
+            return None
 
     @property
     def draining(self) -> bool:
