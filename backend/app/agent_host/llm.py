@@ -43,6 +43,7 @@ def resolve_llm_config(settings: Settings) -> LLMConfig:
             ("timeout_seconds", float(settings.llm_timeout_seconds), float(defaults.llm_timeout_seconds)),
             ("temperature", float(settings.llm_temperature), float(defaults.llm_temperature)),
             ("max_tokens", int(settings.llm_max_tokens), int(defaults.llm_max_tokens)),
+            ("context_window_tokens", settings.llm_context_window_tokens, defaults.llm_context_window_tokens),
         )
         if value != default
     }
@@ -55,6 +56,7 @@ def resolve_llm_config(settings: Settings) -> LLMConfig:
         timeout_seconds=float(settings.llm_timeout_seconds),
         temperature=float(settings.llm_temperature),
         max_tokens=int(settings.llm_max_tokens),
+        context_window_tokens=settings.llm_context_window_tokens,
         stream=settings.llm_stream,
         explicit=explicit,
     )

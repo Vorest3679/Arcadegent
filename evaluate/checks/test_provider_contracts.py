@@ -128,3 +128,114 @@ def test_truncation_retains_usage_and_cannot_be_success(monkeypatch, protocol):
     assert result.raw_usage == usage
     assert result.usage == {"input_tokens": 100, "output_tokens": 30, "total_tokens": 130,
                             "cached_input_tokens": 60, "reasoning_tokens": 20}
+
+
+@pytest.mark.parametrize("protocol", ["responses", "chat_completions"])
+def test_near_token_limit_compaction_returns_short_summary_over_http(monkeypatch, protocol):
+    from app.agent.context.assembler import ContextAssembler
+    from app.agent.context.compaction import COMPACTION_PROMPT, ContextCompactor
+    from app.agent.context.prompt_loader import PromptLoader
+    from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer, is_completed_compaction_turn
+    from app.agent.llm.model_gateway import ThinkRequest
+    from app.agent.runtime.session_state import AgentSessionState, AgentTurn
+    from app.agent.subagents.roster import AgentDefinition
+    from app.infra.db.local import InMemorySessionStateRepository
+
+    class _Loader(PromptLoader):
+        def base_prompt(self) -> str:
+            return "base"
+
+        def agent_prompt(self, subagent: AgentDefinition) -> str:
+            return "agent"
+
+    requests = []
+    short_summary = "【摘要】保留暗号 token-9527，偏好上海地铁 10 分钟内。"
+    long_filler = "冗余历史细节记录" * 120
+
+    def handle(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        call_no = len(requests)
+        if protocol == "responses":
+            if call_no == 1:
+                body = {"id": "r1", "model": "reported-model", "status": "completed",
+                        "output": [{"type": "function_call", "call_id": "tc1", "name": "echo", "arguments": "{}"}]}
+            elif call_no == 2:
+                body = {"id": "r2", "model": "reported-model", "status": "completed",
+                        "output": [], "output_text": short_summary,
+                        "usage": {"input_tokens": 920, "output_tokens": 24, "total_tokens": 944}}
+            else:
+                body = {"id": "r3", "model": "reported-model", "status": "completed",
+                        "output": [], "output_text": "token-9527"}
+        else:
+            if call_no == 1:
+                msg = {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": "tc1", "type": "function", "function": {"name": "echo", "arguments": "{}"}}]}
+                body = {"id": "r1", "model": "reported-model", "choices": [{"message": msg, "finish_reason": "tool_calls"}]}
+            elif call_no == 2:
+                body = {"id": "r2", "model": "reported-model", "choices": [
+                    {"message": {"role": "assistant", "content": short_summary}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 920, "completion_tokens": 24, "total_tokens": 944}}
+            else:
+                body = {"id": "r3", "model": "reported-model", "choices": [
+                    {"message": {"role": "assistant", "content": "token-9527"}, "finish_reason": "stop"}]}
+        return httpx.Response(200, json=body)
+
+    install_transport(monkeypatch, handle)
+    subject = adapter(protocol)
+    profile = AgentDefinition(name="main_agent", prompt="main.md", role="entry", allowed_tools=[])
+    assembler = ContextAssembler(prompt_loader=_Loader())
+    renderer = ContextRenderer()
+    compactor = ContextCompactor(
+        provider_adapter=subject,
+        context_renderer=renderer,
+        session_store=InMemorySessionStateRepository(),
+        context_window_tokens=1000,
+        threshold_ratio=0.85,
+    )
+    state = AgentSessionState(
+        session_id="s_contract_cmp",
+        active_subagent="main_agent",
+        working_memory={"_context_snapshots": {"conversation": {"city": '"上海"'}}},
+        turns=[
+            AgentTurn(
+                role="user",
+                content=f"暗号 token-9527。{long_filler}",
+                payload={CONTEXT_UPDATES_KEY: ['runtime_state.city has updated:"上海"']},
+            ),
+            AgentTurn(
+                role="assistant",
+                content="",
+                payload={"model": {"usage": {"input_tokens": 860, "output_tokens": 30}}},
+            ),
+            AgentTurn(role="assistant", content=f"已收到。{long_filler}", payload={"final": True}),
+        ],
+    )
+    history_chars = sum(len(t.content) for t in state.turns)
+    tools = [{"type": "function", "function": {"name": "echo", "parameters": {"type": "object"}}}]
+
+    async def run():
+        pre_ctx = assembler.build(session_state=state, request=None, subagent=profile)
+        req = ThinkRequest(instructions=pre_ctx.instructions, messages=pre_ctx.messages, tools=tools)
+        trigger = await compactor.check_threshold(state=state, request=req)
+        assert trigger is not None and trigger.tokens_before == 890 and trigger.context_limit == 1000
+        assert await compactor.compact(state=state, request=req, trigger=trigger) is True
+
+        state.turns.append(AgentTurn(role="user", content="暗号是什么？"))
+        post_ctx = assembler.build(session_state=state, request=None, subagent=profile)
+        return await subject.complete(instructions=post_ctx.instructions, messages=post_ctx.messages, tools=[])
+
+    followup = asyncio.run(run())
+    anchor = next(t for t in reversed(state.turns) if is_completed_compaction_turn(t))
+    assert anchor.role == "assistant"
+    assert 0 < len(anchor.content) < history_chars
+    assert "token-9527" in anchor.content
+    assert followup.error is None and followup.text == "token-9527"
+    # Call 1 tried a tool call -> Call 2 retried without tools -> Call 3 ran on compacted Layer-2/3 reset.
+    assert len(requests) == 3
+    key = "input" if protocol == "responses" else "messages"
+    assert requests[0][key][-1]["content"] == COMPACTION_PROMPT
+    assert "tools" not in requests[1]
+    assert [m["role"] for m in requests[2][key][-3:]] == ["user", "assistant", "user"]
+    assert short_summary in requests[2][key][-2]["content"]
+    assert long_filler not in json.dumps(requests[2], ensure_ascii=False)

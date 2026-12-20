@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from app.agent.context.renderer import compaction_metadata, is_compaction_turn
 from app.agent.runtime.session_state import (
     DEFAULT_REASONING_EFFORT,
     AgentSessionState,
@@ -20,6 +21,7 @@ from app.agent.runtime.session_state import (
     reasoning_effort_from_memory,
 )
 from app.protocol.messages import (
+    ChatCompactionStepDto,
     ChatHistoryTurnDto,
     ChatRunDto,
     ChatSessionDetailDto,
@@ -135,19 +137,38 @@ class ChatSessionDetailService:
         state: AgentSessionState,
         visible_turns: list[AgentTurn],
     ) -> list[ChatHistoryTurnDto]:
-        rounds = iter(_round_steps(state.turns))
+        steps_by_visible = _steps_by_visible_turn(state.turns)
         return [
-            self._to_turn(turn, steps=next(rounds, []) if turn.role == "user" else None)
+            self._to_turn(turn, steps=steps_by_visible.get(id(turn), []))
             for turn in visible_turns
         ]
+
+
+def _is_visible_turn(turn: AgentTurn) -> bool:
+    return (turn.role == "user" and not is_compaction_turn(turn)) or (
+        turn.role == "assistant"
+        and turn.scope == "conversation"
+        and not isinstance(turn.payload.get("model"), dict)
+        and not is_compaction_turn(turn)
+    )
 
 
 def _to_step(turn: AgentTurn) -> ChatTurnStepDto | None:
     """Project one stored turn into a UI step, or None when it is not part of the story.
 
     Only names, status and the main agent's own text leave the server; model
-    evidence, tool arguments and tool results stay private.
+    evidence, tool arguments, tool results and compaction summaries stay private.
     """
+    if is_compaction_turn(turn):
+        meta = compaction_metadata(turn) or {}
+        status = "completed" if meta.get("status") == "completed" else "failed"
+        raw_id = meta.get("id")
+        return ChatCompactionStepDto(
+            compaction_id=str(raw_id) if raw_id else None,
+            agent=turn.agent,
+            status=status,
+            created_at=turn.created_at,
+        )
     if turn.role == "tool":
         if not turn.name:
             return None
@@ -164,14 +185,21 @@ def _to_step(turn: AgentTurn) -> ChatTurnStepDto | None:
     return None
 
 
-def _round_steps(turns: list[AgentTurn]) -> list[list[ChatTurnStepDto]]:
-    """Steps of every round, one list per user turn in order."""
-    rounds: list[list[ChatTurnStepDto]] = []
+def _steps_by_visible_turn(turns: list[AgentTurn]) -> dict[int, list[ChatTurnStepDto]]:
+    """Attach process steps to the preceding visible turn in chronological order.
+
+    Mid-turn tool calls, intermediate replies and mid-turn compactions attach to
+    the user turn; post-turn compactions attach to the final assistant turn so
+    history reload matches live SSE order.
+    """
+    grouped: dict[int, list[ChatTurnStepDto]] = {}
+    current_visible_id: int | None = None
     for turn in turns:
-        if turn.role == "user":
-            rounds.append([])
+        if _is_visible_turn(turn):
+            current_visible_id = id(turn)
+            grouped[current_visible_id] = []
             continue
         step = _to_step(turn)
-        if step is not None and rounds:
-            rounds[-1].append(step)
-    return rounds
+        if step is not None and current_visible_id is not None:
+            grouped[current_visible_id].append(step)
+    return grouped

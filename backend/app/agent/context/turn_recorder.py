@@ -57,6 +57,28 @@ def append_turn(state: AgentSessionState, turn: AgentTurn) -> None:
     state.updated_at = _utc_now_iso()
 
 
+def record_usage_only(
+    *,
+    state: AgentSessionState,
+    response: ModelResponse,
+) -> None:
+    """Account for a silent internal model call (such as memory compaction) without adding a model turn."""
+    memory = ensure_working_memory_shape(state.working_memory)
+    usage_totals = memory.get("usage_totals")
+    if not isinstance(usage_totals, dict):
+        usage_totals = _new_usage_totals()
+        memory["usage_totals"] = usage_totals
+    usage_totals["calls"] += 1
+    usage = response.usage if isinstance(response.usage, dict) else {}
+    if any(usage.get(key) is not None for key in ("input_tokens", "output_tokens", "total_tokens")):
+        for key in ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_tokens"):
+            value = usage.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                usage_totals[key] += int(value)
+    else:
+        usage_totals["usage_missing"] += 1
+
+
 def record_model_call(
     *,
     state: AgentSessionState,

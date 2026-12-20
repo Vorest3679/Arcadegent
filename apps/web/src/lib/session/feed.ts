@@ -32,10 +32,11 @@ export type AssistantItem = ItemBase & {
   final: boolean;
 };
 export type ToolItem = ItemBase & { kind: "tool"; callId: string; name: string; agent: string };
+export type CompactionItem = ItemBase & { kind: "compaction"; compactionId: string; agent: string };
 export type MapItem = ItemBase & { kind: "map"; artifacts: ChatMapArtifacts };
 export type ErrorItem = ItemBase & { kind: "error"; message: string };
 
-export type FeedItem = UserItem | AssistantItem | ToolItem | MapItem | ErrorItem;
+export type FeedItem = UserItem | AssistantItem | ToolItem | CompactionItem | MapItem | ErrorItem;
 
 export type ChatFeed = {
   items: FeedItem[];
@@ -60,6 +61,10 @@ function countInRound(items: FeedItem[], round: number, kind: FeedItem["kind"]):
 
 function toolKey(round: number, callId: string): string {
   return `r${round}:t:${callId}`;
+}
+
+function compactionKey(round: number, compactionId: string): string {
+  return `r${round}:c:${compactionId}`;
 }
 
 function stringField(data: Record<string, unknown>, field: string): string {
@@ -103,6 +108,39 @@ function updateItem<T extends FeedItem>(feed: ChatFeed, target: T, patch: Partia
   return { ...feed, items: feed.items.map((item) => (item === target ? { ...item, ...patch } : item)) };
 }
 
+function appendSteps(feed: ChatFeed, round: number, createdAt: string, steps: ChatHistoryTurn["steps"]): ChatFeed {
+  let next = feed;
+  (steps ?? []).forEach((step, index) => {
+    if (step.kind === "text") {
+      next = appendAssistant(next, {
+        content: step.content,
+        agent: step.agent ?? "",
+        outputId: null,
+        streaming: false,
+        final: false,
+        at: step.created_at
+      });
+      return;
+    }
+    if (step.kind === "compaction") {
+      const compactionId = step.compaction_id || `${createdAt}-${index}`;
+      const key = compactionKey(round, compactionId);
+      next = {
+        items: [...next.items, { kind: "compaction", key, round, compactionId, agent: step.agent ?? "", at: step.created_at }],
+        toolStatus: { ...next.toolStatus, [key]: step.status }
+      };
+      return;
+    }
+    const callId = step.call_id || `${createdAt}-${index}`;
+    const key = toolKey(round, callId);
+    next = {
+      items: [...next.items, { kind: "tool", key, round, callId, name: step.name, agent: step.agent ?? "", at: step.created_at }],
+      toolStatus: { ...next.toolStatus, [key]: step.status }
+    };
+  });
+  return next;
+}
+
 // History of a session detail, in the same shape as the live feed.
 export function feedFromTurns(turns: ChatHistoryTurn[]): ChatFeed {
   let feed: ChatFeed = { items: [], toolStatus: {} };
@@ -110,25 +148,7 @@ export function feedFromTurns(turns: ChatHistoryTurn[]): ChatFeed {
     if (turn.role === "user") {
       feed = appendUser(feed, turn.content, turn.created_at);
       const round = currentRound(feed.items);
-      (turn.steps ?? []).forEach((step, index) => {
-        if (step.kind === "text") {
-          feed = appendAssistant(feed, {
-            content: step.content,
-            agent: step.agent ?? "",
-            outputId: null,
-            streaming: false,
-            final: false,
-            at: step.created_at
-          });
-          return;
-        }
-        const callId = step.call_id || `${turn.created_at}-${index}`;
-        const key = toolKey(round, callId);
-        feed = {
-          items: [...feed.items, { kind: "tool", key, round, callId, name: step.name, agent: step.agent ?? "", at: step.created_at }],
-          toolStatus: { ...feed.toolStatus, [key]: step.status }
-        };
-      });
+      feed = appendSteps(feed, round, turn.created_at, turn.steps);
     } else if (turn.role === "assistant") {
       feed = appendAssistant(feed, {
         content: turn.content,
@@ -141,6 +161,8 @@ export function feedFromTurns(turns: ChatHistoryTurn[]): ChatFeed {
       if (hasMapContent(turn.map_artifacts)) {
         feed = upsertMap(feed, { ...turn.map_artifacts, route_pending: false }, turn.created_at);
       }
+      const round = currentRound(feed.items);
+      feed = appendSteps(feed, round, turn.created_at, turn.steps);
     }
   }
   return feed;
@@ -245,6 +267,43 @@ function applyToolEvent(feed: ChatFeed, envelope: ChatStreamEnvelope): ChatFeed 
   return { ...next, toolStatus: { ...next.toolStatus, [key]: status } };
 }
 
+function applyCompactionEvent(feed: ChatFeed, envelope: ChatStreamEnvelope): ChatFeed {
+  const compactionId = stringField(envelope.data, "compaction_id") || `evt-${envelope.id}`;
+  const round = currentRound(feed.items);
+  const key = compactionKey(round, compactionId);
+  const status: ToolStatus =
+    envelope.event === "context.compaction_started"
+      ? "running"
+      : envelope.event === "context.compaction_completed"
+        ? "completed"
+        : "failed";
+  let next: ChatFeed =
+    envelope.event === "context.compaction_started"
+    && feed.items.some((item) => item.kind === "assistant" && item.streaming)
+      ? {
+          ...feed,
+          items: feed.items.map((item) =>
+            item.kind === "assistant" && item.streaming ? { ...item, streaming: false } : item
+          )
+        }
+      : feed;
+  if (!next.items.some((item) => item.key === key)) {
+    const agent = stringField(envelope.data, "active_subagent");
+    next = {
+      ...next,
+      items: [...next.items, { kind: "compaction", key, round, compactionId, agent, at: envelope.at }]
+    };
+  }
+  const current = next.toolStatus[key];
+  if (current && current !== "running") {
+    return next;
+  }
+  if (current === status) {
+    return next;
+  }
+  return { ...next, toolStatus: { ...next.toolStatus, [key]: status } };
+}
+
 function currentMap(feed: ChatFeed): ChatMapArtifacts | null {
   const round = currentRound(feed.items);
   const item = feed.items.find((entry): entry is MapItem => entry.kind === "map" && entry.round === round);
@@ -263,6 +322,10 @@ export function applyRunEvent(feed: ChatFeed, envelope: ChatStreamEnvelope): Cha
     case "tool.completed":
     case "tool.failed":
       return applyToolEvent(next, envelope);
+    case "context.compaction_started":
+    case "context.compaction_completed":
+    case "context.compaction_failed":
+      return applyCompactionEvent(next, envelope);
     case "assistant.completed":
       return applyTerminalReply(next, envelope);
     case "session.failed": {
@@ -317,7 +380,7 @@ export function mergeOpenRound(detail: ChatFeed, live: ChatFeed): ChatFeed {
   }
   const toolStatus = { ...detail.toolStatus };
   for (const item of extra) {
-    if (item.kind === "tool" && live.toolStatus[item.key]) {
+    if ((item.kind === "tool" || item.kind === "compaction") && live.toolStatus[item.key]) {
       toolStatus[item.key] = live.toolStatus[item.key];
     }
   }

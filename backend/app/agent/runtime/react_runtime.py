@@ -11,8 +11,10 @@ from typing import cast
 
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.context.assembler import ContextAssembler
+from app.agent.context.compaction import ContextCompactor, DEFAULT_COMPACTION_THRESHOLD
 from app.agent.context.renderer import ContextRenderer
 from app.agent.llm.provider_adapter import ProviderAdapter
+from app.agent.runtime.budget import DEFAULT_WORKER_MAX_STEPS
 from app.agent.runtime.domain_port import TurnDomain
 from app.agent.runtime.events import RunPublisher
 from app.agent.runtime.kernel import AgentKernel, TurnInput
@@ -34,11 +36,16 @@ class ReactRuntime(AgentKernel):
         tool_registry: ToolRegistry,
         provider_adapter: ProviderAdapter,
         session_store: SessionStore,
-        max_steps: int,
+        worker_max_steps: int = DEFAULT_WORKER_MAX_STEPS,
+        step_timeout_seconds: float | None = 180.0,
+        max_consecutive_same_tool_calls: int | None = 5,
+        context_window_tokens: int | None = None,
+        compaction_threshold: float = DEFAULT_COMPACTION_THRESHOLD,
         skill_registry: SkillRegistry | None = None,
         domain: TurnDomain | None = None,
         artifacts: ArtifactSink | None = None,
         context_renderer: ContextRenderer | None = None,
+        compactor: ContextCompactor | None = None,
     ) -> None:
         super().__init__(
             context_builder=context_builder,
@@ -46,11 +53,16 @@ class ReactRuntime(AgentKernel):
             tool_registry=tool_registry,
             provider_adapter=provider_adapter,
             session_store=session_store,
-            max_steps=max_steps,
+            worker_max_steps=worker_max_steps,
+            step_timeout_seconds=step_timeout_seconds,
+            max_consecutive_same_tool_calls=max_consecutive_same_tool_calls,
+            context_window_tokens=context_window_tokens,
+            compaction_threshold=compaction_threshold,
             skill_registry=skill_registry,
             domain=domain,
             artifacts=artifacts,
             context_renderer=context_renderer,
+            compactor=compactor,
         )
 
     async def run_chat(self, request: ChatRequest, *, events: RunPublisher) -> ChatResponse:

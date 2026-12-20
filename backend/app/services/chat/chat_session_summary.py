@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.agent.context.renderer import is_compaction_turn
 from app.agent.runtime.session_state import AgentSessionState, AgentTurn
 from app.protocol.session_dto import ChatSessionArtifactShopRecord, ChatSessionSummaryRecord
 
@@ -38,22 +39,23 @@ def single_line(text: str, *, limit: int) -> str:
 
 
 def visible_turns(turns: list[AgentTurn]) -> list[AgentTurn]:
-    """Keep model/tool traces for context while excluding them from the chat UI."""
+    """Keep model/tool/compaction traces for context while excluding them from the chat UI."""
     return [
         turn
         for turn in turns
-        if turn.role == "user"
+        if (turn.role == "user" and not is_compaction_turn(turn))
         or (
             turn.role == "assistant"
             and turn.scope == "conversation"
             and not isinstance(turn.payload.get("model"), dict)
+            and not is_compaction_turn(turn)
         )
     ]
 
 
 def build_title(turns: list[AgentTurn]) -> str:
     for turn in turns:
-        if turn.role != "user":
+        if turn.role != "user" or is_compaction_turn(turn):
             continue
         title = single_line(turn.content, limit=TITLE_LIMIT)
         if title:

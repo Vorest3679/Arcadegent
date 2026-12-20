@@ -21,6 +21,11 @@
           },
           "artifacts": {},
           "keyword": "Gamma",
+          "last_error": {
+            "message": "工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
+            "source": "guard",
+            "type": "repeated_tool_call"
+          },
           "last_request": {
             "city_code": null,
             "client_id": "test-client",
@@ -36,7 +41,7 @@
             "shop_id": null
           },
           "reasoning_effort": "medium",
-          "reply": "已收到请求，但暂时没有找到和“Gamma”相关的结果，可以换个关键词试试。",
+          "reply": "请求已处理，但工具执行失败：工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 3,
@@ -824,6 +829,11 @@
           },
           "artifacts": {},
           "keyword": "Gamma",
+          "last_error": {
+            "message": "工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
+            "source": "guard",
+            "type": "repeated_tool_call"
+          },
           "last_request": {
             "city_code": null,
             "client_id": "test-client",
@@ -839,7 +849,7 @@
             "shop_id": null
           },
           "reasoning_effort": "medium",
-          "reply": "已收到请求，但暂时没有找到和“Gamma”相关的结果，可以换个关键词试试。",
+          "reply": "请求已处理，但工具执行失败：工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 3,
@@ -1637,6 +1647,11 @@
           },
           "artifacts": {},
           "keyword": "Gamma",
+          "last_error": {
+            "message": "工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
+            "source": "guard",
+            "type": "repeated_tool_call"
+          },
           "last_request": {
             "city_code": null,
             "client_id": "test-client",
@@ -1652,7 +1667,7 @@
             "shop_id": null
           },
           "reasoning_effort": "medium",
-          "reply": "已收到请求，但暂时没有找到和“Gamma”相关的结果，可以换个关键词试试。",
+          "reply": "请求已处理，但工具执行失败：工具 list_skills 连续使用相同参数调用达到 3 次，已强制中断。",
           "usage_totals": {
             "cached_input_tokens": 0,
             "calls": 3,

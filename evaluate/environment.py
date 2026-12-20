@@ -74,6 +74,10 @@ class RecordedProvider(ProviderAdapter):
         self.write, self.attempt_id, self.role = write, attempt_id, role
         self.calls, self.records = 0, []
 
+    async def refresh_model_metadata(self, *, force: bool = False):
+        # Evaluation enforces strict per-request HTTP budgets; skip unbudgeted /models probes.
+        return {}
+
     async def complete(self, **kwargs):
         record = await self._begin(kwargs)
         start = perf_counter()
@@ -152,7 +156,7 @@ def environment(config, model, budget, directory, attempt_id, write, session_id)
     amap_key = config.values.get("EVAL_AMAP_API_KEY", "") if config.map_mode == "live" else ""
     amap_timeout = min(8, config.wall_s)
     settings = Settings(
-        env="evaluation", data_jsonl_path=config.data, agent_max_steps=config.per_attempt,
+        env="evaluation", data_jsonl_path=config.data, agent_worker_max_steps=config.per_attempt,
         arcade_geo_cache_path=directory / "geo-cache.json", arcade_geo_sync_limit=0,
         amap_api_key=amap_key, amap_timeout_seconds=amap_timeout,
     )

@@ -21,11 +21,11 @@ from typing import TYPE_CHECKING, Any
 
 from app.agent._logging import get_logger, log_ref
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer
+from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer, compact_json
 from app.agent.context.turn_recorder import record_tool_result_turn, save_session
-from app.agent.runtime.budget import RunBudget
+from app.agent.runtime.budget import ConsecutiveToolCallGuard, RunBudget
 from app.agent.runtime.domain_port import TurnDomain
-from app.agent.runtime.events import ToolEventHooks
+from app.agent.runtime.events import KernelEvent, ToolEventHooks, publish as publish_event
 from app.agent.runtime.lifecycle import LifecycleContext, LifecyclePhase
 from app.agent.runtime.ports import SessionStore
 from app.agent.runtime.session_state import AgentSessionState
@@ -63,6 +63,26 @@ def _dispatch_error_text(exc: Exception, *, limit: int = 280) -> str:
     if len(compact) <= limit:
         return compact
     return f"{compact[: limit - 3].rstrip()}..."
+
+
+class RepeatedToolCallError(RuntimeError):
+    """Raised when a tool is invoked consecutively with identical arguments past the guard limit."""
+
+    def __init__(self, *, tool_name: str, limit: int, message: str) -> None:
+        super().__init__(message)
+        self.tool_name = tool_name
+        self.limit = limit
+        self.message = message
+
+
+def _canonical_call_arguments(call: Any) -> str:
+    """Canonical representation of model-proposed arguments for repeat detection."""
+    parse_error = getattr(call, "parse_error", None)
+    if parse_error:
+        raw = getattr(call, "raw_arguments", None)
+        return compact_json({"_raw": raw, "_parse_error": parse_error})
+    arguments = getattr(call, "arguments", None)
+    return compact_json(arguments if isinstance(arguments, dict) else {})
 
 
 def _tool_segments(
@@ -216,6 +236,7 @@ class ToolActions:
         persist: bool = True,
         step_ctx: LifecycleContext | None = None,
         budget: RunBudget | None = None,
+        tool_call_guard: ConsecutiveToolCallGuard | None = None,
     ) -> list[ToolExecutionResult]:
         """Run one batch of tool calls, committing results in model order.
 
@@ -283,9 +304,21 @@ class ToolActions:
                 pending.pop(0)
                 supervisor.release(task)
 
+        submitted_count = 0
+        tripped_index: int | None = None
+        tripped_call: Any = None
+        tripped_limit: int | None = None
         try:
             for segment in _tool_segments(tool_calls, modes):
                 for call in segment:
+                    if tool_call_guard is not None and tool_call_guard.check_and_record(
+                        call.name,
+                        _canonical_call_arguments(call),
+                    ):
+                        tripped_index = submitted_count
+                        tripped_call = call
+                        tripped_limit = tool_call_guard.limit
+                        break
                     task = await dispatcher.submit(
                         call,
                         session_id=session_id,
@@ -296,8 +329,12 @@ class ToolActions:
                     )
                     supervisor.track(task)
                     pending.append(task)
-                await supervisor.wait(tuple(pending))
-                await flush() # wait等完整段所有任务结束后才继续
+                    submitted_count += 1
+                if pending:
+                    await supervisor.wait(tuple(pending))
+                    await flush()  # wait等完整段所有任务结束后才继续
+                if tripped_call is not None:
+                    break
         except BaseException as exc:
             # Any failure (storage, event publishing, a bug in a hook, or a
             # second cancellation) must not leave sibling parallel tasks
@@ -308,6 +345,56 @@ class ToolActions:
                 # cancellations are not recorded (the run is ending).
                 await flush()
             raise
+
+        if tripped_call is not None and tripped_index is not None:
+            assert tripped_limit is not None
+            limit = tripped_limit
+            tripped_message = f"工具 {tripped_call.name} 连续使用相同参数调用达到 {limit} 次，已强制中断。"
+            logger.warning(
+                "tool.repeat_limit_reached session_ref=%s tool_ref=%s agent_ref=%s limit=%s",
+                log_ref(session_id),
+                log_ref(tripped_call.name),
+                log_ref(profile.name),
+                limit,
+            )
+            for offset, skipped in enumerate(tool_calls[tripped_index:]):
+                is_trigger = offset == 0
+                err_type = "repeated_tool_call" if is_trigger else "repeated_tool_call_aborted"
+                err_msg = tripped_message if is_trigger else "因同批次触发连续重复调用熔断，未执行该调用。"
+                synthetic = ToolExecutionResult(
+                    call_id=skipped.call_id,
+                    tool_name=skipped.name,
+                    status="failed",
+                    output={"error": {"type": err_type, "message": err_msg}},
+                    error_message=err_msg,
+                )
+                publish_event(
+                    KernelEvent.TOOL_FAILED,
+                    {
+                        "tool": skipped.name,
+                        "call_id": skipped.call_id,
+                        "error": err_msg,
+                        "active_subagent": profile.name,
+                        "worker_run_id": worker_run_id,
+                    },
+                )
+                await self.record_tool_result(
+                    state=session_state,
+                    result=synthetic,
+                    agent_name=profile.name,
+                    profile=profile,
+                    worker_run_id=worker_run_id,
+                    tool_arguments=skipped.arguments if isinstance(skipped.arguments, dict) else {},
+                    persist=persist,
+                    step_ctx=step_ctx,
+                    clear_error=False,
+                )
+                results.append(synthetic)
+            raise RepeatedToolCallError(
+                tool_name=tripped_call.name,
+                limit=limit,
+                message=tripped_message,
+            )
         return results
 
     # Cancellation note: a sibling whose worker already finished is committed

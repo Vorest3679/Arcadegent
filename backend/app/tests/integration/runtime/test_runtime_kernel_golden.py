@@ -270,7 +270,7 @@ def test_golden_model_error(tmp_path: Path) -> None:
 
 
 def test_golden_step_limit(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("AGENT_MAX_STEPS", "3")
+    monkeypatch.setenv("AGENT_MAX_CONSECUTIVE_SAME_TOOL_CALLS", "3")
     client = _build_client(tmp_path)
     counter = iter(range(100))
     captured: list[dict[str, Any]] = []

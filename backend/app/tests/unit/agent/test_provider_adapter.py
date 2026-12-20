@@ -246,9 +246,25 @@ def test_disabled_provider_returns_structured_error_not_error_text() -> None:
     assert response.tool_calls == []
     assert response.status == "failed"
     assert response.error is not None
-    assert response.error["type"] == "provider_error"
+    assert response.error["type"] == "provider_not_configured"
+    assert "api_key" not in response.error["message"].lower()
     assert response.duration_ms is not None
     assert response.protocol in {"responses", "chat_completions"}
+
+
+def test_configured_provider_errors_keep_provider_error_type() -> None:
+    adapter = _adapter(extra_parameters={"tool_choice": "none"})
+    response = _run(
+        adapter.complete(
+            instructions="system",
+            messages=[{"role": "user", "content": "hi"}],
+            tools=[{"type": "function", "function": {"name": "summary_tool"}}],
+        )
+    )
+
+    assert response.status == "failed"
+    assert response.error is not None
+    assert response.error["type"] == "provider_error"
 
 
 def test_parse_arguments_and_tool_call_preserve_raw_value_and_parse_error() -> None:

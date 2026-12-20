@@ -381,3 +381,35 @@ test("a session restores its stored thinking mode", async ({ page }) => {
   await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();
   await expect(page.getByTestId("thinking-toggle")).toHaveAttribute("aria-pressed", "false");
 });
+
+test("memory compaction shows only its call status during live stream and after reload", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page, [[
+    runStateFrame(10, 1, "running"),
+    eventFrame(20, 2, "context.compaction_started", { compaction_id: "cmp_1", active_subagent: "main_agent" }),
+    eventFrame(1200, 3, "context.compaction_completed", { compaction_id: "cmp_1", active_subagent: "main_agent" }),
+    eventFrame(2200, 4, "assistant.completed", { reply: "压缩完成后继续回答。" }),
+    runStateFrame(2200, 5, "completed")
+  ]]);
+  await installChatApiMocks(page, {
+    reply: "压缩完成后继续回答。",
+    detailDelayMs: 600,
+    steps: [
+      { kind: "compaction", compaction_id: "cmp_1", agent: "main_agent", status: "completed", created_at: "2026-04-15T00:00:06Z" }
+    ]
+  });
+
+  await sendChat(page);
+  const row = page.locator('[data-kind="compaction"]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("正在压缩上下文记忆");
+  await expect(row).toHaveAttribute("data-status", "running");
+  await expect(row).toHaveAttribute("data-status", "completed");
+  await expect(row).toContainText("上下文记忆压缩");
+  await expect(row.getByRole("img", { name: "已完成" })).toBeVisible();
+
+  await waitForHandOver(page);
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("data-status", "completed");
+  await expect(page.getByText("压缩完成后继续回答。")).toBeVisible();
+});

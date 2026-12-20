@@ -17,8 +17,10 @@ from uuid import uuid4
 from app.agent._logging import get_logger, log_exception_frames, log_ref
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.context.assembler import ContextAssembler
+from app.agent.context.compaction import ContextCompactor, DEFAULT_COMPACTION_THRESHOLD
 from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer, ContextTrigger
 from app.agent.context.turn_recorder import append_turn, save_session
+from app.agent.llm.model_gateway import ThinkRequest
 from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.runtime.actions import ToolActions
 from app.agent.runtime.agent_loop import STATUS_COMPLETED, AgentLoop, LoopOutcome, LoopSpec
@@ -43,7 +45,7 @@ from app.agent.runtime.lifecycle import (
     StateView,
     TurnScope,
 )
-from app.agent.runtime.budget import RunBudget
+from app.agent.runtime.budget import DEFAULT_WORKER_MAX_STEPS, RunBudget
 from app.agent.runtime.ports import SessionStore
 from app.agent.runtime.worker_runner import ActiveWorkerSlots, WorkerDispatch, WorkerRunner
 from app.agent.skills.execution import SkillExecution
@@ -62,10 +64,6 @@ from app.agent.subagents.subagent_builder import SubAgentBuilder
 from app.agent.tools.registry import ToolRegistry
 
 logger = get_logger(__name__)
-
-# A turn's total model calls across the main loop and all workers, as a
-# multiple of the per-loop step cap.
-_TOTAL_BUDGET_FACTOR = 4
 
 
 def _utc_now_iso() -> str:
@@ -123,18 +121,35 @@ class AgentKernel:
         tool_registry: ToolRegistry,
         provider_adapter: ProviderAdapter,
         session_store: SessionStore,
-        max_steps: int,
+        worker_max_steps: int = DEFAULT_WORKER_MAX_STEPS,
+        step_timeout_seconds: float | None = 180.0,
+        max_consecutive_same_tool_calls: int | None = 5,
+        context_window_tokens: int | None = None,
+        compaction_threshold: float = DEFAULT_COMPACTION_THRESHOLD,
         skill_registry: SkillRegistry | None = None,
         domain: TurnDomain | None = None,
         artifacts: ArtifactSink | None = None,
         context_renderer: ContextRenderer | None = None,
+        compactor: ContextCompactor | None = None,
     ) -> None:
         self._context_builder = context_builder
         self._subagent_builder = subagent_builder
         self._tool_registry = tool_registry
         self._provider_adapter = provider_adapter
         self._session_store = session_store
-        self._max_steps = max(2, max_steps)
+        self._worker_max_steps = max(1, worker_max_steps)
+        self._step_timeout_seconds = (
+            step_timeout_seconds if (step_timeout_seconds is not None and step_timeout_seconds > 0) else None
+        )
+        self._max_consecutive_same_tool_calls = (
+            max_consecutive_same_tool_calls
+            if (max_consecutive_same_tool_calls is not None and max_consecutive_same_tool_calls > 0)
+            else None
+        )
+        self._context_window_tokens = (
+            context_window_tokens if (context_window_tokens is not None and context_window_tokens > 0) else None
+        )
+        self._compaction_threshold = compaction_threshold
         self._skill_registry = skill_registry
         self._domain: TurnDomain = domain or BaseTurnDomain()
         self._lifecycle = LifecycleDispatcher(self._domain)
@@ -142,6 +157,7 @@ class AgentKernel:
         self._context_renderer = context_renderer or ContextRenderer(
             snapshot_fn=self._context_snapshot,
         )
+        self._compactor = compactor
         self._entry_name = subagent_builder.entry_name
         # Shared by every worker dispatch so overlapping workers agree on the
         # parent's live ``active_subagent``.
@@ -168,6 +184,24 @@ class AgentKernel:
         if effort is not None:
             snapshot["reasoning_effort"] = effort
         return snapshot
+
+    async def refresh_model_metadata(self) -> None:
+        """Best-effort warmup of provider model limits (such as ``context_window``)."""
+        refresher = getattr(self._provider_adapter, "refresh_model_metadata", None)
+        if callable(refresher):
+            await refresher()
+
+    def _resolve_compactor(self) -> ContextCompactor:
+        if self._compactor is not None:
+            return self._compactor
+        return ContextCompactor(
+            provider_adapter=self._provider_adapter,
+            context_renderer=self._context_renderer,
+            session_store=self._session_store,
+            context_window_tokens=self._context_window_tokens,
+            threshold_ratio=self._compaction_threshold,
+            call_timeout_seconds=self._step_timeout_seconds,
+        )
 
     def _new_loop(self, turn: TurnInput) -> AgentLoop:
         # Built per run from the current attributes, so replaced collaborators
@@ -226,10 +260,13 @@ class AgentKernel:
             new_context=self._lifecycle_context,
             emit=self._emit,
             finish_step=self._finish_step,
+            compactor=self._resolve_compactor(),
+            step_timeout_seconds=self._step_timeout_seconds,
+            max_consecutive_same_tool_calls=self._max_consecutive_same_tool_calls,
         )
 
     def _new_budget(self) -> RunBudget:
-        return RunBudget(self._max_steps, total_steps=self._max_steps * _TOTAL_BUDGET_FACTOR)
+        return RunBudget(worker_max_steps=self._worker_max_steps)
 
     def _environment(self) -> AgentEnvironment:
         return AgentEnvironment(
@@ -494,6 +531,8 @@ class AgentKernel:
                 },
             ),
         )
+        if model_error is None:
+            await self._compact_after_turn(turn=turn, state=state)
         response = await self._domain.build_response(
             session_id=session_id,
             state=state,
@@ -545,6 +584,40 @@ class AgentKernel:
             state=state,
             response=response,
         )
+
+    async def _compact_after_turn(
+        self,
+        *,
+        turn: TurnInput,
+        state: AgentSessionState,
+    ) -> None:
+        """Compact memory while the KV cache is still warm if the final reply crossed 85%."""
+        compactor = self._resolve_compactor()
+        node = self._subagent_builder.node(self._entry_name)
+        if await compactor.resolve_context_window_tokens(model=node.model) is None:
+            return
+        profile = node.profile
+        context = self._context_builder.build(
+            session_state=state,
+            request=turn.request,
+            subagent=profile,
+        )
+        think_request = ThinkRequest(
+            instructions=context.instructions,
+            messages=context.messages,
+            tools=await self._tool_registry.tool_definitions(allowed_tools=profile.allowed_tools),
+            model=node.model,
+            reasoning_effort=reasoning_effort_from_memory(state.working_memory) or node.reasoning_effort,
+            hints={
+                **self._domain.runtime_hints(state),
+                "active_subagent": profile.name,
+                "request": turn.request_payload,
+                "memory": state.working_memory,
+            },
+        )
+        trigger = await compactor.check_threshold(state=state, request=think_request)
+        if trigger is not None:
+            await compactor.compact(state=state, request=think_request, trigger=trigger)
 
     async def _run_main_agent(
         self,

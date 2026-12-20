@@ -324,7 +324,20 @@ class ChatTextStepDto(BaseModel):
     created_at: str
 
 
-ChatTurnStepDto = Annotated[ChatToolStepDto | ChatTextStepDto, Field(discriminator="kind")]
+class ChatCompactionStepDto(BaseModel):
+    """One silent memory compaction call. Carries no prompt or summary text."""
+
+    kind: Literal["compaction"] = "compaction"
+    compaction_id: str | None = None
+    agent: str | None = None
+    status: Literal["completed", "failed"]
+    created_at: str
+
+
+ChatTurnStepDto = Annotated[
+    ChatToolStepDto | ChatTextStepDto | ChatCompactionStepDto,
+    Field(discriminator="kind"),
+]
 
 
 class ChatHistoryTurnDto(BaseModel):

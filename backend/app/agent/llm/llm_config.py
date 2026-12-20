@@ -25,6 +25,7 @@ class LLMConfig:
     timeout_seconds: float
     temperature: float
     max_tokens: int
+    context_window_tokens: int | None = None
     tool_choice: str = "auto"
     parallel_tool_calls: bool = False
     prefer_chat_completions: bool = False
@@ -125,7 +126,32 @@ def _pick_bool(payload: dict[str, Any], key: str, fallback: bool) -> bool:
     return fallback
 
 
-LLM_EXPLICIT_FIELDS = frozenset({"base_url", "model", "timeout_seconds", "temperature", "max_tokens"})
+LLM_EXPLICIT_FIELDS = frozenset(
+    {"base_url", "model", "timeout_seconds", "temperature", "max_tokens", "context_window_tokens"}
+)
+
+
+def _pick_optional_positive_int(payload: dict[str, Any], key: str, fallback: int | None) -> int | None:
+    if key not in payload:
+        return fallback
+    value = payload.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return fallback
+    if isinstance(value, (int, float)):
+        parsed = int(value)
+        return parsed if parsed > 0 else None
+    if isinstance(value, str):
+        raw = value.strip().lower()
+        if raw in {"", "none", "null", "unlimited", "0"}:
+            return None
+        try:
+            parsed = int(raw)
+        except ValueError:
+            return fallback
+        return parsed if parsed > 0 else None
+    return fallback
 
 
 def build_llm_config(
@@ -138,6 +164,7 @@ def build_llm_config(
     timeout_seconds: float,
     temperature: float,
     max_tokens: int,
+    context_window_tokens: int | None = None,
     stream: bool = False,
     explicit: Collection[str] = (),
 ) -> LLMConfig:
@@ -168,6 +195,11 @@ def build_llm_config(
     selected_max_tokens = (
         int(max_tokens) if "max_tokens" in explicit else _pick_int(payload, "max_tokens", int(max_tokens))
     )
+    selected_context_window = (
+        (int(context_window_tokens) if context_window_tokens and context_window_tokens > 0 else None)
+        if "context_window_tokens" in explicit
+        else _pick_optional_positive_int(payload, "context_window_tokens", context_window_tokens)
+    )
 
     return LLMConfig(
         api_key=api_key if enabled else "",
@@ -176,6 +208,7 @@ def build_llm_config(
         timeout_seconds=max(1.0, selected_timeout),
         temperature=max(0.0, selected_temperature),
         max_tokens=max(32, selected_max_tokens),
+        context_window_tokens=selected_context_window,
         tool_choice=_pick_str(payload, "tool_choice", "auto"),
         parallel_tool_calls=_pick_bool(payload, "parallel_tool_calls", False),
         prefer_chat_completions=_pick_bool(payload, "prefer_chat_completions", False),

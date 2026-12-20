@@ -53,6 +53,38 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_optional_positive_int(name: str, default: int | None) -> int | None:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"", "none", "null", "unlimited", "0"}:
+        return None
+    try:
+        value = int(normalized)
+    except ValueError as exc:
+        raise ValueError(f"invalid_{name.lower()}") from exc
+    if value < 0:
+        raise ValueError(f"invalid_{name.lower()}")
+    return value if value > 0 else None
+
+
+def _env_optional_positive_float(name: str, default: float | None) -> float | None:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"", "none", "null", "unlimited", "0", "0.0"}:
+        return None
+    try:
+        value = float(normalized)
+    except ValueError as exc:
+        raise ValueError(f"invalid_{name.lower()}") from exc
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"invalid_{name.lower()}")
+    return value if value > 0 else None
+
+
 def _is_deepseek_url(url_like: str) -> bool:
     try:
         parsed = urlparse(url_like)
@@ -134,6 +166,8 @@ class Settings:
     llm_timeout_seconds: float = 20.0
     llm_temperature: float = 0.2
     llm_max_tokens: int = 32768
+    # None = auto-discover model context_window dynamically from GET {LLM_BASE_URL}/models.
+    llm_context_window_tokens: int | None = None
     llm_stream: bool = False
     asr_enabled: bool = True
     # Empty falls back to LLM_API_KEY when LLM_BASE_URL points at DeepSeek.
@@ -143,8 +177,11 @@ class Settings:
     asr_max_audio_bytes: int = 8 * 1024 * 1024
     asr_max_duration_seconds: float = 120.0
     asr_requests_per_minute: int = 15
-    agent_max_steps: int = 20
-    agent_context_window: int = 24
+    agent_worker_max_steps: int = 64
+    agent_step_timeout_seconds: float | None = 180.0
+    agent_max_consecutive_same_tool_calls: int = 5
+    agent_compaction_threshold: float = 0.85
+    agent_context_window: int | None = None
     agent_provider_profiles_file: Path = _AGENT_HOST_DIR / "provider_profiles.yaml"
     agent_provider_profile: str = "default"
     agent_plugins_file: Path = _PROJECT_ROOT / "backend" / "plugins.yaml"
@@ -272,6 +309,33 @@ class Settings:
             or max_request_body_bytes < 1024
         ):
             raise ValueError("invalid_api_rate_or_body_limits")
+        agent_worker_max_steps = int(
+            os.getenv("AGENT_WORKER_MAX_STEPS", str(cls.agent_worker_max_steps))
+        )
+        if agent_worker_max_steps < 1:
+            raise ValueError("invalid_agent_worker_max_steps")
+        agent_step_timeout_seconds = _env_optional_positive_float(
+            "AGENT_STEP_TIMEOUT_SECONDS", cls.agent_step_timeout_seconds
+        )
+        agent_max_consecutive_same_tool_calls = int(
+            os.getenv(
+                "AGENT_MAX_CONSECUTIVE_SAME_TOOL_CALLS",
+                str(cls.agent_max_consecutive_same_tool_calls),
+            )
+        )
+        if agent_max_consecutive_same_tool_calls < 1:
+            raise ValueError("invalid_agent_max_consecutive_same_tool_calls")
+        llm_context_window_tokens = _env_optional_positive_int(
+            "LLM_CONTEXT_WINDOW_TOKENS", cls.llm_context_window_tokens
+        )
+        agent_compaction_threshold = float(
+            os.getenv("AGENT_COMPACTION_THRESHOLD", str(cls.agent_compaction_threshold))
+        )
+        if not math.isfinite(agent_compaction_threshold) or not (0.0 < agent_compaction_threshold <= 1.0):
+            raise ValueError("invalid_agent_compaction_threshold")
+        agent_context_window = _env_optional_positive_int(
+            "AGENT_CONTEXT_WINDOW", cls.agent_context_window
+        )
         return cls(
             app_name=os.getenv("APP_NAME", cls.app_name),
             app_version=os.getenv("APP_VERSION", cls.app_version),
@@ -328,6 +392,7 @@ class Settings:
             llm_max_tokens=int(
                 os.getenv("LLM_MAX_TOKENS", str(cls.llm_max_tokens))
             ),
+            llm_context_window_tokens=llm_context_window_tokens,
             llm_stream=_env_bool("LLM_STREAM", cls.llm_stream),
             asr_enabled=_env_bool("ASR_ENABLED", cls.asr_enabled),
             asr_api_key=asr_api_key,
@@ -336,12 +401,11 @@ class Settings:
             asr_max_audio_bytes=asr_max_audio_bytes,
             asr_max_duration_seconds=asr_max_duration_seconds,
             asr_requests_per_minute=asr_requests_per_minute,
-            agent_max_steps=int(
-                os.getenv("AGENT_MAX_STEPS", str(cls.agent_max_steps))
-            ),
-            agent_context_window=int(
-                os.getenv("AGENT_CONTEXT_WINDOW", str(cls.agent_context_window))
-            ),
+            agent_worker_max_steps=agent_worker_max_steps,
+            agent_step_timeout_seconds=agent_step_timeout_seconds,
+            agent_max_consecutive_same_tool_calls=agent_max_consecutive_same_tool_calls,
+            agent_compaction_threshold=agent_compaction_threshold,
+            agent_context_window=agent_context_window,
             agent_provider_profiles_file=_resolve_path(
                 os.getenv(
                     "AGENT_PROVIDER_PROFILES_FILE",

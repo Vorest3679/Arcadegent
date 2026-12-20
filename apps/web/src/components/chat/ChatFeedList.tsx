@@ -3,7 +3,15 @@ import type { FeedItem, MapItem, ToolItem } from "@/lib/session/feed";
 import { useChatFeedStore } from "@/stores/chatFeedStore";
 import { useRunStore } from "@/stores/runStore";
 import { useSessionStore } from "@/stores/sessionStore";
-import { AssistantMessage, ErrorMessage, MapArtifactCard, RunIndicator, ToolGroup, UserMessage } from "./FeedItems";
+import {
+  AssistantMessage,
+  CompactionRow,
+  ErrorMessage,
+  MapArtifactCard,
+  RunIndicator,
+  ToolGroup,
+  UserMessage
+} from "./FeedItems";
 
 type Segment =
   | { kind: "item"; key: string; item: Exclude<FeedItem, ToolItem | MapItem> }
@@ -95,6 +103,7 @@ export function ChatFeedList({ runLive, onOpenMap }: { runLive: boolean; onOpenM
           <li key={segment.key} className={item.kind === "user" && item.round > 0 ? "mt-4" : undefined}>
             {item.kind === "user" ? <UserMessage item={item} /> : null}
             {item.kind === "assistant" ? <AssistantMessage item={item} /> : null}
+            {item.kind === "compaction" ? <CompactionRow item={item} /> : null}
             {item.kind === "error" ? <ErrorMessage item={item} /> : null}
           </li>
         );
