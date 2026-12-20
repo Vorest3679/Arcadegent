@@ -18,6 +18,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [配置参考指南](./guidings/配置参考指南.md) | 后端 `.env`、前端 `.env.local`、`SESSION_STORAGE`、地图/语音密钥、插件与 MCP 完整配置参考 |
+| [对外 Chat API 调用指南](./guidings/对外ChatAPI调用指南.md) | `/api/v1/chat` 外部开发者协议：DeepSeek Key BYOK 中转认证、`/models` 预检、同步/SSE 语义事件、Token 用量、幂等与错误码 |
 | [部署与数据导入指南](./guidings/部署与数据导入指南.md) | `pnpm run supabase:init` 一键建表导入（云端/本地）、Docker Compose 与服务器部署、nearcade 公开数据更新 |
 | [本地工具编写与注册指南](./guidings/内建工具清单编写指南.md) | 本地工具的代码注册、manifest、services、executor 与 `input_schema` 写法 |
 | [插件编写与装配指南](./guidings/插件编写与装配指南.md) | 按插件协议编写业务插件的目录边界、配置/密钥规范、工具/资源写法与宿主接入 |

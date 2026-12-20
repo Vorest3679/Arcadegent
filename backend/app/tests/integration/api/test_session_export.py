@@ -125,6 +125,8 @@ def test_export_json_returns_attachment_with_projected_session(tmp_path: Path) -
     for forbidden in (
         COMPACTION_PROMPT_TEXT,
         COMPACTION_SUMMARY_TEXT,
+        "cmp_1",
+        "compaction",
         "TOOL_OUTPUT_MARKER",
         "WORKING_MEMORY_MARKER",
         "WORKER_RUN_MARKER",

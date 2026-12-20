@@ -121,6 +121,7 @@ docker-compose.yml               Docker Compose 编排（自动只读挂载 ./da
 - `GET /api/stream/{session_id}`：SSE 实时事件流（支持 `last_event_id` 断线重连）
 - `GET/DELETE /api/chat/sessions/{session_id}`、`PUT /api/chat/sessions/{session_id}/pin`、`POST .../cancel`：会话管理与取消
 - `GET /api/chat/sessions/{session_id}/export`：导出本人会话（`format=json` 默认，或 `format=markdown`；以附件下载返回，需有效客户端 Cookie）
+- `POST /api/v1/chat`、`GET /api/v1/chat/sessions/{session_id}`、`GET .../runs/{run_id}/events`、`POST .../runs/{run_id}/cancel`：对外 Chat API v1（调用方通过 `Authorization: Bearer <deepseek-api-key>` 传入自己的 DeepSeek Key 中转 `deepseek-flash`，支持同步 JSON / SSE 语义流、Token 用量与幂等，详见 [对外 Chat API 调用指南](docs/guidings/对外ChatAPI调用指南.md)）
 
 ## 故障排查
 
