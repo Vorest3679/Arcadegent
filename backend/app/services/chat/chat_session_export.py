@@ -11,8 +11,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from app.agent.runtime.session_state import AgentSessionState, AgentTurn
+from app.agent.context.renderer import is_compaction_turn
+from app.agent.runtime.session_state import AgentSessionState
 from app.protocol.messages import (
+    ChatCompactionStepDto,
     ChatHistoryTurnDto,
     ChatSessionDetailDto,
     ChatSessionExportDto,
@@ -34,6 +36,17 @@ def export_timestamp() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def sanitize_session_detail_for_public(
+    state: AgentSessionState,
+    detail: ChatSessionDetailDto,
+) -> ChatSessionDetailDto:
+    """Drop hidden compaction anchors and internal compaction step markers from a session detail."""
+    turns = _exportable_turns(state, detail)
+    if turns != detail.turns or len(turns) != detail.turn_count:
+        return detail.model_copy(update={"turns": turns, "turn_count": len(turns)})
+    return detail
+
+
 def build_session_export(
     state: AgentSessionState,
     detail: ChatSessionDetailDto,
@@ -46,14 +59,12 @@ def build_session_export(
     hidden context-compaction anchors (whose payload is not part of the public
     DTO), so compaction summaries and prompts never leave the server.
     """
-    turns = _exportable_turns(state, detail)
-    if len(turns) != len(detail.turns):
-        detail = detail.model_copy(update={"turns": turns, "turn_count": len(turns)})
-    visible = [turn for turn in visible_turns(state.turns) if not _is_compaction_anchor(turn)]
+    sanitized = sanitize_session_detail_for_public(state, detail)
+    visible = [turn for turn in visible_turns(state.turns) if not is_compaction_turn(turn)]
     return ChatSessionExportDto(
         exported_at=exported_at or export_timestamp(),
         title=build_title(visible),
-        session=detail,
+        session=sanitized,
     )
 
 
@@ -83,9 +94,11 @@ def render_json_payload(export: ChatSessionExportDto) -> dict[str, Any]:
     return export.model_dump(mode="json")
 
 
-def _is_compaction_anchor(turn: AgentTurn) -> bool:
-    payload = turn.payload if isinstance(turn.payload, dict) else {}
-    return isinstance(payload.get("compaction"), dict)
+def _strip_compaction_steps(turn: ChatHistoryTurnDto) -> ChatHistoryTurnDto:
+    filtered = [step for step in turn.steps if not isinstance(step, ChatCompactionStepDto)]
+    if len(filtered) == len(turn.steps):
+        return turn
+    return turn.model_copy(update={"steps": filtered})
 
 
 def _exportable_turns(
@@ -94,9 +107,9 @@ def _exportable_turns(
     visible = visible_turns(state.turns)
     if len(visible) == len(detail.turns):
         return [
-            dto
+            _strip_compaction_steps(dto)
             for dto, turn in zip(detail.turns, visible, strict=True)
-            if not _is_compaction_anchor(turn)
+            if not is_compaction_turn(turn)
         ]
     # Upstream applied its own visibility rules (e.g. the slim Supabase view),
     # so the two lists cannot be aligned by position. Match by anchor text as
@@ -104,10 +117,10 @@ def _exportable_turns(
     hidden_contents = {
         turn.content
         for turn in state.turns
-        if _is_compaction_anchor(turn) and turn.content
+        if is_compaction_turn(turn) and turn.content
     }
     return [
-        dto
+        _strip_compaction_steps(dto)
         for dto in detail.turns
         if not (dto.role == "user" and dto.content in hidden_contents)
     ]

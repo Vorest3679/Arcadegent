@@ -65,7 +65,13 @@ class ReactRuntime(AgentKernel):
             compactor=compactor,
         )
 
-    async def run_chat(self, request: ChatRequest, *, events: RunPublisher) -> ChatResponse:
+    async def run_chat(
+        self,
+        request: ChatRequest,
+        *,
+        events: RunPublisher,
+        provider_adapter: ProviderAdapter | None = None,
+    ) -> ChatResponse:
         """Run one application chat turn and return its projected response."""
         turn = TurnInput(
             session_id=request.session_id,
@@ -77,5 +83,5 @@ class ReactRuntime(AgentKernel):
             # keep the agent's YAML default when no choice is carried.
             reasoning_effort=request.reasoning_effort,
         )
-        result = await self.run_turn(turn, events=events)
+        result = await self.run_turn(turn, events=events, provider_adapter=provider_adapter)
         return cast(ChatResponse, result.response)

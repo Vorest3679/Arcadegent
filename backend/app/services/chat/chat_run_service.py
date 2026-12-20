@@ -8,10 +8,12 @@ records cancelled/failed runs back into the session store when they finish.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from app.agent.llm.provider_adapter import ProviderAdapter
 from app.agent.runtime.react_runtime import ReactRuntime
 from app.agent.runtime.session_state import (
     DEFAULT_REASONING_EFFORT,
@@ -75,29 +77,53 @@ class ChatRunService:
             else:
                 del self._prepare_locks[session_id]
 
-    async def dispatch(self, request: ChatRequest) -> tuple[ChatRequest, RunRecord]:
+    async def dispatch(
+        self,
+        request: ChatRequest,
+        *,
+        provider_adapter: ProviderAdapter | None = None,
+        on_cleanup: Callable[[], None] | None = None,
+    ) -> tuple[ChatRequest, RunRecord]:
         """Accept a turn as a background run; returns the normalized request and run.
 
         Preparation and run acceptance happen inside the same per-session lock
         on the event loop so concurrent submits or deletes cannot interleave.
+        If scheduling fails before the executor starts, ``on_cleanup`` is called
+        immediately so caller-scoped resources (such as ephemeral credentials)
+        are never leaked.
         """
-        session_key = request.session_id
-        if not session_key:
-            normalized = await asyncio.to_thread(self._prepare_blocking, request)
-            record = self._runs.dispatch(
-                normalized.session_id or "",
-                self._executor(normalized),
-                on_terminal=self._on_terminal,
-            )
-            return normalized, record
-        async with self._session_lock(session_key):
-            normalized = await asyncio.to_thread(self._prepare_blocking, request)
-            record = self._runs.dispatch(
-                normalized.session_id or "",
-                self._executor(normalized),
-                on_terminal=self._on_terminal,
-            )
-            return normalized, record
+        scheduled = False
+        try:
+            session_key = request.session_id
+            if not session_key:
+                normalized = await asyncio.to_thread(self._prepare_blocking, request)
+                record = self._runs.dispatch(
+                    normalized.session_id or "",
+                    self._executor(
+                        normalized,
+                        provider_adapter=provider_adapter,
+                        on_cleanup=on_cleanup,
+                    ),
+                    on_terminal=self._on_terminal,
+                )
+                scheduled = True
+                return normalized, record
+            async with self._session_lock(session_key):
+                normalized = await asyncio.to_thread(self._prepare_blocking, request)
+                record = self._runs.dispatch(
+                    normalized.session_id or "",
+                    self._executor(
+                        normalized,
+                        provider_adapter=provider_adapter,
+                        on_cleanup=on_cleanup,
+                    ),
+                    on_terminal=self._on_terminal,
+                )
+                scheduled = True
+                return normalized, record
+        finally:
+            if not scheduled and on_cleanup is not None:
+                on_cleanup()
 
     async def run(self, request: ChatRequest) -> tuple[ChatResponse, RunRecord]:
         """Run a turn in the caller's task with the same lifecycle as dispatch.
@@ -200,9 +226,25 @@ class ChatRunService:
             update={"session_id": session_id, "reasoning_effort": effort}
         )
 
-    def _executor(self, request: ChatRequest):
+    def _executor(
+        self,
+        request: ChatRequest,
+        *,
+        provider_adapter: ProviderAdapter | None = None,
+        on_cleanup: Callable[[], None] | None = None,
+    ):
         async def execute(context: RunContext) -> ChatResponse:
-            return await self._runtime.run_chat(request, events=context.events)
+            try:
+                if provider_adapter is not None:
+                    return await self._runtime.run_chat(
+                        request,
+                        events=context.events,
+                        provider_adapter=provider_adapter,
+                    )
+                return await self._runtime.run_chat(request, events=context.events)
+            finally:
+                if on_cleanup is not None:
+                    on_cleanup()
 
         return execute
 
