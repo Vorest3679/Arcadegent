@@ -9,6 +9,7 @@ state and the domain-projected response back to the application facade.
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -64,6 +65,10 @@ from app.agent.subagents.subagent_builder import SubAgentBuilder
 from app.agent.tools.registry import ToolRegistry
 
 logger = get_logger(__name__)
+
+# Optional per-run provider override bound for the duration of one turn so
+# concurrent runs can supply isolated adapters without mutating the shared kernel.
+_run_provider: ContextVar[ProviderAdapter | None] = ContextVar("agent_run_provider", default=None)
 
 
 def _utc_now_iso() -> str:
@@ -191,7 +196,21 @@ class AgentKernel:
         if callable(refresher):
             await refresher()
 
+    def _active_provider(self) -> ProviderAdapter:
+        override = _run_provider.get()
+        return override if override is not None else self._provider_adapter
+
     def _resolve_compactor(self) -> ContextCompactor:
+        override = _run_provider.get()
+        if override is not None:
+            return ContextCompactor(
+                provider_adapter=override,
+                context_renderer=self._context_renderer,
+                session_store=self._session_store,
+                context_window_tokens=self._context_window_tokens,
+                threshold_ratio=self._compaction_threshold,
+                call_timeout_seconds=self._step_timeout_seconds,
+            )
         if self._compactor is not None:
             return self._compactor
         return ContextCompactor(
@@ -254,7 +273,7 @@ class AgentKernel:
         return AgentLoop(
             context_builder=self._context_builder,
             tool_registry=self._tool_registry,
-            provider_adapter=self._provider_adapter,
+            provider_adapter=self._active_provider(),
             domain=self._domain,
             actions=actions,
             new_context=self._lifecycle_context,
@@ -270,7 +289,7 @@ class AgentKernel:
 
     def _environment(self) -> AgentEnvironment:
         return AgentEnvironment(
-            provider=self._provider_adapter,
+            provider=self._active_provider(),
             tools=self._tool_registry,
             skill_registry=self._skill_registry,
         )
@@ -303,12 +322,20 @@ class AgentKernel:
         ctx.phase = LifecyclePhase.UNMOUNTED
         await self._safe_emit(ctx)
 
-    async def run_turn(self, turn: TurnInput, *, events: RunPublisher) -> TurnResult:
-        """Execute one turn, binding the run publisher for nested agent calls."""
+    async def run_turn(
+        self,
+        turn: TurnInput,
+        *,
+        events: RunPublisher,
+        provider_adapter: ProviderAdapter | None = None,
+    ) -> TurnResult:
+        """Execute one turn, binding the run publisher and optional per-run provider."""
         token = bind_run_events(events)
+        provider_token = _run_provider.set(provider_adapter)
         try:
             return await self._run_turn(turn)
         finally:
+            _run_provider.reset(provider_token)
             reset_run_events(token)
 
     async def _run_turn(self, turn: TurnInput) -> TurnResult:

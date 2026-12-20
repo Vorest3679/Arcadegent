@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipError
@@ -23,6 +25,11 @@ from app.protocol.messages import (
 )
 from app.services.chat.chat_rate_limit import ChatRateLimitExceeded
 from app.services.chat.chat_session_detail import normalize_intent
+from app.services.chat.chat_session_export import (
+    build_session_export,
+    render_json_payload,
+    render_session_markdown,
+)
 from app.services.security.rate_limit import RateLimitExceeded
 from app.session.models import (
     RunConflictError,
@@ -247,6 +254,36 @@ def get_chat_session(
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
     return _to_detail(session, container=container)
+
+
+@router.get("/chat/sessions/{session_id}/export")
+def export_chat_session(
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    export_format: Literal["json", "markdown"] = Query(default="json", alias="format"),
+    container: AppContainer = Depends(get_container),
+) -> Response:
+    """Export one owned session as a JSON snapshot or a Markdown transcript."""
+    _limit_sliding(container.session_api_rate_limiter, http_request)
+    client_id = container.client_identity.require_client_id(http_request)
+    session = container.session_store.get_session_for_display(session_id, client_id=client_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
+    detail = _to_detail(session, container=container)
+    export = build_session_export(session, detail)
+    filename = f"arcadegent-session-{session_id}.{'json' if export_format == 'json' else 'md'}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if export_format == "json":
+        return JSONResponse(
+            content=render_json_payload(export),
+            media_type="application/json",
+            headers=headers,
+        )
+    return Response(
+        content=render_session_markdown(export),
+        media_type="text/markdown; charset=utf-8",
+        headers=headers,
+    )
 
 
 @router.delete("/chat/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

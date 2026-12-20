@@ -16,13 +16,33 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from app.infra.observability.logger import get_logger, log_ref
-from app.session.events import ControlEvent, is_known_event
+from app.session.events import ControlEvent, RunEvent, is_known_event
 from app.session.injector import RunPublisher
 from app.session.models import utc_now_iso
 
 logger = get_logger(__name__)
 
 EventKind = Literal["event", "control"]
+
+def _apply_output_snapshot(outputs: dict[str, str], item: StreamEvent) -> None:
+    """Fold one event into the full assistant text per ``output_id``.
+
+    ``outputs`` always holds the complete text assembled so far, never just a
+    delta; the reset snapshot is therefore directly comparable with what the
+    client has already displayed, even when part of the log was evicted.
+    """
+    if item.kind != "event":
+        return
+    key = item.output_id or ""
+    if item.event == RunEvent.ASSISTANT_TOKEN:
+        delta = item.data.get("delta")
+        if isinstance(delta, str) and delta:
+            outputs[key] = outputs.get(key, "") + delta
+        return
+    if item.event in (RunEvent.ASSISTANT_COMPLETED, RunEvent.SESSION_FAILED):
+        reply = item.data.get("reply")
+        if isinstance(reply, str) and reply:
+            outputs[key] = reply
 
 
 @dataclass(frozen=True)
@@ -71,6 +91,10 @@ class _Book:
     sealed: bool = False
     # Highest id pushed out of the bounded deque; cursors below it have a gap.
     evicted_until: int = 0
+    # Full assistant text per output_id for every evicted event (up to
+    # evicted_until). Retained events are folded in on demand, so a reset
+    # snapshot can cover the skipped range without keeping the events themselves.
+    output_base: dict[str, str] = field(default_factory=dict)
     wakeup: asyncio.Event = field(default_factory=asyncio.Event)
 
     def wake(self) -> None:
@@ -165,7 +189,9 @@ class RunLog:
         )
         book.next_id += 1
         if len(book.events) == book.events.maxlen:
-            book.evicted_until = book.events[0].id
+            evicted = book.events[0]
+            book.evicted_until = evicted.id
+            _apply_output_snapshot(book.output_base, evicted)
         book.events.append(item)
         self._books.move_to_end(session_id)
         book.wake()
@@ -183,6 +209,13 @@ class RunLog:
         book = self._books.get(session_id)
         return book is not None and book.run_id == run_id
 
+    def head_id(self, session_id: str, run_id: str) -> int | None:
+        """Latest event id appended to ``run_id`` (0 if empty), or ``None`` if absent."""
+        book = self._books.get(session_id)
+        if book is None or book.run_id != run_id:
+            return None
+        return book.next_id - 1
+
     async def subscribe(
         self,
         session_id: str,
@@ -198,8 +231,9 @@ class RunLog:
         如果该 session 当前没有对应的 run，订阅立即结束。
 
         事件队列有长度上限，旧事件可能已被淘汰。如果客户端游标落在这个缺口里，
-        先发送 ``stream.reset`` 控制事件，通知客户端从 session 详情重新加载状态；
-        然后从仍保留的事件继续发送。run 已封存且没有待发送事件时，订阅结束；
+        先发送 ``stream.reset`` 控制事件（``data.outputs`` 是截至该帧编号的
+        ``output_id -> 完整文本`` 快照，覆盖被跳过的事件），然后从仍保留的事件
+        继续发送。run 已封存且没有待发送事件时，订阅结束；
         等待新事件超时则发送一次心跳。
         """
         book = self._books.get(session_id)
@@ -219,27 +253,36 @@ class RunLog:
                 replay_cap_applied = True
                 backlog_count = sum(1 for item in book.events if item.id > cursor)
                 if backlog_count > max_replay_events:
-                    # Cap initial replay volume and ask the client to sync full state via detail API.
+                    # Cap initial replay volume; the reset carries the assembled
+                    # output text of the skipped events so nothing is lost.
                     cutoff_index = len(book.events) - max_replay_events - 1
-                    cursor = book.events[cutoff_index].id
+                    skipped_until = book.events[cutoff_index].id
+                    cursor = skipped_until
                     yield StreamEvent(
                         id=cursor,
                         session_id=session_id,
                         run_id=run_id,
                         kind="control",
                         event=ControlEvent.STREAM_RESET,
-                        data={"head_id": book.next_id - 1},
+                        data={
+                            "head_id": book.next_id - 1,
+                            "outputs": self._outputs_until(book, skipped_until),
+                        },
                     )
                     continue
             if cursor < book.evicted_until:
-                cursor = book.evicted_until
+                skipped_until = book.evicted_until
+                cursor = skipped_until
                 yield StreamEvent(
                     id=cursor,
                     session_id=session_id,
                     run_id=run_id,
                     kind="control",
                     event=ControlEvent.STREAM_RESET,
-                    data={"head_id": book.next_id - 1},
+                    data={
+                        "head_id": book.next_id - 1,
+                        "outputs": self._outputs_until(book, skipped_until),
+                    },
                 )
                 continue
             pending = [item for item in book.events if item.id > cursor]
@@ -257,6 +300,16 @@ class RunLog:
                 await asyncio.wait_for(waiter.wait(), timeout=heartbeat_seconds)
             except asyncio.TimeoutError:
                 yield HEARTBEAT
+
+    @staticmethod
+    def _outputs_until(book: _Book, event_id: int) -> dict[str, str]:
+        """Full assistant text per output_id for every event with ``id <= event_id``."""
+        outputs = dict(book.output_base)
+        for item in book.events:
+            if item.id > event_id:
+                break
+            _apply_output_snapshot(outputs, item)
+        return outputs
 
     def drop_session(self, session_id: str) -> None:
         """Forget a deleted session's book."""

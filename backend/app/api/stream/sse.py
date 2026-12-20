@@ -100,7 +100,11 @@ async def stream(
     try:
         container.sse_guard.acquire(client_id=client_id, source_ip=source_ip)
     except SSEConnectionLimitExceeded as exc:
-        raise HTTPException(status_code=429, detail=exc.detail) from exc
+        raise HTTPException(
+            status_code=429,
+            detail=exc.detail,
+            headers={"Retry-After": "1"},
+        ) from exc
 
     released = False
 

@@ -153,10 +153,18 @@ test("stream.reset reloads the session detail while the run continues", async ({
 });
 
 test("giving up on reconnects cancels the current run by run_id", async ({ page }) => {
+  // The retry schedule (1s, 4s, 15s, 30s, 60s) is fast-forwarded on the fake clock.
+  await page.clock.install();
   await installAmapMock(page);
   await installStreamMock(page, [[{ at: 20, error: true }]]);
   await installChatApiMocks(page, { detailStatus: "running" });
+
+  // Hold the cancel response so the give-up error is visible before the
+  // cancelled detail replaces the feed.
+  let releaseCancel: (() => void) | null = null;
+  const cancelGate = new Promise<void>((resolve) => { releaseCancel = resolve; });
   await page.route("**/api/chat/sessions/s_e2e/runs/*/cancel", async (route) => {
+    await cancelGate;
     await route.fulfill({
       json: {
         session_id: "s_e2e",
@@ -177,11 +185,23 @@ test("giving up on reconnects cancels the current run by run_id", async ({ page 
 
   const cancelRequest = page.waitForRequest("**/api/chat/sessions/s_e2e/runs/*/cancel", { timeout: 10_000 });
   await sendChat(page);
+  await expect.poll(() => readStreamUrls(page)).toHaveLength(1);
+  // Each connection fails 20 ms after opening; advance through every wait.
+  for (const [index, delay] of [1000, 4000, 15000, 30000, 60000].entries()) {
+    await page.clock.runFor(50);
+    await page.clock.runFor(delay);
+    await expect.poll(() => readStreamUrls(page)).toHaveLength(index + 2);
+  }
+  // The last connection fails too: retries are exhausted and the run is cancelled.
+  await page.clock.runFor(50);
+
   const request = await cancelRequest;
   const url = new URL(request.url());
   expect(url.pathname).toBe(`/api/chat/sessions/s_e2e/runs/${E2E_RUN_ID}/cancel`);
   expect(url.searchParams.has("client_id")).toBe(false);
-  expect(await readStreamUrls(page)).toHaveLength(4);
+  expect(await readStreamUrls(page)).toHaveLength(6);
+  await expect(page.locator('[data-kind="error"]')).toContainText("已尝试重连 5 次");
+  releaseCancel!();
   await expect(streamingReply(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "发送" })).toBeVisible();
 });

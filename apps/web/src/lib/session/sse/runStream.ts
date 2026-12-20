@@ -7,13 +7,21 @@ import { isStreamEnvelope } from "../schema";
 
 const TERMINAL_STATUSES: ReadonlySet<ChatRunStatus> = new Set(["completed", "failed", "cancelled"]);
 
+// Wait before each reconnect attempt: 1s, 4s, 15s, 30s, 60s (about two minutes
+// in total). Long enough for a brief network drop or a quiet stretch between
+// model chunks to recover before the client gives up and cancels the run.
+export const RUN_STREAM_RETRY_DELAYS_MS: readonly number[] = [1000, 4000, 15000, 30000, 60000];
+export const RUN_STREAM_MAX_RETRIES = RUN_STREAM_RETRY_DELAYS_MS.length;
+
 export type RunStreamHandlers = {
   onEvent(envelope: ChatStreamEnvelope): void;
   onText(outputId: string, text: string, delta: string): void;
   // A new output_id arrived; the previous output is final from here on.
   onOutputSealed(outputId: string, text: string): void;
   onState(status: ChatRunStatus): void;
-  onReset(): void;
+  // The server skipped events up to the reset id and supplied the full text
+  // of every output up to that point: `snapshot` replaces the local assembly.
+  onReset(snapshot: Array<[string, string]>): void;
   onConnection(connected: boolean): void;
   onRetry(attempt: number, maxRetries: number): void;
   onGiveUp(): void;
@@ -25,6 +33,18 @@ export type RunStream = {
 
 export function isTerminalRunStatus(status: ChatRunStatus | null | undefined): boolean {
   return status ? TERMINAL_STATUSES.has(status) : false;
+}
+
+// `stream.reset` carries `outputs: { output_id: full text }` covering the
+// skipped events; a missing or malformed map degrades to an empty snapshot.
+function resetSnapshot(data: Record<string, unknown>): Array<[string, string]> {
+  const outputs = data.outputs;
+  if (typeof outputs !== "object" || outputs === null || Array.isArray(outputs)) {
+    return [];
+  }
+  return Object.entries(outputs).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string"
+  );
 }
 
 function parseEnvelope(raw: string, sessionId: string, runId: string): ChatStreamEnvelope | null {
@@ -52,7 +72,7 @@ export function openRunStream(options: {
   maxRetries?: number;
 }): RunStream {
   const { url, sessionId, runId, handlers } = options;
-  const maxRetries = options.maxRetries ?? 3;
+  const maxRetries = options.maxRetries ?? RUN_STREAM_MAX_RETRIES;
 
   let source: EventSource | null = null;
   let retryTimer: number | null = null;
@@ -108,7 +128,17 @@ export function openRunStream(options: {
 
     if (envelope.kind === "control") {
       if (envelope.event === "stream.reset") {
-        handlers.onReset();
+        const snapshot = resetSnapshot(envelope.data);
+        if (snapshot.length > 0) {
+          // The snapshot covers every output up to this id. The last output may
+          // still be streaming: later deltas extend its snapshot text instead of
+          // starting from an empty buffer. Without a snapshot keep the local
+          // assembly and append, as before.
+          const last = snapshot[snapshot.length - 1];
+          outputId = last[0];
+          outputText = last[1];
+        }
+        handlers.onReset(snapshot);
         return;
       }
       if (envelope.event === "run.state" && envelope.status) {
@@ -161,10 +191,12 @@ export function openRunStream(options: {
       }
       attempts += 1;
       handlers.onRetry(attempts, maxRetries);
+      const delay =
+        RUN_STREAM_RETRY_DELAYS_MS[Math.min(attempts - 1, RUN_STREAM_RETRY_DELAYS_MS.length - 1)];
       retryTimer = window.setTimeout(() => {
         retryTimer = null;
         connect();
-      }, 500 * 2 ** (attempts - 1));
+      }, delay);
     };
   }
 

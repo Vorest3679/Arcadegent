@@ -403,3 +403,12 @@ class ChatSessionDetailDto(BaseModel):
     created_at: str
     updated_at: str
     turns: list[ChatHistoryTurnDto] = Field(default_factory=list)
+
+
+class ChatSessionExportDto(BaseModel):
+    """Portable JSON snapshot of one owned session's visible history."""
+
+    format_version: Literal[1] = 1
+    exported_at: str
+    title: str
+    session: ChatSessionDetailDto

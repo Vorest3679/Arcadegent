@@ -49,7 +49,7 @@ run 状态只表示执行结果：模型失败、走兜底回复等业务失败�
 ```
 
 - `id` 在 run 内从 1 递增，control 与业务事件共用序列；`kind` 为 `event` 或 `control`。
-- control 事件：`run.state`（带 `status`）、`stream.reset`（请求的 cursor 已被淘汰，`data.head_id` 为当前最大编号；客户端应重拉会话详情后继续）。
+- control 事件：`run.state`（带 `status`）、`stream.reset`（请求的 cursor 已被淘汰或待回放条数超过 `SSE_MAX_REPLAY_EVENTS`）。`data.head_id` 为当前最大编号，`data.outputs` 为截至该帧编号的 `output_id -> 完整文本` 快照，覆盖被跳过的事件；客户端用它补齐文本，并重拉会话详情补齐历史后从该编号继续。
 - 记录本封口且全部推送完毕后连接结束，不依赖 `assistant.completed` 等业务事件名。指定的 `run_id` 不在记录本中（从未运行、已被新一轮替换或进程重启）返回 404。
 - 等待期间按 `SSE_KEEPALIVE_SECONDS` 发送 `: keep-alive` 注释。
 - 每个会话只保留最近一轮的记录本，单轮上限为 `REPLAY_BUFFER_SIZE`（默认 2000），新一轮开始后旧 run 不能再订阅。
@@ -57,11 +57,11 @@ run 状态只表示执行结果：模型失败、走兜底回复等业务失败�
 
 ## 前端订阅
 
-- `apps/web/src/lib/session/sse/runStream.ts` 的 `openRunStream` 只订阅一个 run，不依赖 React：校验外壳（`session_id`/`run_id` 与订阅一致，其余帧丢弃）；`id <= 已收最大 id` 的重放帧丢弃；断线后按 500ms×2ⁿ 退避、带 `last_event_id` 重连，最多 3 次；收到终态 `run.state` 后关闭，不再重连。
+- `apps/web/src/lib/session/sse/runStream.ts` 的 `openRunStream` 只订阅一个 run，不依赖 React：校验外壳（`session_id`/`run_id` 与订阅一致，其余帧丢弃）；`id <= 已收最大 id` 的重放帧丢弃；断线后按固定间隔 1s / 4s / 15s / 30s / 60s（`RUN_STREAM_RETRY_DELAYS_MS`，累计约 110s）带 `last_event_id` 重连，最多 5 次；收到终态 `run.state` 后关闭，不再重连。只要收到新的有效帧（包括 `stream.reset`）就把重试计数清零，不会因为一段静默期累积的失败而被取消。
 - 文本按 `output_id` 追加 `delta`。出现新的 `output_id` 时上一段**定格**（`onOutputSealed`），界面显示为「中间回复」，新的一段单独显示。每次主 agent 模型调用对应一个 `output_id`；run 结束、重拉详情后，这些中间回复由详情的 `steps` 接替（见下节）。
 - 「当前 run 是否仍在显示中」由 store 的 `activeRunId` / `committedRunId` 决定：终态后重拉会话详情，详情与 `committedRunId` 在同一次更新中写入，流式气泡与进度卡片随之切换为历史消息。不再用文本前缀或长度猜测重复。
-- 刷新页面时，若详情的 `current_run` 未结束，则不带游标订阅该 run，从头回放；收到 `stream.reset` 时重拉详情后继续订阅。
-- 重连 3 次仍失败时，先拉详情确认该 run 仍在运行，再按 `run_id` 取消。
+- 刷新页面时，若详情的 `current_run` 未结束，则不带游标订阅该 run，从头回放；收到 `stream.reset` 时先用 `data.outputs` 快照替换本地已拼好的文本，再重拉详情后继续订阅。
+- 重连 5 次仍失败（约 2 分钟后）时，先拉详情确认该 run 仍在运行，再按 `run_id` 取消；失败提示中的次数取自 `RUN_STREAM_MAX_RETRIES`。
 
 ### 前端调用链
 
@@ -125,7 +125,7 @@ function connect(): void {
   const current = new EventSource(url(lastId));      // 重连时带 last_event_id
   source = current;
   current.addEventListener("message", (event) => handleMessage(event as MessageEvent<string>, current));
-  current.onerror = () => { /* 关闭连接；未超次数则 500ms×2ⁿ 后 connect()，否则 onGiveUp */ };
+  current.onerror = () => { /* 关闭连接；未超次数则按 RUN_STREAM_RETRY_DELAYS_MS 等待后 connect()，否则 onGiveUp */ };
 }
 
 function handleMessage(message: MessageEvent<string>, current: EventSource): void {
@@ -137,7 +137,7 @@ function handleMessage(message: MessageEvent<string>, current: EventSource): voi
   attempts = 0;
 
   if (envelope.kind === "control") {
-    if (envelope.event === "stream.reset") { handlers.onReset(); return; }
+    if (envelope.event === "stream.reset") { handlers.onReset(resetSnapshot(envelope.data)); return; }
     if (envelope.event === "run.state" && envelope.status) {
       if (isTerminalRunStatus(envelope.status)) { close(); handlers.onConnection(false); }
       handlers.onState(envelope.status);

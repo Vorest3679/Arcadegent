@@ -154,6 +154,14 @@ class Settings:
     session_token_secret: str = ""
     internal_health_token: str = ""
     enable_api_docs: bool | None = None
+    public_api_enabled: bool = False
+    public_api_principal_pepper: str = ""
+    public_api_requests_per_minute: int = 60
+    public_api_max_streams_per_principal: int = 4
+    public_api_max_streams_per_ip: int = 8
+    public_api_sync_timeout_seconds: float = 120.0
+    public_api_preflight_timeout_seconds: float = 5.0
+    public_api_preflight_cache_seconds: float = 45.0
     reverse_geocode_requests_per_minute: int = 30
     arcade_list_requests_per_minute: int = 120
     identity_requests_per_minute: int = 30
@@ -309,6 +317,58 @@ class Settings:
             or max_request_body_bytes < 1024
         ):
             raise ValueError("invalid_api_rate_or_body_limits")
+        public_api_enabled = _env_bool("PUBLIC_API_ENABLED", cls.public_api_enabled)
+        public_api_principal_pepper = os.getenv(
+            "PUBLIC_API_PRINCIPAL_PEPPER", cls.public_api_principal_pepper
+        ).strip()
+        public_api_requests_per_minute = int(
+            os.getenv(
+                "PUBLIC_API_REQUESTS_PER_MINUTE",
+                str(cls.public_api_requests_per_minute),
+            )
+        )
+        public_api_max_streams_per_principal = int(
+            os.getenv(
+                "PUBLIC_API_MAX_STREAMS_PER_PRINCIPAL",
+                str(cls.public_api_max_streams_per_principal),
+            )
+        )
+        public_api_max_streams_per_ip = int(
+            os.getenv(
+                "PUBLIC_API_MAX_STREAMS_PER_IP",
+                str(cls.public_api_max_streams_per_ip),
+            )
+        )
+        public_api_sync_timeout_seconds = float(
+            os.getenv(
+                "PUBLIC_API_SYNC_TIMEOUT_SECONDS",
+                str(cls.public_api_sync_timeout_seconds),
+            )
+        )
+        public_api_preflight_timeout_seconds = float(
+            os.getenv(
+                "PUBLIC_API_PREFLIGHT_TIMEOUT_SECONDS",
+                str(cls.public_api_preflight_timeout_seconds),
+            )
+        )
+        public_api_preflight_cache_seconds = float(
+            os.getenv(
+                "PUBLIC_API_PREFLIGHT_CACHE_SECONDS",
+                str(cls.public_api_preflight_cache_seconds),
+            )
+        )
+        if (
+            public_api_requests_per_minute < 1
+            or public_api_max_streams_per_principal < 1
+            or public_api_max_streams_per_ip < 1
+            or not math.isfinite(public_api_sync_timeout_seconds)
+            or public_api_sync_timeout_seconds <= 0
+            or not math.isfinite(public_api_preflight_timeout_seconds)
+            or public_api_preflight_timeout_seconds <= 0
+            or not math.isfinite(public_api_preflight_cache_seconds)
+            or public_api_preflight_cache_seconds < 0
+        ):
+            raise ValueError("invalid_public_api_limits")
         agent_worker_max_steps = int(
             os.getenv("AGENT_WORKER_MAX_STEPS", str(cls.agent_worker_max_steps))
         )
@@ -372,6 +432,14 @@ class Settings:
             session_token_secret=os.getenv("SESSION_TOKEN_SECRET", cls.session_token_secret).strip(),
             internal_health_token=os.getenv("INTERNAL_HEALTH_TOKEN", cls.internal_health_token).strip(),
             enable_api_docs=enable_api_docs,
+            public_api_enabled=public_api_enabled,
+            public_api_principal_pepper=public_api_principal_pepper,
+            public_api_requests_per_minute=public_api_requests_per_minute,
+            public_api_max_streams_per_principal=public_api_max_streams_per_principal,
+            public_api_max_streams_per_ip=public_api_max_streams_per_ip,
+            public_api_sync_timeout_seconds=public_api_sync_timeout_seconds,
+            public_api_preflight_timeout_seconds=public_api_preflight_timeout_seconds,
+            public_api_preflight_cache_seconds=public_api_preflight_cache_seconds,
             reverse_geocode_requests_per_minute=reverse_geocode_requests_per_minute,
             arcade_list_requests_per_minute=arcade_list_requests_per_minute,
             identity_requests_per_minute=identity_requests_per_minute,

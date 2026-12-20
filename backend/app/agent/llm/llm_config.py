@@ -19,7 +19,7 @@ import yaml
 class LLMConfig:
     """Normalized LLM runtime configuration."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
     model: str
     timeout_seconds: float

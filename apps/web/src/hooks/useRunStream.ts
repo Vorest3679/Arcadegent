@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { buildChatStreamUrl } from "../api/sessionApi";
 import { preloadAmapSdk } from "../lib/amap/loader";
-import { applyOutputText, applyRunEvent, finishRun, sealOutput } from "../lib/session/feed";
+import { applyOutputSnapshot, applyOutputText, applyRunEvent, finishRun, sealOutput } from "../lib/session/feed";
 import { isTerminalRunStatus, openRunStream, type RunStream } from "../lib/session/sse/runStream";
 import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";
@@ -49,7 +49,16 @@ export function useRunStream(callbacks: RunStreamCallbacks) {
 
   useEffect(() => stopStream, [stopStream]);
 
+  // A frame of a run whose session is no longer displayed must not leak into
+  // the feed of whichever session is open now.
+  function isCurrentSession(sessionId: string): boolean {
+    return sessionState().activeSessionId === sessionId;
+  }
+
   function handleRunEvent(sessionId: string, envelope: ChatStreamEnvelope): void {
+    if (!isCurrentSession(sessionId)) {
+      return;
+    }
     runState().setStreamNotice(null);
     if (preloadsMap(envelope)) {
       preloadAmapSdk();
@@ -112,11 +121,22 @@ export function useRunStream(callbacks: RunStreamCallbacks) {
       handlers: {
         onEvent: (envelope) => handleRunEvent(sessionId, envelope),
         onText: (outputId, text) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
           const agent = runState().activeSubagent ?? "";
           feedState().setFeed((feed) => applyOutputText(feed, outputId, text, new Date().toISOString(), agent));
         },
-        onOutputSealed: (outputId) => feedState().setFeed((feed) => sealOutput(feed, outputId)),
+        onOutputSealed: (outputId) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
+          feedState().setFeed((feed) => sealOutput(feed, outputId));
+        },
         onState: (status) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
           if (!isTerminalRunStatus(status)) {
             sessionState().setActiveSessionStatus("running");
             return;
@@ -131,14 +151,36 @@ export function useRunStream(callbacks: RunStreamCallbacks) {
           // (applySessionDetail releases it).
           callbacksRef.current.onTerminal(sessionId, runId);
         },
-        onReset: () => callbacksRef.current.onReset(sessionId),
-        onConnection: (connected) => runState().setStreamConnected(connected),
+        onReset: (snapshot) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
+          if (snapshot.length > 0) {
+            const agent = runState().activeSubagent ?? "";
+            feedState().setFeed((feed) =>
+              applyOutputSnapshot(feed, snapshot, new Date().toISOString(), agent)
+            );
+          }
+          callbacksRef.current.onReset(sessionId);
+        },
+        onConnection: (connected) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
+          runState().setStreamConnected(connected);
+        },
         onRetry: (attempt, maxRetries) => {
+          if (!isCurrentSession(sessionId)) {
+            return;
+          }
           runState().setStreamNotice(`实时连接中断，正在第 ${attempt}/${maxRetries} 次重连`);
         },
         onGiveUp: () => {
           if (streamRef.current === stream) {
             streamRef.current = null;
+          }
+          if (!isCurrentSession(sessionId)) {
+            return;
           }
           runState().setStreamNotice(null);
           runState().setRunOpen(false);

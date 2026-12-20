@@ -24,6 +24,7 @@ import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";
 import { useSessionStore } from "../stores/sessionStore";
 import type { AppRoute, ChatSessionDetail } from "../types";
+import { RUN_STREAM_MAX_RETRIES } from "../lib/session/sse/runStream";
 import { useRunStream } from "./useRunStream";
 
 // Current snapshots; callbacks and async code must read fresh state, not a captured render.
@@ -104,7 +105,12 @@ export function useChatSessionController() {
   // A direct link to /session names the session to open, even when it is older
   // than the sidebar's recent list.
   async function openInitialSession(sessionId: string): Promise<void> {
+    const generation = sessionGenerationRef.current;
     const detail = await loadSession(sessionId);
+    // The user already picked another session while the link was loading.
+    if (generation !== sessionGenerationRef.current) {
+      return;
+    }
     if (detail) {
       void loadSessionList(sessionId, { keepActive: true });
       return;
@@ -113,7 +119,7 @@ export function useChatSessionController() {
   }
 
   async function giveUpRun(sessionId: string, runId: string): Promise<void> {
-    pushError("实时连接中断，已尝试重连 3 次；正在停止本次请求。");
+    pushError(`实时连接中断，已尝试重连 ${RUN_STREAM_MAX_RETRIES} 次；正在停止本次请求。`);
     const isLatest = beginDetailRequest();
     try {
       // Only cancel when the run we lost is still the one running.
@@ -122,7 +128,12 @@ export function useChatSessionController() {
         detail = await cancelChatSession(sessionId, runId);
       }
       if (isLatest()) {
-        applySessionDetail(sessionId, detail, { preserveStreamState: true, reconnectStream: false });
+        // If another tab started a newer run meanwhile, follow it; otherwise
+        // keep the merged view and release the composer.
+        applySessionDetail(sessionId, detail, {
+          preserveStreamState: true,
+          reconnectStream: isRunActive(detail)
+        });
       }
     } catch (err) {
       if (!isLatest()) {
@@ -193,6 +204,7 @@ export function useChatSessionController() {
     options?: { preserveStreamState?: boolean; keepActive?: boolean }
   ): Promise<void> {
     const preserveStreamState = options?.preserveStreamState ?? false;
+    const generation = sessionGenerationRef.current;
     const store = sessionState();
     const showLoading = !preserveStreamState;
     if (showLoading) {
@@ -201,6 +213,11 @@ export function useChatSessionController() {
 
     try {
       const rows = await listChatSessions(60);
+      // The user switched sessions (or started a new one) while the list was
+      // loading: its fallback selection must not pull the view back.
+      if (generation !== sessionGenerationRef.current) {
+        return;
+      }
       const latestStore = sessionState();
       const activeOptimisticSession = preserveStreamState && latestStore.activeSessionStatus === "running"
         ? latestStore.sessions.find((item) => item.session_id === latestStore.activeSessionId)
@@ -250,7 +267,9 @@ export function useChatSessionController() {
         await loadSession(targetId, { preserveStreamState, reconnectStream: true });
       }
     } catch (err) {
-      pushError(toUserErrorText(err, "加载会话列表失败，请稍后重试。"));
+      if (generation === sessionGenerationRef.current) {
+        pushError(toUserErrorText(err, "加载会话列表失败，请稍后重试。"));
+      }
     } finally {
       if (showLoading) {
         sessionState().setSessionsLoading(false);
@@ -327,7 +346,8 @@ export function useChatSessionController() {
   async function submitChat(event: FormEvent): Promise<void> {
     event.preventDefault();
     const currentState = sessionState();
-    const message = appState().inputValue.trim();
+    const rawInput = appState().inputValue;
+    const message = rawInput.trim();
     if (!message || currentState.sending || runState().awaitingAssistant) {
       return;
     }
@@ -341,7 +361,7 @@ export function useChatSessionController() {
     const sessionId = currentState.activeSessionId || makeSessionId();
     const optimisticCreatedAt = new Date().toISOString();
 
-    sessionGenerationRef.current += 1;
+    const sendGeneration = ++sessionGenerationRef.current;
     // No run id until dispatch answers; awaitingAssistant shows the run indicator.
     resetRunView();
     feedState().setFeed((feed) => appendUser(feed, message, optimisticCreatedAt));
@@ -368,13 +388,18 @@ export function useChatSessionController() {
       if (isNewSession) {
         setClientLocation(location ?? null);
       }
-      const store = sessionState();
-
-      appState().setInputValue("");
-      store.setActiveSessionId(sessionId);
-      writeStoredActiveSessionId(sessionId);
-      syncChatUrl(sessionId, { replace: true });
-      store.setActiveSessionStatus("running");
+      // The user may have switched sessions while the location was resolving.
+      // The message is still sent; an unchanged tab owns the resulting view.
+      if (sendGeneration === sessionGenerationRef.current && appState().inputValue === rawInput) {
+        appState().setInputValue("");
+      }
+      if (sendGeneration === sessionGenerationRef.current) {
+        const store = sessionState();
+        store.setActiveSessionId(sessionId);
+        writeStoredActiveSessionId(sessionId);
+        syncChatUrl(sessionId, { replace: true });
+        store.setActiveSessionStatus("running");
+      }
 
       const dispatched = await dispatchChatSession({
         session_id: sessionId,
@@ -383,6 +408,12 @@ export function useChatSessionController() {
         page_size: 5,
         reasoning_effort: currentState.reasoningEffort
       });
+      // The run is accepted by the server either way. If the user is now
+      // looking at another session, do not hijack the view or attach its
+      // stream there: switching back reloads the detail and follows the run.
+      if (sendGeneration !== sessionGenerationRef.current) {
+        return;
+      }
       const latestStore = sessionState();
       latestStore.setActiveSessionId(dispatched.session_id);
       writeStoredActiveSessionId(dispatched.session_id);
@@ -391,6 +422,17 @@ export function useChatSessionController() {
       startStream(dispatched.session_id, dispatched.run_id);
       await loadSessionList(dispatched.session_id, { preserveStreamState: true });
     } catch (err) {
+      if (sendGeneration !== sessionGenerationRef.current) {
+        // The user already moved on: roll back only this session's optimistic
+        // sidebar row and leave the current session's composer untouched.
+        const previousRow = previousSessions.find((item) => item.session_id === sessionId);
+        sessionState().setSessions((sessions) =>
+          previousRow
+            ? sessions.map((item) => (item.session_id === sessionId ? previousRow : item))
+            : sessions.filter((item) => item.session_id !== sessionId)
+        );
+        return;
+      }
       const store = sessionState();
       appState().setInputValue(message);
       store.setActiveSessionId(previousSessionId);

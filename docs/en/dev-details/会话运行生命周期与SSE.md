@@ -48,7 +48,7 @@ Shutdown: on SIGTERM/SIGINT draining starts immediately (no new runs, active run
 ```
 
 - `id` increases from 1 within a run; control and business events share the sequence. `kind` is `event` or `control`.
-- Control events: `run.state` (with `status`) and `stream.reset` (the requested cursor was evicted; `data.head_id` is the current highest id; the client should reload the session detail and continue).
+- Control events: `run.state` (with `status`) and `stream.reset` (the requested cursor was evicted or the pending replay exceeds `SSE_MAX_REPLAY_EVENTS`). `data.head_id` is the current highest id and `data.outputs` maps every `output_id` seen up to the reset id to its full assembled text, covering the skipped events; the client applies it, reloads the session detail for history and continues from that id.
 - The connection ends once the book is sealed and fully delivered, independent of business event names such as `assistant.completed`. A `run_id` not in the event book (never ran, replaced by a newer run, or lost on restart) returns 404.
 - While waiting, a `: keep-alive` comment is sent every `SSE_KEEPALIVE_SECONDS`.
 - Only the latest run's book is kept per session, capped at `REPLAY_BUFFER_SIZE` events (default 2000); a previous run cannot be subscribed to after a new one starts.
@@ -56,11 +56,11 @@ Shutdown: on SIGTERM/SIGINT draining starts immediately (no new runs, active run
 
 ## Frontend subscription
 
-- `openRunStream` in `apps/web/src/lib/session/sse/runStream.ts` subscribes to exactly one run and has no React dependency. It checks the envelope (`session_id`/`run_id` must match the subscription; other frames are dropped), drops replayed frames with `id <=` the highest id seen, reconnects with `last_event_id` after 500ms×2ⁿ backoff up to 3 times, and closes on the terminal `run.state` without reconnecting.
+- `openRunStream` in `apps/web/src/lib/session/sse/runStream.ts` subscribes to exactly one run and has no React dependency. It checks the envelope (`session_id`/`run_id` must match the subscription; other frames are dropped), drops replayed frames with `id <=` the highest id seen, reconnects with `last_event_id` after the fixed waits 1s / 4s / 15s / 30s / 60s (`RUN_STREAM_RETRY_DELAYS_MS`, about 110s in total) for up to 5 attempts, and closes on the terminal `run.state` without reconnecting. Any newly delivered frame (including `stream.reset`) resets the attempt counter, so failures spread over a quiet period never accumulate into a cancellation.
 - Text appends `delta` per `output_id`. When a new `output_id` arrives the previous output is **sealed** (`onOutputSealed`) and shown as an intermediate reply; the new output is shown on its own. Every main-agent model call has its own `output_id`; after the run ends and the detail is reloaded, the detail's `steps` take over these intermediate replies (see the next section).
 - Whether a run is still shown live is decided by `activeRunId` / `committedRunId` in the store: after the terminal state the session detail is reloaded and written together with `committedRunId`, so the streaming bubble and progress card hand over to the history turn in one update. Duplicates are no longer guessed from text prefixes or lengths.
-- On page reload, if the detail's `current_run` is unfinished, the client subscribes to it without a cursor and replays it from the start; on `stream.reset` it reloads the detail and keeps the subscription.
-- After 3 failed reconnects the client reloads the detail to confirm the run is still active, then cancels it by `run_id`.
+- On page reload, if the detail's `current_run` is unfinished, the client subscribes to it without a cursor and replays it from the start; on `stream.reset` it first replaces its assembled text with the `data.outputs` snapshot, then reloads the detail and keeps the subscription.
+- After 5 failed reconnects (about two minutes) the client reloads the detail to confirm the run is still active, then cancels it by `run_id`; the count in the error message comes from `RUN_STREAM_MAX_RETRIES`.
 
 ### Frontend call chain
 
@@ -124,7 +124,7 @@ function connect(): void {
   const current = new EventSource(url(lastId));      // carries last_event_id on reconnect
   source = current;
   current.addEventListener("message", (event) => handleMessage(event as MessageEvent<string>, current));
-  current.onerror = () => { /* close; connect() again after 500ms×2ⁿ, or onGiveUp when out of retries */ };
+  current.onerror = () => { /* close; connect() again after RUN_STREAM_RETRY_DELAYS_MS, or onGiveUp when out of retries */ };
 }
 
 function handleMessage(message: MessageEvent<string>, current: EventSource): void {

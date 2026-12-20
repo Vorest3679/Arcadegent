@@ -48,7 +48,7 @@ run の状態は実行結果だけを表します。モデルエラーやフォ�
 ```
 
 - `id` は run 内で 1 から増加し、control と業務イベントで同じ連番を使います。`kind` は `event` または `control`。
-- control イベント：`run.state`（`status` 付き）、`stream.reset`（要求された cursor が破棄済み。`data.head_id` は現在の最大番号。クライアントはセッション詳細を再取得して続行します）。
+- control イベント：`run.state`（`status` 付き）、`stream.reset`（要求された cursor が破棄済み、または再送件数が `SSE_MAX_REPLAY_EVENTS` を超過）。`data.head_id` は現在の最大番号で、`data.outputs` はリセット番号までに出現した各 `output_id` の完全なテキストです（スキップされたイベントを補完します）。クライアントはこれを適用し、履歴はセッション詳細を再取得してからその番号から続行します。
 - 記録が封印され、すべて送信された時点で接続を終了します。`assistant.completed` などの業務イベント名には依存しません。記録にない `run_id`（未実行、新しい run に置き換え済み、再起動で消失）は 404 です。
 - 待機中は `SSE_KEEPALIVE_SECONDS` ごとに `: keep-alive` コメントを送ります。
 - セッションごとに最新 run の記録のみを保持し、上限は `REPLAY_BUFFER_SIZE` 件（既定 2000）です。新しい run が始まると以前の run は購読できません。
@@ -56,11 +56,11 @@ run の状態は実行結果だけを表します。モデルエラーやフォ�
 
 ## フロントエンドの購読
 
-- `apps/web/src/lib/session/sse/runStream.ts` の `openRunStream` は 1 つの run だけを購読し、React に依存しません。エンベロープを検証し（`session_id`/`run_id` が購読対象と一致しないフレームは破棄）、受信済み最大 id 以下の再送フレームを捨て、切断時は 500ms×2ⁿ のバックオフで `last_event_id` 付きで最大 3 回再接続し、終端の `run.state` を受けたら再接続せずに閉じます。
+- `apps/web/src/lib/session/sse/runStream.ts` の `openRunStream` は 1 つの run だけを購読し、React に依存しません。エンベロープを検証し（`session_id`/`run_id` が購読対象と一致しないフレームは破棄）、受信済み最大 id 以下の再送フレームを捨て、切断時は固定間隔 1s / 4s / 15s / 30s / 60s（`RUN_STREAM_RETRY_DELAYS_MS`、合計約 110 秒）で `last_event_id` 付きで最大 5 回再接続し、終端の `run.state` を受けたら再接続せずに閉じます。新しい有効フレーム（`stream.reset` を含む）を受けるたびに試行回数を 0 に戻すため、静かな期間に散発した失敗が積み重なってキャンセルされることはありません。
 - テキストは `output_id` ごとに `delta` を追記します。新しい `output_id` が来ると直前の出力を**確定**（`onOutputSealed`）し「途中の返信」として表示し、新しい出力は別に表示します。メイン agent の各モデル呼び出しは独自の `output_id` を持ち、run の終了と詳細の再取得後は、これらの途中の返信を詳細の `steps` が引き継ぎます（次節）。
 - run がまだライブ表示中かどうかは store の `activeRunId` / `committedRunId` で決まります。終端後にセッション詳細を再取得し、`committedRunId` と同じ更新で書き込むため、ストリーミング吹き出しと進捗カードは 1 回の更新で履歴メッセージに切り替わります。テキストの接頭辞や長さによる重複推測は行いません。
-- ページ再読み込み時、詳細の `current_run` が未終了ならカーソルなしで購読して先頭から再送します。`stream.reset` を受けたら詳細を再取得して購読を続けます。
-- 再接続が 3 回失敗した場合、詳細を取得して run がまだ実行中であることを確認してから `run_id` 指定でキャンセルします。
+- ページ再読み込み時、詳細の `current_run` が未終了ならカーソルなしで購読して先頭から再送します。`stream.reset` を受けたらまず `data.outputs` スナップショットで組み立て済みテキストを置き換え、それから詳細を再取得して購読を続けます。
+- 再接続が 5 回失敗した場合（約 2 分後）、詳細を取得して run がまだ実行中であることを確認してから `run_id` 指定でキャンセルします。エラーメッセージの回数は `RUN_STREAM_MAX_RETRIES` に従います。
 
 ### フロントエンドの呼び出し経路
 
@@ -124,7 +124,7 @@ function connect(): void {
   const current = new EventSource(url(lastId));      // 再接続時は last_event_id 付き
   source = current;
   current.addEventListener("message", (event) => handleMessage(event as MessageEvent<string>, current));
-  current.onerror = () => { /* 閉じる。回数内なら 500ms×2ⁿ 後に connect()、超えたら onGiveUp */ };
+  current.onerror = () => { /* 閉じる。回数内なら RUN_STREAM_RETRY_DELAYS_MS 後に connect()、超えたら onGiveUp */ };
 }
 
 function handleMessage(message: MessageEvent<string>, current: EventSource): void {

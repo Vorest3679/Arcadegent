@@ -174,17 +174,31 @@ def _extract_model_capabilities(item: Any) -> ModelCapabilities | None:
 class ProviderAdapter:
     """Execute one model turn against OpenAI-compatible provider."""
 
-    def __init__(self, config: LLMConfig) -> None:
+    def __init__(
+        self,
+        config: LLMConfig,
+        *,
+        api_key_provider: Callable[[], str | None] | None = None,
+        on_response: Callable[[ModelResponse], None] | None = None,
+    ) -> None:
         self._config = config
+        self._api_key_provider = api_key_provider
+        self._on_response = on_response
         self._model_capabilities: dict[str, ModelCapabilities] = {}
         self._models_loaded: bool = False
         self._models_retry_after: float = 0.0
         self._fallback_warned: bool = False
         self._models_fetch_locks: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
 
+    def _resolve_api_key(self) -> str:
+        if self._api_key_provider is not None:
+            raw = self._api_key_provider()
+            return raw.strip() if isinstance(raw, str) else ""
+        return self._config.api_key.strip()
+
     @property
     def enabled(self) -> bool:
-        return self._config.enabled
+        return self._config.profile_enabled and bool(self._resolve_api_key())
 
     @property
     def streaming(self) -> bool:
@@ -322,7 +336,7 @@ class ProviderAdapter:
         return self._finish_response(response, started, protocol)
 
     def _headers(self, accept: str = "application/json") -> dict[str, str]:
-        key = self._config.api_key
+        key = self._resolve_api_key()
         return {
             self._config.auth_header: f"Bearer {key}" if self._config.auth_header.lower() == "authorization" else key,
             "Content-Type": "application/json",
@@ -395,12 +409,18 @@ class ProviderAdapter:
 
         skipped = 0
         try:
-            async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                timeout=self._config.timeout_seconds,
+                follow_redirects=False,
+            ) as client:
                 async with client.stream("POST", endpoint, json=payload,
                                          headers=self._headers("text/event-stream")) as http_response:
                     if http_response.status_code >= 400:
-                        stream_error = {"type": "http_error",
-                                        "message": f"http_error status={http_response.status_code}"}
+                        stream_error = {
+                            "type": "http_error",
+                            "status_code": http_response.status_code,
+                            "message": f"http_error status={http_response.status_code}",
+                        }
                     else:
                         async for line in http_response.aiter_lines():
                             parsed = parse_sse_line(line)
@@ -467,6 +487,15 @@ class ProviderAdapter:
     def _finish_response(self, response: ModelResponse, started: float, protocol: str) -> ModelResponse:
         response = replace(response, duration_ms=(perf_counter() - started) * 1000, protocol=protocol)
         self._log_response_summary(provider=protocol, response=response)
+        if self._on_response is not None:
+            try:
+                self._on_response(response)
+            except Exception as exc:
+                logger.warning(
+                    "llm.on_response_failed provider=%s exception_type=%s",
+                    protocol,
+                    type(exc).__name__,
+                )
         return response
 
     async def _post_json(
@@ -474,9 +503,12 @@ class ProviderAdapter:
         *,
         endpoint: str,
         payload: dict[str, Any],
-    ) -> tuple[dict[str, Any] | None, str | None]:
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | str | None]:
         try:
-            async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                timeout=self._config.timeout_seconds,
+                follow_redirects=False,
+            ) as client:
                 response = await client.post(
                     endpoint,
                     json=payload,
@@ -484,13 +516,17 @@ class ProviderAdapter:
                 )
                 response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            return None, f"http_error status={exc.response.status_code}"
+            return None, {
+                "type": "http_error",
+                "status_code": exc.response.status_code,
+                "message": f"http_error status={exc.response.status_code}",
+            }
         except httpx.TimeoutException:
-            return None, "timeout_error request timed out"
+            return None, {"type": "timeout_error", "message": "timeout_error request timed out"}
         except httpx.RequestError as exc:
-            return None, f"url_error {type(exc).__name__}"
+            return None, {"type": "url_error", "message": f"url_error {type(exc).__name__}"}
         except Exception as exc:  # pragma: no cover
-            return None, f"unexpected_error {type(exc).__name__}: {exc}"
+            return None, {"type": "unexpected_error", "message": f"unexpected_error {type(exc).__name__}"}
         decoded = _safe_json_loads(response.text)
         if not isinstance(decoded, dict):
             return None, "response body is not a JSON object"
@@ -535,7 +571,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         reasoning_effort: str | None = None,
-    ) -> tuple[ModelResponse | None, str | None]:
+    ) -> tuple[ModelResponse | None, dict[str, Any] | str | None]:
         endpoint, payload = self._build_responses_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
             reasoning_effort=reasoning_effort,
@@ -677,7 +713,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         reasoning_effort: str | None = None,
-    ) -> tuple[ModelResponse | None, str | None]:
+    ) -> tuple[ModelResponse | None, dict[str, Any] | str | None]:
         endpoint, payload = self._build_chat_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
             reasoning_effort=reasoning_effort,
@@ -916,11 +952,15 @@ class ProviderAdapter:
 
     def _error_response(
         self,
-        message: str,
+        error: str | dict[str, Any],
         *,
         error_type: str = ERROR_PROVIDER_ERROR,
     ) -> ModelResponse:
-        return ModelResponse(error={"type": error_type, "message": message}, status="failed")
+        if isinstance(error, dict):
+            payload = dict(error)
+            payload.setdefault("type", error_type)
+            return ModelResponse(error=payload, status="failed")
+        return ModelResponse(error={"type": error_type, "message": error}, status="failed")
 
     def _is_deepseek_compatible(self) -> bool:
         base = self._config.base_url.strip().lower()
