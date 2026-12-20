@@ -179,8 +179,19 @@ export function feedFromDetail(detail: ChatSessionDetail): ChatFeed {
 
 // The run log replays a run from its first event; drop what the history
 // already shows of the unanswered round so the replay does not repeat it.
+// A detail saved before the new run's user turn was recorded has no open
+// round yet: its last round is a finished one and must stay whole.
 export function withoutOpenRound(feed: ChatFeed): ChatFeed {
   const round = currentRound(feed.items);
+  if (round < 0) {
+    return feed;
+  }
+  const finished = feed.items.some(
+    (item) => item.round === round && item.kind === "assistant" && item.final
+  );
+  if (finished) {
+    return feed;
+  }
   const items = feed.items.filter((item) => item.round !== round || item.kind === "user");
   const toolStatus = Object.fromEntries(
     Object.entries(feed.toolStatus).filter(([key]) => !key.startsWith(`r${round}:`))
@@ -209,6 +220,116 @@ export function sealOutput(feed: ChatFeed, outputId: string): ChatFeed {
       item.kind === "assistant" && item.round === round && item.outputId === outputId && item.streaming
   );
   return target ? updateItem(feed, target, { streaming: false }) : feed;
+}
+
+function findSnapshotTarget(
+  items: FeedItem[],
+  round: number,
+  outputId: string,
+  text: string
+): AssistantItem | undefined {
+  const byId = items.find(
+    (item): item is AssistantItem =>
+      item.kind === "assistant" && item.round === round && item.outputId === outputId
+  );
+  if (byId) {
+    return byId;
+  }
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  // Persisted intermediate text steps from session detail carry no output_id;
+  // match the first unclaimed one with the same text so a reset snapshot does
+  // not insert a duplicate copy beside it.
+  return items.find(
+    (item): item is AssistantItem =>
+      item.kind === "assistant"
+      && item.round === round
+      && !item.final
+      && item.outputId === null
+      && item.content.trim() === trimmed
+  );
+}
+
+// stream.reset: the server sends the full text of every output up to the
+// reset id, replacing the deltas that can no longer be replayed. Existing
+// items are updated in place; outputs first seen during the gap are inserted
+// at their chronological position (before any later output the feed already
+// shows). Only the last output may still be streaming.
+export function applyOutputSnapshot(
+  feed: ChatFeed,
+  outputs: Array<[string, string]>,
+  at: string,
+  agent = ""
+): ChatFeed {
+  if (outputs.length === 0) {
+    return feed;
+  }
+  const round = currentRound(feed.items);
+  const order = new Map(outputs.map(([outputId], index) => [outputId, index]));
+  const lastIndex = outputs.length - 1;
+  let items = feed.items.slice();
+  let inserted = false;
+  outputs.forEach(([outputId, text], index) => {
+    const streaming = index === lastIndex;
+    const existing = findSnapshotTarget(items, round, outputId, text);
+    if (existing) {
+      const patch: Partial<AssistantItem> = {};
+      if (existing.outputId !== outputId) {
+        patch.outputId = outputId;
+      }
+      if (existing.content !== text) {
+        patch.content = text;
+      }
+      if (existing.outputId === outputId && !existing.final && existing.streaming !== streaming) {
+        patch.streaming = streaming;
+      }
+      if (Object.keys(patch).length > 0) {
+        items = items.map((item) => (item === existing ? { ...item, ...patch } : item));
+      }
+      return;
+    }
+    const created: AssistantItem = {
+      kind: "assistant",
+      key: "",
+      round,
+      content: text,
+      agent,
+      outputId,
+      streaming,
+      final: false,
+      at
+    };
+    // Insert before the first item of this round that belongs to a later output.
+    const insertAt = items.findIndex((item) => {
+      if (item.round !== round || item.kind !== "assistant") {
+        return false;
+      }
+      const other = item.outputId !== null ? order.get(item.outputId) : undefined;
+      return other !== undefined && other > index;
+    });
+    if (insertAt < 0) {
+      items.push(created);
+    } else {
+      items.splice(insertAt, 0, created);
+      inserted = true;
+    }
+  });
+  if (inserted) {
+    // Keys are positional; inserting before an existing reply shifts it and
+    // its history counterpart, so renumber this round's replies in order.
+    let replyIndex = 0;
+    items = items.map((item) => {
+      if (item.round !== round || item.kind !== "assistant") {
+        return item;
+      }
+      const key = `r${round}:a${replyIndex}`;
+      replyIndex += 1;
+      return item.key === key ? item : { ...item, key };
+    });
+  }
+  return { ...feed, items };
 }
 
 function applyTerminalReply(feed: ChatFeed, envelope: ChatStreamEnvelope): ChatFeed {
@@ -373,10 +494,30 @@ export function mergeOpenRound(detail: ChatFeed, live: ChatFeed): ChatFeed {
   if (round < 0 || currentRound(live.items) !== round) {
     return detail;
   }
-  const known = new Set(detail.items.map((item) => item.key));
+  // Persisted text steps carry no output_id; preserve the live output_id on a
+  // matching step so a later stream.reset snapshot updates it in place instead
+  // of inserting a duplicate.
+  const liveByKey = new Map(live.items.map((item) => [item.key, item]));
+  let preserved = false;
+  const items = detail.items.map((item) => {
+    if (item.kind !== "assistant" || item.final || item.outputId !== null || item.round !== round) {
+      return item;
+    }
+    const liveItem = liveByKey.get(item.key);
+    if (
+      liveItem?.kind === "assistant"
+      && liveItem.outputId !== null
+      && liveItem.content.trim() === item.content.trim()
+    ) {
+      preserved = true;
+      return { ...item, outputId: liveItem.outputId };
+    }
+    return item;
+  });
+  const known = new Set(items.map((item) => item.key));
   const extra = live.items.filter((item) => item.round === round && item.kind !== "user" && !known.has(item.key));
   if (extra.length === 0) {
-    return detail;
+    return preserved ? { ...detail, items } : detail;
   }
   const toolStatus = { ...detail.toolStatus };
   for (const item of extra) {
@@ -384,5 +525,5 @@ export function mergeOpenRound(detail: ChatFeed, live: ChatFeed): ChatFeed {
       toolStatus[item.key] = live.toolStatus[item.key];
     }
   }
-  return { items: [...detail.items, ...extra], toolStatus };
+  return { items: [...items, ...extra], toolStatus };
 }

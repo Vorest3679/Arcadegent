@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   appendUser,
+  applyOutputSnapshot,
   applyOutputText,
   applyRunEvent,
   EMPTY_FEED,
@@ -151,6 +152,50 @@ test("a replayed run starts from the bare user message of the open round", () =>
   expect(feed.toolStatus).toEqual({});
 });
 
+test("a finished round is not stripped as the open round before the user turn is saved", () => {
+  const feed = feedFromTurns([
+    user("t1"),
+    assistant("t1a"),
+    user("t2"),
+    assistant("t2a")
+  ]);
+  expect(withoutOpenRound(feed)).toBe(feed);
+});
+
+test("a reset snapshot replaces the skipped deltas and keeps later tokens on the same item", () => {
+  let live = appendUser(EMPTY_FEED, "q", "t0");
+  live = applyOutputText(live, "out_a", "我先", "t1");
+  live = applyOutputText(live, "out_a", "我先查一下。", "t1");
+  live = sealOutput(live, "out_a");
+  live = applyOutputText(live, "out_b", "找到", "t3");
+
+  // stream.reset: the server skipped events up to the reset id and sends the
+  // full text of every output; out_b is still streaming.
+  const reset = applyOutputSnapshot(
+    live,
+    [["out_a", "我先查一下。"], ["out_b", "找到 Arcade One"]],
+    "t4"
+  );
+  expect(reset.items.map((item) => item.key)).toEqual(["r0:user", "r0:a0", "r0:a1"]);
+  expect(reset.items[1]).toMatchObject({ content: "我先查一下。", streaming: false, final: false });
+  expect(reset.items[2]).toMatchObject({ content: "找到 Arcade One", streaming: true, final: false });
+
+  // A later delta extends the snapshot text instead of duplicating it.
+  const continued = applyOutputText(reset, "out_b", "找到 Arcade One。", "t5");
+  expect(continued.items).toHaveLength(3);
+  expect(continued.items[2]).toMatchObject({ content: "找到 Arcade One。" });
+
+  // Outputs first seen during the gap are appended in snapshot order.
+  const gap = applyOutputSnapshot(
+    applyOutputText(appendUser(EMPTY_FEED, "q", "t0"), "out_b", "尾部", "t1"),
+    [["out_a", "开头"], ["out_b", "尾部"]],
+    "t2"
+  );
+  expect(gap.items.map((item) => item.kind)).toEqual(["user", "assistant", "assistant"]);
+  expect(gap.items[1]).toMatchObject({ content: "开头", streaming: false, outputId: "out_a" });
+  expect(gap.items[2]).toMatchObject({ content: "尾部", streaming: true, outputId: "out_b" });
+});
+
 test("a reset detail keeps the output still streaming in the open round", () => {
   let live = appendUser(EMPTY_FEED, "q", "t0");
   live = applyOutputText(live, "out_a", "我先查一下。", "t1");
@@ -165,10 +210,28 @@ test("a reset detail keeps the output still streaming in the open round", () => 
   ]);
   const merged = mergeOpenRound(detail, live);
   expect(merged.items.map((item) => item.key)).toEqual(["r0:user", "r0:a0", "r0:t:c1", "r0:a1"]);
+  expect(merged.items[1]).toMatchObject({ content: "我先查一下。", streaming: false, outputId: "out_a" });
   expect(merged.items[3]).toMatchObject({ content: "找到", streaming: true, outputId: "out_b" });
   expect(merged.toolStatus["r0:t:c1"]).toBe("completed");
   // Later tokens of that output update the kept item instead of adding one.
-  expect(applyOutputText(merged, "out_b", "找到了", "t4").items).toHaveLength(4);
+  const continued = applyOutputText(merged, "out_b", "找到了", "t4");
+  expect(continued.items).toHaveLength(4);
+  // A second stream.reset still containing out_a updates in place instead of duplicating it.
+  const resetAgain = applyOutputSnapshot(
+    continued,
+    [["out_a", "我先查一下。"], ["out_b", "找到了 Arcade One"]],
+    "t5"
+  );
+  expect(resetAgain.items.map((item) => item.key)).toEqual(["r0:user", "r0:a0", "r0:t:c1", "r0:a1"]);
+  expect(resetAgain.items[1]).toMatchObject({ content: "我先查一下。", streaming: false, outputId: "out_a" });
+  expect(resetAgain.items[3]).toMatchObject({ content: "找到了 Arcade One", streaming: true, outputId: "out_b" });
+
+  // Even when the client never saw out_a before detail loaded (outputId null),
+  // a snapshot entry with the same trimmed text claims that step instead of
+  // duplicating it or flipping it back to streaming.
+  const claimed = applyOutputSnapshot(detail, [["out_a", "我先查一下。"]], "t6");
+  expect(claimed.items.map((item) => item.key)).toEqual(["r0:user", "r0:a0", "r0:t:c1"]);
+  expect(claimed.items[1]).toMatchObject({ content: "我先查一下。", streaming: false, outputId: "out_a" });
 });
 
 test("session schema rejects malformed payloads without echoing them", () => {
