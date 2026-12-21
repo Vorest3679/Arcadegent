@@ -37,6 +37,7 @@ DEFAULT_ROSTER = AgentRoster(
                 "list_skills",
                 "read_skill",
                 "invoke_worker",
+                "web_search",
                 "web_fetch",
                 "db_query_tool",
                 "geo_resolve_tool",
@@ -54,6 +55,7 @@ DEFAULT_ROSTER = AgentRoster(
             allowed_tools=(
                 "list_skills",
                 "read_skill",
+                "web_search",
                 "web_fetch",
                 "db_query_tool",
                 "place_geocode_tool",

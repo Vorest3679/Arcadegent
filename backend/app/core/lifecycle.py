@@ -81,4 +81,6 @@ async def on_shutdown(container: AppContainer) -> None:
     unfinished = await container.run_manager.start_drain(SHUTDOWN_DRAIN_SECONDS)
     if container.web_fetch_client is not None:
         await container.web_fetch_client.aclose()
+    if container.web_search_client is not None:
+        await container.web_search_client.aclose()
     logger.info("Arcadegent agent shutdown complete. unfinished_runs=%s", unfinished)

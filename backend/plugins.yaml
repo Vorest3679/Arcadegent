@@ -36,13 +36,24 @@ plugins:
         yaml_overlay: ${AGENT_SUBAGENT_YAML_OVERLAY_ENABLED:-}
         definitions_dir: ${AGENT_NODES_DEFINITIONS_DIR:-}
       mcp_servers_dir: ${MCP_SERVERS_DIR:-}
-  web_fetch:
+  web_tools:
     config:
       api_key: ${WEB_FETCH_API_KEY:-}
       base_url: ${WEB_FETCH_BASE_URL:-}
       timeout_seconds: ${WEB_FETCH_TIMEOUT_SECONDS:-}
+      fetch_enabled: ${WEB_FETCH_ENABLED:-}
       max_content_chars: ${WEB_FETCH_MAX_CONTENT_CHARS:-}
       max_title_chars: ${WEB_FETCH_MAX_TITLE_CHARS:-}
       max_response_bytes: ${WEB_FETCH_MAX_RESPONSE_BYTES:-}
       requests_per_minute: ${WEB_FETCH_REQUESTS_PER_MINUTE:-}
       max_calls_per_run: ${WEB_FETCH_MAX_CALLS_PER_RUN:-}
+      search_enabled: ${WEB_SEARCH_ENABLED:-}
+      search_api_key: ${WEB_SEARCH_API_KEY:-}
+      search_base_url: ${WEB_SEARCH_BASE_URL:-}
+      search_timeout_seconds: ${WEB_SEARCH_TIMEOUT_SECONDS:-}
+      search_default_count: ${WEB_SEARCH_DEFAULT_COUNT:-}
+      search_max_count: ${WEB_SEARCH_MAX_COUNT:-}
+      search_max_summary_chars: ${WEB_SEARCH_MAX_SUMMARY_CHARS:-}
+      search_max_response_bytes: ${WEB_SEARCH_MAX_RESPONSE_BYTES:-}
+      search_requests_per_minute: ${WEB_SEARCH_REQUESTS_PER_MINUTE:-}
+      search_max_calls_per_run: ${WEB_SEARCH_MAX_CALLS_PER_RUN:-}

@@ -24,31 +24,31 @@ import weakref
 
 import httpx
 
+from app.domain.web_tools.tools._common import (
+    ALLOWED_SCHEMES,
+    ApiKeyProvider,
+    DEFAULT_MAX_RESPONSE_BYTES,
+    DEFAULT_MAX_TITLE_CHARS,
+    DEFAULT_PORTS,
+    RateLimitCheck,
+    derive_tool_endpoint,
+    format_host,
+    read_bounded_bytes,
+    truncate_text,
+    validate_base_url,
+)
+
 logger = logging.getLogger(__name__)
 
 MAX_URL_LENGTH = 8192
 DEFAULT_MAX_CONTENT_CHARS = 12000
-DEFAULT_MAX_TITLE_CHARS = 512
-DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-_ALLOWED_SCHEMES = frozenset({"http", "https"})
-_DEFAULT_PORTS = {"http": 80, "https": 443}
 _NOT_CONFIGURED_MESSAGE = "网页抓取服务未配置，请联系管理员。"
 
-
-class ApiKeyProvider(Protocol):
-    """Supplies an ephemeral API key (returns ``None`` once revoked)."""
-
-    def __call__(self) -> str | None: ...
-
-
-class WebFetchRateLimitCheck(Protocol):
-    """Returns retry-after seconds when limited, or ``None`` when allowed."""
-
-    def __call__(self, key: str) -> int | None: ...
+WebFetchRateLimitCheck = RateLimitCheck
 
 
 class WebFetchClientProtocol(Protocol):
-    """Narrow interface consumed by ``WebFetchPlugin`` and its tool executor."""
+    """Narrow interface consumed by ``WebToolsPlugin`` and the ``web_fetch`` executor."""
 
     @property
     def enabled(self) -> bool: ...
@@ -68,14 +68,7 @@ class WebFetchConfig:
     max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES
 
     def __post_init__(self) -> None:
-        base = self.base_url.strip()
-        try:
-            parsed = urlsplit(base)
-            _ = parsed.port
-        except ValueError:
-            raise ValueError("invalid_web_fetch_base_url") from None
-        if parsed.scheme.lower() not in _ALLOWED_SCHEMES or not parsed.hostname:
-            raise ValueError("invalid_web_fetch_base_url")
+        validate_base_url(self.base_url, error_code="invalid_web_fetch_base_url")
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("invalid_web_fetch_timeout_seconds")
         if isinstance(self.max_content_chars, bool) or self.max_content_chars <= 0:
@@ -102,15 +95,6 @@ class WebFetchError(Exception):
         self.message = message
 
 
-def _format_host(parsed: SplitResult) -> str:
-    hostname = parsed.hostname or ""
-    if not hostname:
-        return ""
-    if ":" in hostname:
-        return f"[{hostname}]"
-    return hostname
-
-
 def redact_url(raw: str, *, include_path: bool = False) -> str:
     """Return a sanitized URL without userinfo, query or fragment.
 
@@ -124,13 +108,13 @@ def redact_url(raw: str, *, include_path: bool = False) -> str:
     except (AttributeError, ValueError):
         return ""
     scheme = parsed.scheme.lower()
-    host = _format_host(parsed)
+    host = format_host(parsed)
     if not scheme or not host:
         return ""
     if not include_path:
         return f"{scheme}://{host}"
     netloc = host
-    if port is not None and _DEFAULT_PORTS.get(scheme) != port:
+    if port is not None and DEFAULT_PORTS.get(scheme) != port:
         netloc = f"{host}:{port}"
     return urlunsplit((scheme, netloc, parsed.path or "/", "", ""))
 
@@ -156,53 +140,13 @@ def validate_url(raw: object) -> str:
         _ = parsed.port
     except ValueError:
         raise WebFetchError("invalid_url", "URL 不合法：无法解析。") from None
-    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES:
         raise WebFetchError("invalid_url", "URL 不合法：仅支持 http 或 https 链接。")
     if not parsed.hostname:
         raise WebFetchError("invalid_url", "URL 不合法：缺少主机名。")
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         raise WebFetchError("invalid_url", "URL 不合法：不允许包含用户名或密码。")
     return url
-
-
-def _derive_fetch_endpoint(base_url: str) -> str:
-    parsed = urlsplit(base_url.strip())
-    path = parsed.path.rstrip("/")
-    if path.endswith("/v1/tools/fetch"):
-        target_path = path
-    elif path.endswith("/v1"):
-        target_path = f"{path}/tools/fetch"
-    else:
-        target_path = f"{path}/v1/tools/fetch"
-    return urlunsplit((parsed.scheme.lower(), parsed.netloc, target_path, "", ""))
-
-
-def _truncate_title(raw_title: object, limit: int) -> str:
-    if not isinstance(raw_title, str):
-        return ""
-    title = raw_title.strip()
-    if len(title) <= limit:
-        return title
-    return f"{title[: max(1, limit - 1)].rstrip()}…"
-
-
-async def _read_bounded_bytes(response: httpx.Response, max_bytes: int) -> bytes:
-    raw_length = response.headers.get("content-length")
-    if raw_length is not None:
-        try:
-            declared = int(raw_length)
-        except ValueError:
-            declared = -1
-        if declared > max_bytes:
-            raise WebFetchError("too_large", "网页内容过大，无法抓取。")
-    chunks: list[bytes] = []
-    total = 0
-    async for chunk in response.aiter_bytes():
-        total += len(chunk)
-        if total > max_bytes:
-            raise WebFetchError("too_large", "网页内容过大，无法抓取。")
-        chunks.append(chunk)
-    return b"".join(chunks)
 
 
 class WebFetchClient:
@@ -220,7 +164,7 @@ class WebFetchClient:
         self._api_key_provider = api_key_provider
         self._transport = transport
         self._pool_connections = pool_connections
-        self._endpoint = _derive_fetch_endpoint(config.base_url)
+        self._endpoint = derive_tool_endpoint(config.base_url, "fetch")
         # Keep one AsyncClient per running loop so production reuses TLS pools
         # while tests running sequential asyncio.run() calls never hit closed loops.
         self._clients: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
@@ -271,7 +215,7 @@ class WebFetchClient:
         if not api_key:
             raise WebFetchError("unavailable", _NOT_CONFIGURED_MESSAGE)
         target = validate_url(url)
-        host = _format_host(urlsplit(target))
+        host = format_host(urlsplit(target))
         started = monotonic()
         status_code: int | None = None
         bytes_read = 0
@@ -287,7 +231,12 @@ class WebFetchClient:
                     status_code = response.status_code
                     if not 200 <= status_code < 300:
                         raise _upstream_error(status_code)
-                    raw_body = await _read_bounded_bytes(response, self._config.max_response_bytes)
+                    raw_body = await read_bounded_bytes(
+                        response,
+                        self._config.max_response_bytes,
+                        on_too_large=WebFetchError,
+                        too_large_args=("too_large", "网页内容过大，无法抓取。"),
+                    )
                     bytes_read = len(raw_body)
             else:
                 async with httpx.AsyncClient(
@@ -304,8 +253,11 @@ class WebFetchClient:
                         status_code = response.status_code
                         if not 200 <= status_code < 300:
                             raise _upstream_error(status_code)
-                        raw_body = await _read_bounded_bytes(
-                            response, self._config.max_response_bytes
+                        raw_body = await read_bounded_bytes(
+                            response,
+                            self._config.max_response_bytes,
+                            on_too_large=WebFetchError,
+                            too_large_args=("too_large", "网页内容过大，无法抓取。"),
                         )
                         bytes_read = len(raw_body)
         except WebFetchError as exc:
@@ -334,7 +286,7 @@ class WebFetchClient:
             raise WebFetchError("invalid_response", "网页抓取服务返回异常，请稍后重试。")
 
         raw_content: str = payload["content"]
-        title = _truncate_title(payload.get("title"), self._config.max_title_chars)
+        title = truncate_text(payload.get("title"), self._config.max_title_chars)
         limit = self._config.max_content_chars
         truncated = len(raw_content) > limit
         content = raw_content
@@ -414,6 +366,8 @@ class GuardedWebFetchClient:
                     "rate_limited",
                     f"网页抓取请求过于频繁，请约 {retry_after} 秒后再试。",
                 )
+        # Intentionally charge per-run budget before the network call so upstream
+        # 5xx/timeouts cannot trigger an unbounded retry storm within one turn.
         self._calls_used += 1
         return await self._delegate.fetch(target)
 

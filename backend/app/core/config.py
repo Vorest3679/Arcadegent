@@ -195,6 +195,16 @@ class Settings:
     web_fetch_max_response_bytes: int = 2 * 1024 * 1024
     web_fetch_requests_per_minute: int = 20
     web_fetch_max_calls_per_run: int = 5
+    web_search_enabled: bool = True
+    web_search_api_key: str = ""
+    web_search_base_url: str = ""
+    web_search_timeout_seconds: float = 15.0
+    web_search_default_count: int = 10
+    web_search_max_count: int = 20
+    web_search_max_summary_chars: int = 1000
+    web_search_max_response_bytes: int = 2 * 1024 * 1024
+    web_search_requests_per_minute: int = 20
+    web_search_max_calls_per_run: int = 5
     agent_worker_max_steps: int = 64
     agent_step_timeout_seconds: float | None = 180.0
     agent_max_consecutive_same_tool_calls: int = 5
@@ -313,6 +323,65 @@ class Settings:
         )
         if web_fetch_max_calls_per_run < 1:
             raise ValueError("invalid_web_fetch_max_calls_per_run")
+        # Web search calls the standalone DeepSeek Search endpoint. When
+        # WEB_SEARCH_BASE_URL is unset it inherits WEB_FETCH_BASE_URL; key
+        # reuse follows the same DeepSeek-host-only rule.
+        web_search_base_url = os.getenv("WEB_SEARCH_BASE_URL", cls.web_search_base_url).strip()
+        effective_search_base = web_search_base_url or web_fetch_base_url
+        try:
+            parsed_search_base = urlparse(effective_search_base)
+            _ = parsed_search_base.port
+        except ValueError:
+            raise ValueError("invalid_web_search_base_url") from None
+        if parsed_search_base.scheme not in {"http", "https"} or not parsed_search_base.hostname:
+            raise ValueError("invalid_web_search_base_url")
+        web_search_api_key = os.getenv("WEB_SEARCH_API_KEY", cls.web_search_api_key).strip()
+        if not web_search_api_key and (
+            not web_search_base_url
+            or (_is_deepseek_url(web_fetch_base_url) and _is_deepseek_url(effective_search_base))
+        ):
+            web_search_api_key = web_fetch_api_key
+        if (
+            not web_search_api_key
+            and _is_deepseek_url(llm_base_url)
+            and _is_deepseek_url(effective_search_base)
+        ):
+            web_search_api_key = llm_api_key.strip()
+        web_search_timeout_seconds = float(
+            os.getenv("WEB_SEARCH_TIMEOUT_SECONDS", str(cls.web_search_timeout_seconds))
+        )
+        if not math.isfinite(web_search_timeout_seconds) or web_search_timeout_seconds <= 0:
+            raise ValueError("invalid_web_search_timeout_seconds")
+        web_search_max_count = int(
+            os.getenv("WEB_SEARCH_MAX_COUNT", str(cls.web_search_max_count))
+        )
+        if web_search_max_count < 1 or web_search_max_count > 50:
+            raise ValueError("invalid_web_search_max_count")
+        web_search_default_count = int(
+            os.getenv("WEB_SEARCH_DEFAULT_COUNT", str(cls.web_search_default_count))
+        )
+        if web_search_default_count < 1 or web_search_default_count > web_search_max_count:
+            raise ValueError("invalid_web_search_default_count")
+        web_search_max_summary_chars = int(
+            os.getenv("WEB_SEARCH_MAX_SUMMARY_CHARS", str(cls.web_search_max_summary_chars))
+        )
+        if web_search_max_summary_chars <= 0:
+            raise ValueError("invalid_web_search_max_summary_chars")
+        web_search_max_response_bytes = int(
+            os.getenv("WEB_SEARCH_MAX_RESPONSE_BYTES", str(cls.web_search_max_response_bytes))
+        )
+        if web_search_max_response_bytes <= 0:
+            raise ValueError("invalid_web_search_max_response_bytes")
+        web_search_requests_per_minute = int(
+            os.getenv("WEB_SEARCH_REQUESTS_PER_MINUTE", str(cls.web_search_requests_per_minute))
+        )
+        if web_search_requests_per_minute < 1:
+            raise ValueError("invalid_web_search_requests_per_minute")
+        web_search_max_calls_per_run = int(
+            os.getenv("WEB_SEARCH_MAX_CALLS_PER_RUN", str(cls.web_search_max_calls_per_run))
+        )
+        if web_search_max_calls_per_run < 1:
+            raise ValueError("invalid_web_search_max_calls_per_run")
         raw_enable_docs = os.getenv("ENABLE_API_DOCS")
         enable_api_docs = (
             raw_enable_docs.strip().lower() in {"1", "true", "yes", "on"}
@@ -535,6 +604,16 @@ class Settings:
             web_fetch_max_response_bytes=web_fetch_max_response_bytes,
             web_fetch_requests_per_minute=web_fetch_requests_per_minute,
             web_fetch_max_calls_per_run=web_fetch_max_calls_per_run,
+            web_search_enabled=_env_bool("WEB_SEARCH_ENABLED", cls.web_search_enabled),
+            web_search_api_key=web_search_api_key,
+            web_search_base_url=web_search_base_url,
+            web_search_timeout_seconds=web_search_timeout_seconds,
+            web_search_default_count=web_search_default_count,
+            web_search_max_count=web_search_max_count,
+            web_search_max_summary_chars=web_search_max_summary_chars,
+            web_search_max_response_bytes=web_search_max_response_bytes,
+            web_search_requests_per_minute=web_search_requests_per_minute,
+            web_search_max_calls_per_run=web_search_max_calls_per_run,
             agent_worker_max_steps=agent_worker_max_steps,
             agent_step_timeout_seconds=agent_step_timeout_seconds,
             agent_max_consecutive_same_tool_calls=agent_max_consecutive_same_tool_calls,

@@ -15,17 +15,11 @@ from time import monotonic
 from fastapi import APIRouter, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from app.agent.tools.permission import is_tool_disabled
-from app.agent.tools.spec import tool_run_scope
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
+from app.api.web_tools_scope import public_tool_scope as _public_tool_scope
 from app.core.container import AppContainer
-from app.domain.web_fetch.tools import (
-    GuardedWebFetchClient,
-    WebFetchClient,
-    WebFetchConfig,
-)
 from app.infra.observability.logger import get_logger, log_exception_frames
 from app.protocol.public_api import (
     PUBLIC_PROTOCOL_VERSION,
@@ -40,8 +34,6 @@ from app.services.chat.public_chat_service import (
     PublicSessionNotFoundError,
 )
 from app.services.security.public_api_auth import (
-    DEEPSEEK_PUBLIC_BASE_URL,
-    ApiKeyLease,
     InvalidPublicApiKeyError,
     PublicApiDisabledError,
     PublicApiUpstreamUnavailableError,
@@ -133,74 +125,6 @@ def _parse_cursor(query_value: int | None, header_value: str | None) -> int | No
         except ValueError:
             return None
     return None
-
-
-def _public_tool_scope(
-    container: AppContainer,
-    *,
-    principal: str,
-    lease: ApiKeyLease,
-    disabled_tools: list[str],
-):
-    """Apply caller ``disabled_tools`` and isolate ``web_fetch`` to the caller's BYOK lease."""
-    disabled = frozenset(disabled_tools)
-    plugin_installed = "web_fetch" in container.plugin_set.tool_providers
-    if not plugin_installed or is_tool_disabled("web_fetch", disabled):
-        return tool_run_scope(
-            services={"web_fetch_client": None},
-            disabled_tools=disabled,
-        )
-    wf_config = container.web_fetch_config
-    byok_client = WebFetchClient(
-        WebFetchConfig(
-            api_key="",
-            base_url=DEEPSEEK_PUBLIC_BASE_URL,
-            timeout_seconds=(
-                wf_config.timeout_seconds
-                if wf_config is not None
-                else container.settings.web_fetch_timeout_seconds
-            ),
-            max_content_chars=(
-                wf_config.max_content_chars
-                if wf_config is not None
-                else container.settings.web_fetch_max_content_chars
-            ),
-            max_title_chars=(
-                wf_config.max_title_chars
-                if wf_config is not None
-                else container.settings.web_fetch_max_title_chars
-            ),
-            max_response_bytes=(
-                wf_config.max_response_bytes
-                if wf_config is not None
-                else container.settings.web_fetch_max_response_bytes
-            ),
-        ),
-        api_key_provider=lease.get_secret_or_none,
-        pool_connections=False,
-    )
-
-    def rate_check(key: str) -> int | None:
-        try:
-            container.web_fetch_rate_limiter.acquire(key)
-        except RateLimitExceeded as exc:
-            return exc.retry_after
-        return None
-
-    guarded = GuardedWebFetchClient(
-        byok_client,
-        max_calls=(
-            wf_config.max_calls_per_run
-            if wf_config is not None
-            else container.settings.web_fetch_max_calls_per_run
-        ),
-        rate_limit_check=rate_check,
-        rate_limit_key=principal,
-    )
-    return tool_run_scope(
-        services={"web_fetch_client": guarded},
-        disabled_tools=disabled,
-    )
 
 
 def _enforce_rate_limits(

@@ -10,12 +10,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipError
-from app.agent.tools.permission import is_tool_disabled
-from app.agent.tools.spec import tool_run_scope
-from app.domain.web_fetch.tools import GuardedWebFetchClient
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
+from app.api.web_tools_scope import chat_tool_scope as _chat_tool_scope
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_ref
 from app.protocol.messages import (
@@ -74,43 +72,13 @@ class ChatConfigResponse(BaseModel):
     """Server-side optional chat capabilities exposed to the browser."""
 
     web_fetch_enabled: bool = False
+    web_search_enabled: bool = False
 
 
 class ChatSessionPinRequest(BaseModel):
     """Pin/unpin one history session; `pinned_at` is server-assigned."""
 
     pinned: bool
-
-
-def _chat_tool_scope(
-    container: AppContainer,
-    *,
-    client_id: str,
-    disabled_tools: list[str],
-):
-    disabled = frozenset(disabled_tools)
-    services: dict[str, object] = {}
-    client = container.web_fetch_client
-    if client is not None and client.enabled and not is_tool_disabled("web_fetch", disabled):
-        def rate_check(key: str) -> int | None:
-            try:
-                container.web_fetch_rate_limiter.acquire(key)
-            except RateLimitExceeded as exc:
-                return exc.retry_after
-            return None
-
-        max_calls = (
-            container.web_fetch_config.max_calls_per_run
-            if container.web_fetch_config is not None
-            else container.settings.web_fetch_max_calls_per_run
-        )
-        services["web_fetch_client"] = GuardedWebFetchClient(
-            client,
-            max_calls=max_calls,
-            rate_limit_check=rate_check,
-            rate_limit_key=client_id,
-        )
-    return tool_run_scope(services=services or None, disabled_tools=disabled)
 
 
 def _to_chat_request(request: ChatSubmissionRequest, *, client_id: str) -> ChatRequest:
@@ -176,8 +144,12 @@ def _to_detail(state: AgentSessionState, *, container: AppContainer) -> ChatSess
 @router.get("/chat/config", response_model=ChatConfigResponse)
 def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatConfigResponse:
     """Tell the browser which optional chat tools are configured server-side."""
-    client = container.web_fetch_client
-    return ChatConfigResponse(web_fetch_enabled=bool(client is not None and client.enabled))
+    fetch_client = container.web_fetch_client
+    search_client = container.web_search_client
+    return ChatConfigResponse(
+        web_fetch_enabled=bool(fetch_client is not None and fetch_client.enabled),
+        web_search_enabled=bool(search_client is not None and search_client.enabled),
+    )
 
 
 @router.post("/chat/identity", response_model=ChatIdentityResponse)
