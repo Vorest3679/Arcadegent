@@ -34,13 +34,18 @@ from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.agent.tools.permission import ToolPermissionChecker
 from app.agent.tools.registry import ToolRegistry
 from app.agent_host.llm import resolve_llm_config
-from app.api.client_identity import ClientIdentityManager
+from app.api.client_identity import ClientIdentityManager, load_or_create_local_secret
 from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
 from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
 from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
-from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
+from app.infra.db.online import (
+    SupabaseArcadeRepository,
+    SupabaseRepositoryConfig,
+    SupabaseSessionStateRepository,
+    build_supabase_session_repository,
+)
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
 from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
 from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
@@ -184,7 +189,7 @@ def build_container(
         )
     session_store = session_store if session_store is not None else _build_session_repository(settings)
     session_storage_backend = (
-        "memory" if isinstance(session_store, InMemorySessionStateRepository) else "supabase"
+        "supabase" if isinstance(session_store, SupabaseSessionStateRepository) else "memory"
     )
     artifact_sink = ArtifactSink()
 
@@ -250,14 +255,26 @@ def build_container(
             timeout_seconds=settings.asr_timeout_seconds,
         )
     )
-    is_local_env = settings.env.strip().lower() in {"dev", "development", "local", "test"}
+    env_name = settings.env.strip().lower()
+    is_local_env = env_name in {"dev", "development", "local", "test"}
     if settings.public_api_enabled and not settings.public_api_principal_pepper.strip() and not is_local_env:
         raise ValueError(
             "public_api_principal_pepper_required: set PUBLIC_API_PRINCIPAL_PEPPER "
             "when PUBLIC_API_ENABLED=true outside dev/test"
         )
+    session_token_secret = settings.session_token_secret.strip()
+    if session_storage_backend == "supabase" and not session_token_secret:
+        if not is_local_env:
+            raise ValueError(
+                "session_token_secret_required: set SESSION_TOKEN_SECRET "
+                "when session storage is persistent outside dev/test"
+            )
+        if env_name in {"dev", "development", "local"}:
+            session_token_secret = load_or_create_local_secret(
+                settings.arcade_geo_cache_path.parent / ".session_token_secret"
+            )
     client_identity = ClientIdentityManager(
-        secret=settings.session_token_secret,
+        secret=session_token_secret,
         secure_cookie=not is_local_env,
     )
     public_api_auth = PublicApiAuthService(
