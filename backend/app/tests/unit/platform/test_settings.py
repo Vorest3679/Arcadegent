@@ -370,3 +370,51 @@ def test_settings_prefers_explicit_web_fetch_key_and_enabled_flag(monkeypatch) -
 
     assert settings.web_fetch_api_key == "dedicated-fetch-key"
     assert settings.web_fetch_enabled is False
+
+
+def test_settings_reuses_deepseek_key_for_web_search_and_validates_limits(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_FETCH_API_KEY", "")
+    monkeypatch.setenv("WEB_FETCH_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_SEARCH_API_KEY", "")
+    monkeypatch.setenv("WEB_SEARCH_BASE_URL", "")
+    monkeypatch.delenv("WEB_SEARCH_ENABLED", raising=False)
+
+    settings = Settings.from_env()
+    assert settings.web_search_enabled is True
+    assert settings.web_search_api_key == "deepseek-key"
+    assert settings.web_search_default_count == 10
+    assert settings.web_search_max_count == 20
+
+    # Custom non-DeepSeek search host must never inherit the DeepSeek chat key.
+    monkeypatch.setenv("WEB_SEARCH_BASE_URL", "https://search-proxy.example.com")
+    assert Settings.from_env().web_search_api_key == ""
+
+
+@pytest.mark.parametrize(
+    ("env", "error"),
+    [
+        ({"WEB_SEARCH_BASE_URL": "ftp://api.deepseek.com"}, "invalid_web_search_base_url"),
+        ({"WEB_SEARCH_TIMEOUT_SECONDS": "0"}, "invalid_web_search_timeout_seconds"),
+        ({"WEB_SEARCH_MAX_COUNT": "0"}, "invalid_web_search_max_count"),
+        ({"WEB_SEARCH_MAX_COUNT": "51"}, "invalid_web_search_max_count"),
+        ({"WEB_SEARCH_DEFAULT_COUNT": "0"}, "invalid_web_search_default_count"),
+        (
+            {"WEB_SEARCH_MAX_COUNT": "5", "WEB_SEARCH_DEFAULT_COUNT": "6"},
+            "invalid_web_search_default_count",
+        ),
+        ({"WEB_SEARCH_MAX_SUMMARY_CHARS": "0"}, "invalid_web_search_max_summary_chars"),
+        ({"WEB_SEARCH_MAX_RESPONSE_BYTES": "0"}, "invalid_web_search_max_response_bytes"),
+        ({"WEB_SEARCH_REQUESTS_PER_MINUTE": "0"}, "invalid_web_search_requests_per_minute"),
+        ({"WEB_SEARCH_MAX_CALLS_PER_RUN": "0"}, "invalid_web_search_max_calls_per_run"),
+    ],
+)
+def test_settings_rejects_invalid_web_search_limits(
+    monkeypatch, env: dict[str, str], error: str
+) -> None:
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+    with pytest.raises(ValueError, match=error):
+        Settings.from_env()

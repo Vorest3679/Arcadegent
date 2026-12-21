@@ -120,6 +120,16 @@ def _clear_llm_env() -> None:
         "WEB_FETCH_MAX_RESPONSE_BYTES",
         "WEB_FETCH_REQUESTS_PER_MINUTE",
         "WEB_FETCH_MAX_CALLS_PER_RUN",
+        "WEB_SEARCH_API_KEY",
+        "WEB_SEARCH_BASE_URL",
+        "WEB_SEARCH_ENABLED",
+        "WEB_SEARCH_TIMEOUT_SECONDS",
+        "WEB_SEARCH_DEFAULT_COUNT",
+        "WEB_SEARCH_MAX_COUNT",
+        "WEB_SEARCH_MAX_SUMMARY_CHARS",
+        "WEB_SEARCH_MAX_RESPONSE_BYTES",
+        "WEB_SEARCH_REQUESTS_PER_MINUTE",
+        "WEB_SEARCH_MAX_CALLS_PER_RUN",
     ):
         os.environ.pop(name, None)
 
@@ -199,6 +209,16 @@ def _build_client(
     os.environ["WEB_FETCH_MAX_RESPONSE_BYTES"] = str(2 * 1024 * 1024)
     os.environ["WEB_FETCH_REQUESTS_PER_MINUTE"] = "20"
     os.environ["WEB_FETCH_MAX_CALLS_PER_RUN"] = "5"
+    os.environ["WEB_SEARCH_ENABLED"] = "false"
+    os.environ["WEB_SEARCH_API_KEY"] = ""
+    os.environ["WEB_SEARCH_BASE_URL"] = ""
+    os.environ["WEB_SEARCH_TIMEOUT_SECONDS"] = "15"
+    os.environ["WEB_SEARCH_DEFAULT_COUNT"] = "10"
+    os.environ["WEB_SEARCH_MAX_COUNT"] = "20"
+    os.environ["WEB_SEARCH_MAX_SUMMARY_CHARS"] = "1000"
+    os.environ["WEB_SEARCH_MAX_RESPONSE_BYTES"] = str(2 * 1024 * 1024)
+    os.environ["WEB_SEARCH_REQUESTS_PER_MINUTE"] = "20"
+    os.environ["WEB_SEARCH_MAX_CALLS_PER_RUN"] = "5"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"

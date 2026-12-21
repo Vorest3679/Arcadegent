@@ -582,13 +582,22 @@ export async function releaseStreamFrame(page: Page, key: string) {
 
 export async function installApiMocks(
   page: Page,
-  options: { totalPages?: number; withNearcadeOnlyShop?: boolean } = {}
+  options: {
+    totalPages?: number;
+    withNearcadeOnlyShop?: boolean;
+    serverWebFetchEnabled?: boolean;
+    serverWebSearchEnabled?: boolean;
+  } = {}
 ) {
   const totalPages = options.totalPages ?? 1;
   const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
   await page.route("**/api/chat/config", async (route) => {
-    await route.fulfill({ json: { web_fetch_enabled: options.serverWebFetchEnabled ?? true } });
+    const fetchEnabled = options.serverWebFetchEnabled ?? true;
+    const searchEnabled = options.serverWebSearchEnabled ?? fetchEnabled;
+    await route.fulfill({
+      json: { web_fetch_enabled: fetchEnabled, web_search_enabled: searchEnabled }
+    });
   });
   await page.route("**/api/chat/identity", async (route) => {
     await route.fulfill({ json: { authenticated: true } });
@@ -707,6 +716,7 @@ export type ChatApiMockOptions = {
   reasoningEffort?: "none" | "medium";
   // Server-side /api/chat/config capability; defaults to true.
   serverWebFetchEnabled?: boolean;
+  serverWebSearchEnabled?: boolean;
 };
 
 export async function installChatApiMocks(page: Page, options: ChatApiMockOptions = {}) {
@@ -721,7 +731,11 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
   };
 
   await page.route("**/api/chat/config", async (route) => {
-    await route.fulfill({ json: { web_fetch_enabled: options.serverWebFetchEnabled ?? true } });
+    const fetchEnabled = options.serverWebFetchEnabled ?? true;
+    const searchEnabled = options.serverWebSearchEnabled ?? fetchEnabled;
+    await route.fulfill({
+      json: { web_fetch_enabled: fetchEnabled, web_search_enabled: searchEnabled }
+    });
   });
   await page.route("**/api/chat/identity", async (route) => {
     await route.fulfill({ json: { authenticated: true } });
