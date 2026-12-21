@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -59,15 +61,72 @@ class ToolSpecError(ValueError):
 
 
 @dataclass(frozen=True)
+class ToolRunPolicy:
+    """Per-run tool service overrides and disabled tool patterns bound via ContextVar."""
+
+    services: Mapping[str, Any] = field(default_factory=dict)
+    disabled_tools: frozenset[str] = frozenset()
+
+
+_EMPTY_TOOL_POLICY = ToolRunPolicy()
+_run_tool_policy: ContextVar[ToolRunPolicy] = ContextVar(
+    "tool_run_policy", default=_EMPTY_TOOL_POLICY
+)
+
+
+def current_tool_policy() -> ToolRunPolicy:
+    """Return the active per-run tool policy for the current async context."""
+    return _run_tool_policy.get()
+
+
+def bind_tool_policy(policy: ToolRunPolicy) -> Token[ToolRunPolicy]:
+    """Bind ``policy`` to the current async context and return the reset token."""
+    return _run_tool_policy.set(policy)
+
+
+def reset_tool_policy(token: Token[ToolRunPolicy]) -> None:
+    """Restore the tool policy bound before ``bind_tool_policy``."""
+    _run_tool_policy.reset(token)
+
+
+@contextmanager
+def tool_run_scope(
+    *,
+    services: Mapping[str, Any] | None = None,
+    disabled_tools: frozenset[str] = frozenset(),
+) -> Iterator[ToolRunPolicy]:
+    """Scope per-run tool service overrides and disabled patterns for the active task."""
+    previous = _run_tool_policy.get()
+    merged_services = dict(previous.services)
+    if services is not None:
+        merged_services.update(services)
+    policy = ToolRunPolicy(
+        services=MappingProxyType(merged_services),
+        disabled_tools=previous.disabled_tools | frozenset(disabled_tools),
+    )
+    token = _run_tool_policy.set(policy)
+    try:
+        yield policy
+    finally:
+        _run_tool_policy.reset(token)
+
+
+@dataclass(frozen=True)
 class ToolContext:
     """What an executor receives besides its arguments: named shared services."""
 
     resolver: Callable[[str], Any]
 
     def require(self, service_name: str) -> Any:
+        services = _run_tool_policy.get().services
+        if service_name in services:
+            return services[service_name]
         return self.resolver(service_name)
 
     def get(self, service_name: str) -> Any | None:
+        services = _run_tool_policy.get().services
+        if service_name in services:
+            return services[service_name]
         try:
             return self.resolver(service_name)
         except ValueError:
