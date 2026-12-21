@@ -339,11 +339,18 @@ def test_settings_does_not_reuse_llm_key_for_web_fetch_when_host_mismatches(
 @pytest.mark.parametrize(
     ("name", "value"),
     [
+        ("WEB_FETCH_BASE_URL", ""),
+        ("WEB_FETCH_BASE_URL", "ftp://api.deepseek.com"),
+        ("WEB_FETCH_BASE_URL", "https://api.deepseek.com:abc"),
         ("WEB_FETCH_TIMEOUT_SECONDS", "0"),
         ("WEB_FETCH_TIMEOUT_SECONDS", "-1"),
         ("WEB_FETCH_TIMEOUT_SECONDS", "nan"),
         ("WEB_FETCH_MAX_CONTENT_CHARS", "0"),
         ("WEB_FETCH_MAX_CONTENT_CHARS", "-5"),
+        ("WEB_FETCH_MAX_TITLE_CHARS", "0"),
+        ("WEB_FETCH_MAX_RESPONSE_BYTES", "0"),
+        ("WEB_FETCH_REQUESTS_PER_MINUTE", "0"),
+        ("WEB_FETCH_MAX_CALLS_PER_RUN", "0"),
     ],
 )
 def test_settings_rejects_invalid_web_fetch_limits(monkeypatch, name: str, value: str) -> None:

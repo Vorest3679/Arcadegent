@@ -587,6 +587,9 @@ export async function installApiMocks(
   const totalPages = options.totalPages ?? 1;
   const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
+  await page.route("**/api/chat/config", async (route) => {
+    await route.fulfill({ json: { web_fetch_enabled: options.serverWebFetchEnabled ?? true } });
+  });
   await page.route("**/api/chat/identity", async (route) => {
     await route.fulfill({ json: { authenticated: true } });
   });
@@ -702,6 +705,8 @@ export type ChatApiMockOptions = {
   sessionVisible?: boolean;
   // The session's stored thinking mode; defaults to the server's "medium".
   reasoningEffort?: "none" | "medium";
+  // Server-side /api/chat/config capability; defaults to true.
+  serverWebFetchEnabled?: boolean;
 };
 
 export async function installChatApiMocks(page: Page, options: ChatApiMockOptions = {}) {
@@ -715,6 +720,9 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
     created_at: "2026-04-15T00:00:00Z"
   };
 
+  await page.route("**/api/chat/config", async (route) => {
+    await route.fulfill({ json: { web_fetch_enabled: options.serverWebFetchEnabled ?? true } });
+  });
   await page.route("**/api/chat/identity", async (route) => {
     await route.fulfill({ json: { authenticated: true } });
   });

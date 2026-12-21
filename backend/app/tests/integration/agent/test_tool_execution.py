@@ -294,11 +294,8 @@ def test_builtin_tools_declare_parallel_only_for_the_safe_reads() -> None:
     # Stage 7 prerequisites are in place: skill snapshots are locked and worker
     # slots keep the most recent running worker, so these three can overlap.
     # The agent manifest now holds only the generic tools (plan 5, stage 2b).
-    # ``web_fetch`` performs external I/O and stays exclusive.
-    assert set(tools) == {"invoke_worker", "list_skills", "read_skill", "web_fetch"}
-    parallel = {name for name, tool in tools.items() if tool.execution_mode == "parallel"}
-    assert parallel == {"invoke_worker", "list_skills", "read_skill"}
-    assert tools["web_fetch"].execution_mode == "exclusive"
+    assert set(tools) == {"invoke_worker", "list_skills", "read_skill"}
+    assert {name for name, tool in tools.items() if tool.execution_mode == "parallel"} == set(tools)
 
 
 def test_arcade_tools_stay_exclusive() -> None:

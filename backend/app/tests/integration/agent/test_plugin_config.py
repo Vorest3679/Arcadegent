@@ -196,11 +196,16 @@ def test_repository_plugins_yaml_matches_the_settings_defaults() -> None:
     from app.agent.plugins import CorePlugin
     from app.core.config import Settings
     from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
+    from app.domain.web_fetch.plugin import WebFetchPlugin, WebFetchPluginConfig
 
     settings = Settings()
-    models = {"core": CorePlugin.config_model, "arcade": ArcadePlugin.config_model}
+    models = {
+        "core": CorePlugin.config_model,
+        "arcade": ArcadePlugin.config_model,
+        "web_fetch": WebFetchPlugin.config_model,
+    }
     configs = _load_file(settings.agent_plugins_file, models=models, environ={})
-    assert list(configs) == ["core", "arcade"]
+    assert list(configs) == ["core", "arcade", "web_fetch"]
     core = configs["core"]
     from app.agent.plugins import CoreConfig
     assert isinstance(core, CoreConfig)
@@ -217,6 +222,26 @@ def test_repository_plugins_yaml_matches_the_settings_defaults() -> None:
     assert arcade.agents.yaml_overlay is True
     assert arcade.agents.definitions_dir is None
     assert arcade.mcp_servers_dir is None
+    web_fetch = configs["web_fetch"]
+    assert isinstance(web_fetch, WebFetchPluginConfig)
+    assert web_fetch.api_key.get_secret_value() == ""
+    assert (
+        web_fetch.base_url,
+        web_fetch.timeout_seconds,
+        web_fetch.max_content_chars,
+        web_fetch.max_title_chars,
+        web_fetch.max_response_bytes,
+        web_fetch.requests_per_minute,
+        web_fetch.max_calls_per_run,
+    ) == (
+        settings.web_fetch_base_url,
+        settings.web_fetch_timeout_seconds,
+        settings.web_fetch_max_content_chars,
+        settings.web_fetch_max_title_chars,
+        settings.web_fetch_max_response_bytes,
+        settings.web_fetch_requests_per_minute,
+        settings.web_fetch_max_calls_per_run,
+    )
 
 
 def test_agent_plugins_file_resolves_relative_paths_like_other_agent_files(monkeypatch) -> None:
@@ -267,8 +292,9 @@ def test_repository_resources_are_cwd_independent(monkeypatch, tmp_path: Path) -
     )
     from app.core.config import Settings
     from app.domain.arcade.plugin import ArcadePlugin
+    from app.domain.web_fetch.plugin import WebFetchPlugin
 
-    plugins = {"core": CorePlugin, "arcade": ArcadePlugin}
+    plugins = {"core": CorePlugin, "arcade": ArcadePlugin, "web_fetch": WebFetchPlugin}
     settings = Settings()
     assert settings.agent_plugins_file.is_absolute()
 

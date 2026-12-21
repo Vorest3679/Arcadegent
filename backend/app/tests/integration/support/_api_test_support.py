@@ -116,6 +116,10 @@ def _clear_llm_env() -> None:
         "WEB_FETCH_ENABLED",
         "WEB_FETCH_TIMEOUT_SECONDS",
         "WEB_FETCH_MAX_CONTENT_CHARS",
+        "WEB_FETCH_MAX_TITLE_CHARS",
+        "WEB_FETCH_MAX_RESPONSE_BYTES",
+        "WEB_FETCH_REQUESTS_PER_MINUTE",
+        "WEB_FETCH_MAX_CALLS_PER_RUN",
     ):
         os.environ.pop(name, None)
 
@@ -191,6 +195,10 @@ def _build_client(
     os.environ["WEB_FETCH_BASE_URL"] = "https://api.deepseek.com"
     os.environ["WEB_FETCH_TIMEOUT_SECONDS"] = "15"
     os.environ["WEB_FETCH_MAX_CONTENT_CHARS"] = "12000"
+    os.environ["WEB_FETCH_MAX_TITLE_CHARS"] = "512"
+    os.environ["WEB_FETCH_MAX_RESPONSE_BYTES"] = str(2 * 1024 * 1024)
+    os.environ["WEB_FETCH_REQUESTS_PER_MINUTE"] = "20"
+    os.environ["WEB_FETCH_MAX_CALLS_PER_RUN"] = "5"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"

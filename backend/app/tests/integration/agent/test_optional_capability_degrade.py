@@ -233,6 +233,8 @@ def test_zero_key_app_health_and_chat_endpoints_stay_consistent(
         "SESSION_STORAGE": "memory",
         "LLM_API_KEY": "",
         "ASR_API_KEY": "",
+        "WEB_FETCH_ENABLED": "true",
+        "WEB_FETCH_API_KEY": "",
         "AMAP_API_KEY": "",
         "TOMTOM_API_KEY": "",
         "GEOAPIFY_API_KEY": "",
@@ -252,12 +254,17 @@ def test_zero_key_app_health_and_chat_endpoints_stay_consistent(
         assert payload["status"] == "ok"
         assert payload["mcp"] == {"enabled": False, "discovered_tool_count": 0, "servers": {}}
         assert "amap" not in payload["mcp"]["servers"]
-        assert list(payload["tool_providers"]) == ["mcp", "core", "arcade", "runtime"]
+        assert list(payload["tool_providers"]) == ["mcp", "core", "arcade", "web_fetch", "runtime"]
+        assert payload["tool_providers"]["web_fetch"]["available"] is False
         arcade_plugin = next(item for item in payload["plugins"] if item["name"] == "arcade")
         assert arcade_plugin["secrets"]["amap.api_key"] == "missing"
         assert "route_plan_tool" in arcade_plugin["contributions"]["tools"]
+        web_fetch_plugin = next(item for item in payload["plugins"] if item["name"] == "web_fetch")
+        assert web_fetch_plugin["secrets"]["api_key"] == "missing"
+        assert web_fetch_plugin["contributions"]["tools"] == ["web_fetch"]
         assert "AMAP_API_KEY" not in internal.text
         assert "LLM_API_KEY" not in internal.text
+        assert "WEB_FETCH_API_KEY" not in internal.text
 
         identity = client.post("/api/chat/identity")
         assert identity.status_code == 200

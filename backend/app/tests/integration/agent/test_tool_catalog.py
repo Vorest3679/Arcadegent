@@ -355,7 +355,6 @@ def test_container_installs_plugin_providers_and_a_separate_runtime_catalog(tmp_
     core_entries = providers["core"].entries()
     assert {name: entry.origin for name, entry in core_entries.items()} == {
         "invoke_worker": "plugin", "list_skills": "plugin", "read_skill": "plugin",
-        "web_fetch": "plugin",
     }
     arcade_entries = providers["arcade"].entries()
     arcade = [spec.name for spec in arcade_tool_specs()]
