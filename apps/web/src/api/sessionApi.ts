@@ -7,6 +7,23 @@ import type {
 import { assertChatSessionDetail } from "../lib/session/schema";
 import { HttpStatusError, buildUrl, deleteJson, fetchJson, postJson, putJson } from "./http";
 
+export type ChatConfig = {
+  web_fetch_enabled: boolean;
+};
+
+let chatConfigRequest: Promise<ChatConfig> | null = null;
+
+// Cached per page load; a failed probe is retried on the next composer mount.
+export function getChatConfig(): Promise<ChatConfig> {
+  if (!chatConfigRequest) {
+    chatConfigRequest = fetchJson<ChatConfig>(buildUrl("/api/chat/config")).catch((error) => {
+      chatConfigRequest = null;
+      throw error;
+    });
+  }
+  return chatConfigRequest;
+}
+
 let identityPromise: Promise<void> | null = null;
 
 export async function ensureChatIdentity(): Promise<void> {

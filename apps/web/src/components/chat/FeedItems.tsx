@@ -9,6 +9,7 @@ import {
   CircleX,
   Database,
   FileText,
+  Globe,
   ListFilter,
   Loader2,
   Map as MapIcon,
@@ -76,7 +77,8 @@ const TOOL_ICON: Record<string, ComponentType<LucideProps>> = {
   summary_tool: FileText,
   result_selection_tool: ListFilter,
   list_skills: BookOpen,
-  read_skill: BookOpenText
+  read_skill: BookOpenText,
+  web_fetch: Globe
 };
 
 const EXTERNAL_TOOL_ICON = Pickaxe;

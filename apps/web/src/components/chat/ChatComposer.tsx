@@ -5,9 +5,10 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { ArrowUp, Brain, BrainOff, Keyboard, Loader2, Mic } from "lucide-react";
+import { ArrowUp, Brain, BrainOff, Globe, Keyboard, Loader2, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useChatConfig } from "@/hooks/useChatConfig";
 import { useVoiceComposer } from "@/hooks/useVoiceComposer";
 import type { VoiceInput } from "@/hooks/useVoiceInput";
 import { useAppStore } from "@/stores/appStore";
@@ -82,6 +83,11 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   const setInputValue = useAppStore((state) => state.setInputValue);
   const reasoningEffort = useSessionStore((state) => state.reasoningEffort);
   const setReasoningEffort = useSessionStore((state) => state.setReasoningEffort);
+  const webFetchEnabled = useSessionStore((state) => state.webFetchEnabled);
+  const setWebFetchEnabled = useSessionStore((state) => state.setWebFetchEnabled);
+  const chatConfig = useChatConfig();
+  const chatConfigLoaded = chatConfig !== null;
+  const webFetchAvailable = chatConfig?.webFetchEnabled ?? false;
   const thinkingEnabled = reasoningEffort !== "none";
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -255,6 +261,22 @@ export function ChatComposer({ busy, sending, onSubmit }: {
             <BrainOff className="size-5" aria-hidden="true" />
           )}
         </Button>
+        {chatConfigLoaded && webFetchAvailable ? (
+          <Button
+            type="button"
+            size="icon"
+            variant={webFetchEnabled ? "secondary" : "ghost"}
+            aria-label="网页抓取"
+            aria-pressed={webFetchEnabled}
+            title={webFetchEnabled ? "关闭网页抓取" : "开启网页抓取"}
+            data-testid="web-fetch-toggle"
+            className="size-11 shrink-0 rounded-xl"
+            disabled={busy}
+            onClick={() => setWebFetchEnabled(!webFetchEnabled)}
+          >
+            <Globe className="size-5" aria-hidden="true" />
+          </Button>
+        ) : null}
         {!configLoaded || speechEnabled ? (
           <Button
             type="button"
