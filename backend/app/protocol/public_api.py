@@ -8,7 +8,7 @@ ignored.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -72,6 +72,9 @@ class PublicChatRequest(BaseModel):
     county_code: str | None = Field(default=None, max_length=32)
     page_size: int = Field(default=5, ge=1, le=50)
     reasoning_effort: ThinkingEffortType | None = None
+    disabled_tools: list[
+        Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_*?-]{1,64}$")]
+    ] = Field(default_factory=list, max_length=32)
 
 
 class PublicUsageDto(BaseModel):

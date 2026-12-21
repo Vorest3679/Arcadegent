@@ -155,6 +155,11 @@ export type ChatRequest = {
   county_code?: string;
   page_size?: number;
   reasoning_effort?: ThinkingEffort;
+  disabled_tools?: string[];
+};
+
+export type ChatConfig = {
+  web_fetch_enabled: boolean;
 };
 
 export type MapEngine = "amap" | "maplibre";

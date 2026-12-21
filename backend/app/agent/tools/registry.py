@@ -14,8 +14,8 @@ from pydantic_core import ErrorDetails
 from app.agent.artifacts.model import Artifact
 from app.agent.tools.base import ExecutionMode, ToolDescriptor, ToolInputValidationError, ToolProvider
 from app.agent.tools.local import LocalToolProvider
-from app.agent.tools.permission import ToolPermissionChecker, ToolPermissionError
-from app.agent.tools.spec import ToolSpec, ToolSpecError
+from app.agent.tools.permission import ToolPermissionChecker, ToolPermissionError, is_tool_disabled
+from app.agent.tools.spec import ToolSpec, ToolSpecError, current_tool_policy
 
 # Name the local catalog is aggregated under when it is not one of ``providers``.
 RUNTIME_PROVIDER = "runtime"
@@ -183,10 +183,15 @@ class ToolRegistry:
         """Return the tool definitions for the tools matching the allowed patterns, including their JSON Schemas.
         返回与允许的模式匹配的工具的工具定义，包括它们的 JSON Schema。"""
         tools = await self.get_tools()
+        disabled = current_tool_policy().disabled_tools
         definitions: list[dict[str, Any]] = []
         seen: set[str] = set()
         for pattern in allowed_tools:
-            matched_names = [name for name in tools if fnmatchcase(name, pattern)]
+            matched_names = [
+                name
+                for name in tools
+                if not is_tool_disabled(name, disabled) and fnmatchcase(name, pattern)
+            ]
             if any(token in pattern for token in "*?["):
                 matched_names.sort()
             for name in matched_names:
@@ -250,7 +255,11 @@ class ToolRegistry:
         try:
             # Perform permission check before any other processing to fail fast on unauthorized access.
             # 在任何其他处理之前执行权限检查，以便在未经授权访问时快速失败。
-            self._permission_checker.ensure_allowed(tool_name=tool_name, allowed_tools=allowed_tools)
+            self._permission_checker.ensure_allowed(
+                tool_name=tool_name,
+                allowed_tools=allowed_tools,
+                disabled_tools=current_tool_policy().disabled_tools,
+            )
             tools, owners = await self._collect_tools()
             descriptor = tools.get(tool_name)
             if descriptor is None:

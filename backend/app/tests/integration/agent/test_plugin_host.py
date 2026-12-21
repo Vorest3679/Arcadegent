@@ -332,7 +332,16 @@ def test_container_loads_the_plugins_file_and_wires_the_arcade_domain(tmp_path: 
     data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
     empty_mcp = tmp_path / "mcp-empty"
     empty_mcp.mkdir()
-    for name in ("AMAP_API_KEY", "AMAP_BASE_URL", "AMAP_TIMEOUT_SECONDS", "MCP_SERVERS_DIR"):
+    for name in (
+        "AMAP_API_KEY",
+        "AMAP_BASE_URL",
+        "AMAP_TIMEOUT_SECONDS",
+        "MCP_SERVERS_DIR",
+        "WEB_FETCH_ENABLED",
+        "WEB_FETCH_API_KEY",
+        "WEB_SEARCH_ENABLED",
+        "WEB_SEARCH_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("AMAP_API_KEY", "file-path-key")
     monkeypatch.setenv("MCP_SERVERS_DIR", str(empty_mcp))
@@ -353,7 +362,7 @@ def test_container_loads_the_plugins_file_and_wires_the_arcade_domain(tmp_path: 
     assert isinstance(domains["arcade"], ArcadeTurnDomain)
     assert domains["arcade"].payload_mapper is container.arcade_payload_mapper
     assert [(item["name"], item["trusted"]) for item in container.plugin_set.health()] == [
-        ("core", True), ("arcade", False)]
+        ("core", True), ("arcade", False), ("web_tools", False)]
 
 
 @pytest.mark.parametrize("disabled", ["core", "arcade"])

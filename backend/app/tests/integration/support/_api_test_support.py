@@ -111,6 +111,25 @@ def _clear_llm_env() -> None:
         "ASR_MAX_AUDIO_BYTES",
         "ASR_MAX_DURATION_SECONDS",
         "ASR_REQUESTS_PER_MINUTE",
+        "WEB_FETCH_API_KEY",
+        "WEB_FETCH_BASE_URL",
+        "WEB_FETCH_ENABLED",
+        "WEB_FETCH_TIMEOUT_SECONDS",
+        "WEB_FETCH_MAX_CONTENT_CHARS",
+        "WEB_FETCH_MAX_TITLE_CHARS",
+        "WEB_FETCH_MAX_RESPONSE_BYTES",
+        "WEB_FETCH_REQUESTS_PER_MINUTE",
+        "WEB_FETCH_MAX_CALLS_PER_RUN",
+        "WEB_SEARCH_API_KEY",
+        "WEB_SEARCH_BASE_URL",
+        "WEB_SEARCH_ENABLED",
+        "WEB_SEARCH_TIMEOUT_SECONDS",
+        "WEB_SEARCH_DEFAULT_COUNT",
+        "WEB_SEARCH_MAX_COUNT",
+        "WEB_SEARCH_MAX_SUMMARY_CHARS",
+        "WEB_SEARCH_MAX_RESPONSE_BYTES",
+        "WEB_SEARCH_REQUESTS_PER_MINUTE",
+        "WEB_SEARCH_MAX_CALLS_PER_RUN",
     ):
         os.environ.pop(name, None)
 
@@ -179,6 +198,27 @@ def _build_client(
     os.environ["ASR_MAX_AUDIO_BYTES"] = str(8 * 1024 * 1024)
     os.environ["ASR_MAX_DURATION_SECONDS"] = "120"
     os.environ["ASR_REQUESTS_PER_MINUTE"] = "15"
+    # Keep web fetch off by default in integration tests unless a test injects
+    # a fake client or explicitly opts in through env.
+    os.environ["WEB_FETCH_ENABLED"] = "false"
+    os.environ["WEB_FETCH_API_KEY"] = ""
+    os.environ["WEB_FETCH_BASE_URL"] = "https://api.deepseek.com"
+    os.environ["WEB_FETCH_TIMEOUT_SECONDS"] = "15"
+    os.environ["WEB_FETCH_MAX_CONTENT_CHARS"] = "12000"
+    os.environ["WEB_FETCH_MAX_TITLE_CHARS"] = "512"
+    os.environ["WEB_FETCH_MAX_RESPONSE_BYTES"] = str(2 * 1024 * 1024)
+    os.environ["WEB_FETCH_REQUESTS_PER_MINUTE"] = "20"
+    os.environ["WEB_FETCH_MAX_CALLS_PER_RUN"] = "5"
+    os.environ["WEB_SEARCH_ENABLED"] = "false"
+    os.environ["WEB_SEARCH_API_KEY"] = ""
+    os.environ["WEB_SEARCH_BASE_URL"] = ""
+    os.environ["WEB_SEARCH_TIMEOUT_SECONDS"] = "15"
+    os.environ["WEB_SEARCH_DEFAULT_COUNT"] = "10"
+    os.environ["WEB_SEARCH_MAX_COUNT"] = "20"
+    os.environ["WEB_SEARCH_MAX_SUMMARY_CHARS"] = "1000"
+    os.environ["WEB_SEARCH_MAX_RESPONSE_BYTES"] = str(2 * 1024 * 1024)
+    os.environ["WEB_SEARCH_REQUESTS_PER_MINUTE"] = "20"
+    os.environ["WEB_SEARCH_MAX_CALLS_PER_RUN"] = "5"
     # Pin streaming off: a developer .env may enable it, but tests stub complete() only.
     os.environ["LLM_STREAM"] = "false"
     os.environ["AMAP_API_KEY"] = "test-amap-key"

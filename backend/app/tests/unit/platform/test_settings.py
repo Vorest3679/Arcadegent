@@ -293,3 +293,128 @@ def test_in_memory_session_repository_lru_eviction() -> None:
     repo.save_session(AgentSessionState(session_id="s2", client_id="c1"))
     summaries = {item.session_id: item for item in repo.list_session_summaries(client_id="c1")}
     assert summaries["s2"].pinned_at is None
+
+
+def test_settings_reuses_deepseek_chat_key_for_web_fetch(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_FETCH_API_KEY", "")
+    monkeypatch.setenv("WEB_FETCH_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_FETCH_TIMEOUT_SECONDS", "11")
+    monkeypatch.setenv("WEB_FETCH_MAX_CONTENT_CHARS", "9000")
+    monkeypatch.delenv("WEB_FETCH_ENABLED", raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.web_fetch_api_key == "deepseek-key"
+    assert settings.web_fetch_base_url == "https://api.deepseek.com"
+    assert settings.web_fetch_timeout_seconds == 11
+    assert settings.web_fetch_max_content_chars == 9000
+    assert settings.web_fetch_enabled is True
+
+
+@pytest.mark.parametrize(
+    ("llm_key", "llm_base_url", "fetch_base_url"),
+    [
+        ("openai-key", "https://api.openai.com/v1", None),
+        ("deepseek-key", "https://api.deepseek.com", "https://fetch-proxy.example.com"),
+        ("not-a-deepseek-key", "https://api.deepseek.com.evil.example", "https://api.deepseek.com"),
+        ("deepseek-key", "https://api.deepseek.com", "http://api.deepseek.com"),
+        ("not-a-deepseek-key", r"https://evil.example\.deepseek.com", "https://api.deepseek.com"),
+    ],
+    ids=["non-deepseek", "custom-fetch-host", "lookalike-host", "requires-https", "backslash-host"],
+)
+def test_settings_does_not_reuse_llm_key_for_web_fetch_when_host_mismatches(
+    monkeypatch, llm_key: str, llm_base_url: str, fetch_base_url: str | None
+) -> None:
+    monkeypatch.setenv("LLM_API_KEY", llm_key)
+    monkeypatch.setenv("LLM_BASE_URL", llm_base_url)
+    monkeypatch.setenv("WEB_FETCH_API_KEY", "")
+    if fetch_base_url is not None:
+        monkeypatch.setenv("WEB_FETCH_BASE_URL", fetch_base_url)
+
+    assert Settings.from_env().web_fetch_api_key == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("WEB_FETCH_BASE_URL", ""),
+        ("WEB_FETCH_BASE_URL", "ftp://api.deepseek.com"),
+        ("WEB_FETCH_BASE_URL", "https://api.deepseek.com:abc"),
+        ("WEB_FETCH_TIMEOUT_SECONDS", "0"),
+        ("WEB_FETCH_TIMEOUT_SECONDS", "-1"),
+        ("WEB_FETCH_TIMEOUT_SECONDS", "nan"),
+        ("WEB_FETCH_MAX_CONTENT_CHARS", "0"),
+        ("WEB_FETCH_MAX_CONTENT_CHARS", "-5"),
+        ("WEB_FETCH_MAX_TITLE_CHARS", "0"),
+        ("WEB_FETCH_MAX_RESPONSE_BYTES", "0"),
+        ("WEB_FETCH_REQUESTS_PER_MINUTE", "0"),
+        ("WEB_FETCH_MAX_CALLS_PER_RUN", "0"),
+    ],
+)
+def test_settings_rejects_invalid_web_fetch_limits(monkeypatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match=f"invalid_{name.lower()}"):
+        Settings.from_env()
+
+
+def test_settings_prefers_explicit_web_fetch_key_and_enabled_flag(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_FETCH_API_KEY", "dedicated-fetch-key")
+    monkeypatch.setenv("WEB_FETCH_ENABLED", "false")
+
+    settings = Settings.from_env()
+
+    assert settings.web_fetch_api_key == "dedicated-fetch-key"
+    assert settings.web_fetch_enabled is False
+
+
+def test_settings_reuses_deepseek_key_for_web_search_and_validates_limits(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_API_KEY", "deepseek-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_FETCH_API_KEY", "")
+    monkeypatch.setenv("WEB_FETCH_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("WEB_SEARCH_API_KEY", "")
+    monkeypatch.setenv("WEB_SEARCH_BASE_URL", "")
+    monkeypatch.delenv("WEB_SEARCH_ENABLED", raising=False)
+
+    settings = Settings.from_env()
+    assert settings.web_search_enabled is True
+    assert settings.web_search_api_key == "deepseek-key"
+    assert settings.web_search_default_count == 10
+    assert settings.web_search_max_count == 20
+
+    # Custom non-DeepSeek search host must never inherit the DeepSeek chat key.
+    monkeypatch.setenv("WEB_SEARCH_BASE_URL", "https://search-proxy.example.com")
+    assert Settings.from_env().web_search_api_key == ""
+
+
+@pytest.mark.parametrize(
+    ("env", "error"),
+    [
+        ({"WEB_SEARCH_BASE_URL": "ftp://api.deepseek.com"}, "invalid_web_search_base_url"),
+        ({"WEB_SEARCH_TIMEOUT_SECONDS": "0"}, "invalid_web_search_timeout_seconds"),
+        ({"WEB_SEARCH_MAX_COUNT": "0"}, "invalid_web_search_max_count"),
+        ({"WEB_SEARCH_MAX_COUNT": "51"}, "invalid_web_search_max_count"),
+        ({"WEB_SEARCH_DEFAULT_COUNT": "0"}, "invalid_web_search_default_count"),
+        (
+            {"WEB_SEARCH_MAX_COUNT": "5", "WEB_SEARCH_DEFAULT_COUNT": "6"},
+            "invalid_web_search_default_count",
+        ),
+        ({"WEB_SEARCH_MAX_SUMMARY_CHARS": "0"}, "invalid_web_search_max_summary_chars"),
+        ({"WEB_SEARCH_MAX_RESPONSE_BYTES": "0"}, "invalid_web_search_max_response_bytes"),
+        ({"WEB_SEARCH_REQUESTS_PER_MINUTE": "0"}, "invalid_web_search_requests_per_minute"),
+        ({"WEB_SEARCH_MAX_CALLS_PER_RUN": "0"}, "invalid_web_search_max_calls_per_run"),
+    ],
+)
+def test_settings_rejects_invalid_web_search_limits(
+    monkeypatch, env: dict[str, str], error: str
+) -> None:
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+    with pytest.raises(ValueError, match=error):
+        Settings.from_env()

@@ -382,6 +382,64 @@ test("a session restores its stored thinking mode", async ({ page }) => {
   await expect(page.getByTestId("thinking-toggle")).toHaveAttribute("aria-pressed", "false");
 });
 
+test("the web fetch toggle sends the selected setting and persists across reload", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page, { serverWebFetchEnabled: true, serverWebSearchEnabled: true });
+
+  let submitted: Record<string, unknown> | null = null;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname === "/api/chat/sessions") {
+      submitted = request.postDataJSON();
+    }
+  });
+
+  await page.goto("/");
+  const toggle = page.getByTestId("web-fetch-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("title", "关闭联网搜索与抓取");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("title", "开启联网搜索与抓取");
+
+  await page.getByPlaceholder(CHAT_INPUT).fill("这次不要联网");
+  await page.getByRole("button", { name: "发送" }).click();
+
+  await expect.poll(() => submitted?.disabled_tools).toEqual(["web_search", "web_fetch"]);
+});
+
+test("a reloaded session labels web_search and web_fetch tool steps", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page, {
+    sessionVisible: true,
+    serverWebFetchEnabled: true,
+    serverWebSearchEnabled: true,
+    steps: [
+      { kind: "tool", call_id: "ws_1", name: "web_search", agent: "main_agent", status: "completed", created_at: "2026-04-15T00:00:04Z" },
+      { kind: "tool", call_id: "wf_1", name: "web_fetch", agent: "main_agent", status: "completed", created_at: "2026-04-15T00:00:05Z" }
+    ]
+  });
+
+  await page.goto("/");
+  await expect(page.getByText(DEFAULT_REPLY)).toBeVisible();
+  await expect(page.getByTestId("web-fetch-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expandToolGroups(page);
+  await expect(toolRows(page).nth(0)).toContainText("网页搜索");
+  await expect(toolRows(page).nth(1)).toContainText("网页抓取");
+});
+
+test("the web fetch toggle stays hidden when disabled on the server", async ({ page }) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page, { serverWebFetchEnabled: false });
+
+  await page.goto("/");
+  await expect(page.getByTestId("thinking-toggle")).toBeVisible();
+  await expect(page.getByTestId("web-fetch-toggle")).toHaveCount(0);
+});
+
 test("memory compaction shows only its call status during live stream and after reload", async ({ page }) => {
   await installAmapMock(page);
   await installStreamMock(page, [[

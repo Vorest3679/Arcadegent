@@ -9,6 +9,7 @@ import {
   CircleX,
   Database,
   FileText,
+  Globe,
   ListFilter,
   Loader2,
   Map as MapIcon,
@@ -17,6 +18,7 @@ import {
   Minimize2,
   Pickaxe,
   Route,
+  Search,
   Workflow,
   type LucideProps
 } from "lucide-react";
@@ -76,7 +78,9 @@ const TOOL_ICON: Record<string, ComponentType<LucideProps>> = {
   summary_tool: FileText,
   result_selection_tool: ListFilter,
   list_skills: BookOpen,
-  read_skill: BookOpenText
+  read_skill: BookOpenText,
+  web_search: Search,
+  web_fetch: Globe
 };
 
 const EXTERNAL_TOOL_ICON = Pickaxe;

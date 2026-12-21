@@ -11,6 +11,8 @@ type SessionStore = {
   activeSessionStatus: ChatSessionStatus | null;
   // The session's thinking mode; chat defaults to on (medium effort).
   reasoningEffort: ThinkingEffort;
+  // Session-level toggle for the DeepSeek web_fetch tool; defaults to on.
+  webFetchEnabled: boolean;
   sessionsLoading: boolean;
   turnsLoading: boolean;
   sending: boolean;
@@ -19,6 +21,7 @@ type SessionStore = {
   setActiveSessionId: (sessionId: string | null) => void;
   setActiveSessionStatus: (status: ChatSessionStatus | null) => void;
   setReasoningEffort: (effort: ThinkingEffort) => void;
+  setWebFetchEnabled: (enabled: boolean) => void;
   setSessionsLoading: (loading: boolean) => void;
   setTurnsLoading: (loading: boolean) => void;
   setSending: (sending: boolean) => void;
@@ -31,6 +34,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   activeSessionId: null,
   activeSessionStatus: null,
   reasoningEffort: "medium",
+  webFetchEnabled: true,
   sessionsLoading: false,
   turnsLoading: false,
   sending: false,
@@ -39,6 +43,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
   setActiveSessionStatus: (activeSessionStatus) => set({ activeSessionStatus }),
   setReasoningEffort: (reasoningEffort) => set({ reasoningEffort }),
+  setWebFetchEnabled: (webFetchEnabled) => set({ webFetchEnabled }),
   setSessionsLoading: (sessionsLoading) => set({ sessionsLoading }),
   setTurnsLoading: (turnsLoading) => set({ turnsLoading }),
   setSending: (sending) => set({ sending }),

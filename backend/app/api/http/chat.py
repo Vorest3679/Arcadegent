@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -13,6 +13,7 @@ from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipE
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
+from app.api.web_tools_scope import chat_tool_scope as _chat_tool_scope
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_ref
 from app.protocol.messages import (
@@ -55,6 +56,10 @@ class ChatSubmissionRequest(ChatRequest):
     client_id: str | None = Field(
         default=None, min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN
     )
+    # Request-scoped tool disable policy (exact names or wildcards, e.g. "web_fetch", "mcp__*").
+    disabled_tools: list[
+        Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_*?-]{1,64}$")]
+    ] = Field(default_factory=list, max_length=32)
 
 
 class ChatIdentityResponse(BaseModel):
@@ -63,10 +68,23 @@ class ChatIdentityResponse(BaseModel):
     authenticated: bool = True
 
 
+class ChatConfigResponse(BaseModel):
+    """Server-side optional chat capabilities exposed to the browser."""
+
+    web_fetch_enabled: bool = False
+    web_search_enabled: bool = False
+
+
 class ChatSessionPinRequest(BaseModel):
     """Pin/unpin one history session; `pinned_at` is server-assigned."""
 
     pinned: bool
+
+
+def _to_chat_request(request: ChatSubmissionRequest, *, client_id: str) -> ChatRequest:
+    payload = request.model_dump(exclude={"disabled_tools"})
+    payload["client_id"] = client_id
+    return ChatRequest.model_validate(payload)
 
 
 def _limit_chat(client_id: str, http_request: Request, container: AppContainer) -> None:
@@ -123,6 +141,17 @@ def _to_detail(state: AgentSessionState, *, container: AppContainer) -> ChatSess
     )
 
 
+@router.get("/chat/config", response_model=ChatConfigResponse)
+def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatConfigResponse:
+    """Tell the browser which optional chat tools are configured server-side."""
+    fetch_client = container.web_fetch_client
+    search_client = container.web_search_client
+    return ChatConfigResponse(
+        web_fetch_enabled=bool(fetch_client is not None and fetch_client.enabled),
+        web_search_enabled=bool(search_client is not None and search_client.enabled),
+    )
+
+
 @router.post("/chat/identity", response_model=ChatIdentityResponse)
 def issue_chat_identity(
     http_request: Request,
@@ -145,7 +174,7 @@ async def chat(
     container: AppContainer = Depends(get_container),
 ) -> ChatResponse:
     client_id = container.client_identity.require_client_id(http_request)
-    scoped_request = request.model_copy(update={"client_id": client_id})
+    scoped_request = _to_chat_request(request, client_id=client_id)
     _limit_chat(client_id, http_request, container)
     logger.info(
         "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s",
@@ -155,7 +184,12 @@ async def chat(
         len(scoped_request.message),
     )
     try:
-        chat_response, record = await container.chat_runs.run(scoped_request)
+        with _chat_tool_scope(
+            container,
+            client_id=client_id,
+            disabled_tools=request.disabled_tools,
+        ):
+            chat_response, record = await container.chat_runs.run(scoped_request)
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
     chat_response = chat_response.model_copy(update={"run_id": record.run_id})
@@ -179,7 +213,7 @@ async def dispatch_chat_session(
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDispatchDto:
     client_id = container.client_identity.require_client_id(http_request)
-    scoped_request = request.model_copy(update={"client_id": client_id})
+    scoped_request = _to_chat_request(request, client_id=client_id)
     _limit_chat(client_id, http_request, container)
     logger.info(
         "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s",
@@ -189,7 +223,12 @@ async def dispatch_chat_session(
         len(scoped_request.message),
     )
     try:
-        _normalized, record = await container.chat_runs.dispatch(scoped_request)
+        with _chat_tool_scope(
+            container,
+            client_id=client_id,
+            disabled_tools=request.disabled_tools,
+        ):
+            _normalized, record = await container.chat_runs.dispatch(scoped_request)
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
     return ChatSessionDispatchDto(session_id=record.session_id, run_id=record.run_id, status="running")

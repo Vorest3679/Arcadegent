@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
+from app.api.web_tools_scope import public_tool_scope as _public_tool_scope
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_exception_frames
 from app.protocol.public_api import (
@@ -189,11 +190,18 @@ async def create_public_chat(
                     container.public_api_sse_guard.release(client_id=principal, source_ip=source_ip)
 
             try:
-                session_id, run_id, _ = await container.public_chat_service.submit(
+                active_lease = lease
+                with _public_tool_scope(
+                    container,
                     principal=principal,
-                    lease=lease,
-                    request=payload,
-                )
+                    lease=active_lease,
+                    disabled_tools=payload.disabled_tools,
+                ):
+                    session_id, run_id, _ = await container.public_chat_service.submit(
+                        principal=principal,
+                        lease=active_lease,
+                        request=payload,
+                    )
                 lease = None  # Ownership transferred to the background run.
                 source = container.public_chat_service.subscribe_public_events(
                     principal=principal,
@@ -213,11 +221,17 @@ async def create_public_chat(
 
         active_lease = lease
         lease = None  # execute_sync owns revocation on all paths.
-        http_status, result = await container.public_chat_service.execute_sync(
+        with _public_tool_scope(
+            container,
             principal=principal,
             lease=active_lease,
-            request=payload,
-        )
+            disabled_tools=payload.disabled_tools,
+        ):
+            http_status, result = await container.public_chat_service.execute_sync(
+                principal=principal,
+                lease=active_lease,
+                request=payload,
+            )
         if http_status == 401 and result.error is not None:
             return _error_response(401, result.error.code, detail=result.error)
         return JSONResponse(

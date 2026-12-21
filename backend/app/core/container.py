@@ -39,6 +39,8 @@ from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
 from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
+from app.domain.web_tools.plugin import WebToolsPlugin, WebToolsPluginConfig
+from app.domain.web_tools.tools import WebFetchClient, WebSearchClient
 from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
 from app.infra.db.online import (
     SupabaseArcadeRepository,
@@ -65,7 +67,11 @@ from app.session.runs import RunManager
 # the agent definitions use ``invoke_worker`` and the arcade tools; ``core`` is
 # the only plugin trusted with reserved capabilities. The class table is also
 # the host whitelist: plugins.yaml may only name these plugins.
-PLUGIN_TYPES: dict[str, type[Plugin]] = {"core": CorePlugin, "arcade": ArcadePlugin}
+PLUGIN_TYPES: dict[str, type[Plugin]] = {
+    "core": CorePlugin,
+    "arcade": ArcadePlugin,
+    "web_tools": WebToolsPlugin,
+}
 REQUIRED_PLUGINS = ("core", "arcade")
 TRUSTED_PLUGINS = frozenset({"core"})
 
@@ -91,6 +97,9 @@ class AppContainer:
     speech_asr: DeepSeekAsrClient
     public_api_auth: PublicApiAuthService
     public_chat_service: PublicChatService
+    web_fetch_client: WebFetchClient | None = None
+    web_search_client: WebSearchClient | None = None
+    web_tools_config: WebToolsPluginConfig = field(default_factory=WebToolsPluginConfig)
     client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
@@ -127,6 +136,16 @@ class AppContainer:
     )
     sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
     public_api_sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
+    web_fetch_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=20, detail="网页抓取请求过于频繁，请稍后再试。"
+        )
+    )
+    web_search_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=20, detail="网页搜索请求过于频繁，请稍后再试。"
+        )
+    )
 
 
 def build_container(
@@ -159,6 +178,8 @@ def build_container(
     base_llm_config = resolve_llm_config(settings)
     provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(base_llm_config)
     configs = _resolve_plugin_configs(settings, plugin_configs)
+    if not settings.web_fetch_enabled and not settings.web_search_enabled:
+        configs.pop("web_tools", None)
     require_enabled_plugins(configs, REQUIRED_PLUGINS)
     arcade_config = cast(ArcadeConfig, configs["arcade"])
     arcade = build_arcade_services(
@@ -192,7 +213,29 @@ def build_container(
         "supabase" if isinstance(session_store, SupabaseSessionStateRepository) else "memory"
     )
     artifact_sink = ArtifactSink()
-
+    web_fetch_client: WebFetchClient | None = None
+    web_search_client: WebSearchClient | None = None
+    # Merge host settings and plugin config once here so API routes read one
+    # resolved WebToolsPluginConfig without repeating fallback conditionals.
+    web_tools_config = WebToolsPluginConfig(
+        base_url=settings.web_fetch_base_url,
+        timeout_seconds=settings.web_fetch_timeout_seconds,
+        fetch_enabled=False,
+        max_content_chars=settings.web_fetch_max_content_chars,
+        max_title_chars=settings.web_fetch_max_title_chars,
+        max_response_bytes=settings.web_fetch_max_response_bytes,
+        requests_per_minute=settings.web_fetch_requests_per_minute,
+        max_calls_per_run=settings.web_fetch_max_calls_per_run,
+        search_enabled=False,
+        search_base_url=settings.web_search_base_url,
+        search_timeout_seconds=settings.web_search_timeout_seconds,
+        search_default_count=settings.web_search_default_count,
+        search_max_count=settings.web_search_max_count,
+        search_max_summary_chars=settings.web_search_max_summary_chars,
+        search_max_response_bytes=settings.web_search_max_response_bytes,
+        search_requests_per_minute=settings.web_search_requests_per_minute,
+        search_max_calls_per_run=settings.web_search_max_calls_per_run,
+    )
     plugins: dict[str, Plugin] = {
         "core": CorePlugin(skill_registry=skill_registry),
         "arcade": ArcadePlugin(
@@ -203,6 +246,44 @@ def build_container(
             global_map_config=arcade.global_map,
         ),
     }
+    if "web_tools" in configs:
+        wt_config = cast(WebToolsPluginConfig, configs["web_tools"])
+        fetch_active = settings.web_fetch_enabled and wt_config.fetch_enabled
+        search_active = settings.web_search_enabled and wt_config.search_enabled
+        web_tools_config = wt_config.model_copy(
+            update={"fetch_enabled": fetch_active, "search_enabled": search_active}
+        )
+        # Merge host DeepSeek key fallback once at composition time.
+        resolved_fetch_key = (
+            wt_config.api_key.get_secret_value().strip() or settings.web_fetch_api_key
+        )
+        resolved_search_key = (
+            wt_config.search_api_key.get_secret_value().strip()
+            or settings.web_search_api_key
+            or ("" if wt_config.search_base_url else resolved_fetch_key)
+        )
+        if fetch_active:
+            web_fetch_client = WebFetchClient(
+                web_tools_config.to_web_fetch_config(api_key_override=resolved_fetch_key)
+            )
+        if search_active:
+            web_search_client = WebSearchClient(
+                web_tools_config.to_web_search_config(api_key_override=resolved_search_key)
+            )
+        plugins["web_tools"] = WebToolsPlugin(
+            fetch_client=web_fetch_client,
+            search_client=web_search_client,
+            fetch_enabled=fetch_active,
+            search_enabled=search_active,
+        )
+    web_fetch_rate_limiter = SlidingWindowRateLimiter(
+        limit=web_tools_config.requests_per_minute,
+        detail="网页抓取请求过于频繁，请稍后再试。",
+    )
+    web_search_rate_limiter = SlidingWindowRateLimiter(
+        limit=web_tools_config.search_requests_per_minute,
+        detail="网页搜索请求过于频繁，请稍后再试。",
+    )
     plugin_set = install_configured(
         plugins,
         configs,
@@ -315,6 +396,9 @@ def build_container(
         speech_asr=speech_asr,
         public_api_auth=public_api_auth,
         public_chat_service=public_chat_service,
+        web_fetch_client=web_fetch_client,
+        web_search_client=web_search_client,
+        web_tools_config=web_tools_config,
         client_identity=client_identity,
         session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
@@ -350,6 +434,8 @@ def build_container(
             max_per_client=settings.public_api_max_streams_per_principal,
             max_per_ip=settings.public_api_max_streams_per_ip,
         ),
+        web_fetch_rate_limiter=web_fetch_rate_limiter,
+        web_search_rate_limiter=web_search_rate_limiter,
     )
 
 
