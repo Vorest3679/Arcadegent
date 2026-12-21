@@ -18,6 +18,7 @@ import {
   Minimize2,
   Pickaxe,
   Route,
+  Search,
   Workflow,
   type LucideProps
 } from "lucide-react";
@@ -78,6 +79,7 @@ const TOOL_ICON: Record<string, ComponentType<LucideProps>> = {
   result_selection_tool: ListFilter,
   list_skills: BookOpen,
   read_skill: BookOpenText,
+  web_search: Search,
   web_fetch: Globe
 };
 

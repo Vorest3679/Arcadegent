@@ -9,6 +9,7 @@ import { HttpStatusError, buildUrl, deleteJson, fetchJson, postJson, putJson } f
 
 export type ChatConfig = {
   web_fetch_enabled: boolean;
+  web_search_enabled?: boolean;
 };
 
 let chatConfigRequest: Promise<ChatConfig> | null = null;

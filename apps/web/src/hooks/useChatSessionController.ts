@@ -407,7 +407,7 @@ export function useChatSessionController() {
         location: location ?? undefined,
         page_size: 5,
         reasoning_effort: currentState.reasoningEffort,
-        disabled_tools: currentState.webFetchEnabled ? undefined : ["web_fetch"]
+        disabled_tools: currentState.webFetchEnabled ? undefined : ["web_search", "web_fetch"]
       });
       // The run is accepted by the server either way. If the user is now
       // looking at another session, do not hijack the view or attach its

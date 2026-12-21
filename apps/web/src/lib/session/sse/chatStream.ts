@@ -23,6 +23,7 @@ const TOOL_LABEL: Record<string, string> = {
   result_selection_tool: "结果筛选",
   list_skills: "查看技能列表",
   read_skill: "读取技能",
+  web_search: "网页搜索",
   web_fetch: "网页抓取"
 };
 

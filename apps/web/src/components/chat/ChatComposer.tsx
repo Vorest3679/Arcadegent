@@ -87,7 +87,13 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   const setWebFetchEnabled = useSessionStore((state) => state.setWebFetchEnabled);
   const chatConfig = useChatConfig();
   const chatConfigLoaded = chatConfig !== null;
-  const webFetchAvailable = chatConfig?.webFetchEnabled ?? false;
+  const webToolsAvailable = chatConfig?.webToolsEnabled ?? false;
+  const webToolsLabel =
+    chatConfig?.webSearchEnabled && chatConfig?.webFetchEnabled
+      ? "联网搜索与抓取"
+      : chatConfig?.webSearchEnabled
+        ? "网页搜索"
+        : "网页抓取";
   const thinkingEnabled = reasoningEffort !== "none";
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -261,14 +267,14 @@ export function ChatComposer({ busy, sending, onSubmit }: {
             <BrainOff className="size-5" aria-hidden="true" />
           )}
         </Button>
-        {chatConfigLoaded && webFetchAvailable ? (
+        {chatConfigLoaded && webToolsAvailable ? (
           <Button
             type="button"
             size="icon"
             variant={webFetchEnabled ? "secondary" : "ghost"}
-            aria-label="网页抓取"
+            aria-label={webToolsLabel}
             aria-pressed={webFetchEnabled}
-            title={webFetchEnabled ? "关闭网页抓取" : "开启网页抓取"}
+            title={webFetchEnabled ? `关闭${webToolsLabel}` : `开启${webToolsLabel}`}
             data-testid="web-fetch-toggle"
             className="size-11 shrink-0 rounded-xl"
             disabled={busy}
