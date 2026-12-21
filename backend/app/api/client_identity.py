@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import os
+from pathlib import Path
 import re
 import secrets
 
@@ -23,6 +25,36 @@ SAFE_IDENTIFIER_RE = re.compile(SAFE_IDENTIFIER_PATTERN)
 def is_safe_identifier(value: str | None) -> bool:
     """Return True when ``value`` matches the strict session/client id whitelist."""
     return isinstance(value, str) and bool(SAFE_IDENTIFIER_RE.fullmatch(value))
+
+
+def load_or_create_local_secret(path: Path) -> str:
+    """Load a persisted local dev signing secret, or atomically create one (0600).
+
+    Used only in local/dev environments with persistent session storage when
+    ``SESSION_TOKEN_SECRET`` is unset, so backend restarts do not rotate the
+    HMAC key and orphan existing browser sessions. Returns ``""`` on filesystem
+    errors so callers can fall back and log a warning.
+    """
+    try:
+        if path.is_symlink():
+            return ""
+        if path.exists():
+            existing = path.read_text(encoding="utf-8").strip()
+            return existing if len(existing) >= 32 else ""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        generated = secrets.token_hex(32)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            if path.is_symlink():
+                return ""
+            existing = path.read_text(encoding="utf-8").strip()
+            return existing if len(existing) >= 32 else ""
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(generated + "\n")
+        return generated
+    except OSError:
+        return ""
 
 
 class ClientIdentityManager:

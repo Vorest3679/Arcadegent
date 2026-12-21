@@ -126,7 +126,9 @@ def create_app() -> FastAPI:
 
     container = build_container(settings)
     is_dev_env = settings.env.strip().lower() in {"dev", "development", "local"}
-    if container.client_identity.ephemeral_secret and not is_dev_env:
+    if container.client_identity.ephemeral_secret and (
+        not is_dev_env or container.session_storage_backend == "supabase"
+    ):
         logger.warning(
             "SESSION_TOKEN_SECRET is not set; using an ephemeral process secret "
             "(client cookies will invalidate on restart)."

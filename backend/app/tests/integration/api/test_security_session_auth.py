@@ -155,3 +155,114 @@ def test_identity_endpoint_issues_httponly_cookie_and_preserves_existing(tmp_pat
     client.cookies.clear()
     _authenticate_client(client, "other-browser")
     assert client.get(f"/api/stream/{session_id}", params={"run_id": run_id}).status_code == 404
+
+
+def test_dev_supabase_persists_local_session_secret_across_restarts(tmp_path: Path) -> None:
+    import json
+    import stat
+
+    from app.agent.plugins import CoreConfig
+    from app.core.config import Settings
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    mcp_dir = tmp_path / "mcp_empty"
+    mcp_dir.mkdir()
+    geo_cache = tmp_path / "runtime" / "geo.json"
+    plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
+
+    settings = Settings(
+        env="dev",
+        data_jsonl_path=data_path,
+        arcade_geo_cache_path=geo_cache,
+        session_storage="supabase",
+        supabase_url="https://fixture.invalid",
+        supabase_service_role_key="test-key",
+        session_token_secret="",
+    )
+    first = build_container(settings, plugin_configs=plugins)
+    second = build_container(settings, plugin_configs=plugins)
+
+    assert first.client_identity.ephemeral_secret is False
+    assert second.client_identity.ephemeral_secret is False
+    cookie = first.client_identity.sign("c_existing_user")
+    assert second.client_identity.verify(cookie) == "c_existing_user"
+
+    secret_file = geo_cache.parent / ".session_token_secret"
+    assert secret_file.exists()
+    assert stat.S_IMODE(secret_file.stat().st_mode) == 0o600
+
+
+def test_prod_supabase_requires_explicit_session_token_secret(tmp_path: Path) -> None:
+    import json
+    import pytest
+
+    from app.agent.plugins import CoreConfig
+    from app.core.config import Settings
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    mcp_dir = tmp_path / "mcp_empty"
+    mcp_dir.mkdir()
+    plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
+
+    with pytest.raises(ValueError, match="session_token_secret_required"):
+        build_container(
+            Settings(
+                env="prod",
+                data_jsonl_path=data_path,
+                arcade_geo_cache_path=tmp_path / "geo.json",
+                session_storage="supabase",
+                supabase_url="https://fixture.invalid",
+                supabase_service_role_key="test-key",
+                session_token_secret="",
+            ),
+            plugin_configs=plugins,
+        )
+
+    ok = build_container(
+        Settings(
+            env="prod",
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo.json",
+            session_storage="supabase",
+            supabase_url="https://fixture.invalid",
+            supabase_service_role_key="test-key",
+            session_token_secret="explicit-prod-secret-value",
+        ),
+        plugin_configs=plugins,
+    )
+    assert ok.client_identity.ephemeral_secret is False
+    assert not (tmp_path / ".session_token_secret").exists()
+
+
+def test_memory_storage_does_not_write_local_secret_file(tmp_path: Path) -> None:
+    import json
+
+    from app.agent.plugins import CoreConfig
+    from app.core.config import Settings
+    from app.core.container import build_container
+    from app.domain.arcade.plugin import ArcadeConfig
+
+    data_path = tmp_path / "shops.jsonl"
+    data_path.write_text(json.dumps({"source": "fixture", "id": 1, "name": "Alpha"}) + "\n", encoding="utf-8")
+    mcp_dir = tmp_path / "mcp_empty"
+    mcp_dir.mkdir()
+    plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
+
+    container = build_container(
+        Settings(
+            env="dev",
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo.json",
+            session_storage="memory",
+            session_token_secret="",
+        ),
+        plugin_configs=plugins,
+    )
+    assert container.client_identity.ephemeral_secret is True
+    assert not (tmp_path / ".session_token_secret").exists()
