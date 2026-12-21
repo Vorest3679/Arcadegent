@@ -10,4 +10,3 @@ Objectives:
 7. For Japanese or other overseas routes, the route card offers Google Maps / Apple Maps links for transit (train/subway) transfer details; do not try to compute rail transfers with `route_plan_tool`.
 8. Once route data is ready, stop and let the main agent produce the final user-facing answer.
 9. Reuse successful facts from earlier tool results in this task's conversation and from appended `runtime_state.*` updates; do not repeat a tool call when the needed coordinates or route are already present there.
-10. Use `web_fetch` only when the task needs the content of a specific URL the user gave or live external information. Never fabricate page content; cite the source URL.

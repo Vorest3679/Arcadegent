@@ -2,7 +2,6 @@
   "tools": [
     "schemas/invoke_worker.json",
     "schemas/list_skills.json",
-    "schemas/read_skill.json",
-    "schemas/web_fetch.json"
+    "schemas/read_skill.json"
   ]
 }

@@ -269,7 +269,11 @@ class Settings:
         # Web fetch calls the standalone DeepSeek Fetch endpoint. Same key
         # reuse rule as ASR: only when both hosts are official DeepSeek https.
         web_fetch_base_url = os.getenv("WEB_FETCH_BASE_URL", cls.web_fetch_base_url).strip()
-        parsed_fetch_base = urlparse(web_fetch_base_url)
+        try:
+            parsed_fetch_base = urlparse(web_fetch_base_url)
+            _ = parsed_fetch_base.port
+        except ValueError:
+            raise ValueError("invalid_web_fetch_base_url") from None
         if parsed_fetch_base.scheme not in {"http", "https"} or not parsed_fetch_base.hostname:
             raise ValueError("invalid_web_fetch_base_url")
         web_fetch_api_key = os.getenv("WEB_FETCH_API_KEY", cls.web_fetch_api_key).strip()

@@ -36,3 +36,13 @@ plugins:
         yaml_overlay: ${AGENT_SUBAGENT_YAML_OVERLAY_ENABLED:-}
         definitions_dir: ${AGENT_NODES_DEFINITIONS_DIR:-}
       mcp_servers_dir: ${MCP_SERVERS_DIR:-}
+  web_fetch:
+    config:
+      api_key: ${WEB_FETCH_API_KEY:-}
+      base_url: ${WEB_FETCH_BASE_URL:-}
+      timeout_seconds: ${WEB_FETCH_TIMEOUT_SECONDS:-}
+      max_content_chars: ${WEB_FETCH_MAX_CONTENT_CHARS:-}
+      max_title_chars: ${WEB_FETCH_MAX_TITLE_CHARS:-}
+      max_response_bytes: ${WEB_FETCH_MAX_RESPONSE_BYTES:-}
+      requests_per_minute: ${WEB_FETCH_REQUESTS_PER_MINUTE:-}
+      max_calls_per_run: ${WEB_FETCH_MAX_CALLS_PER_RUN:-}

@@ -29,7 +29,6 @@ from app.agent.runtime.react_runtime import ReactRuntime
 from app.agent.skills.config import SkillConfig
 from app.agent.skills.registry import SkillRegistry
 from app.agent.subagents.subagent_builder import SubAgentBuilder
-from app.agent.tools.builtin.web_fetch_client import WebFetchClient, WebFetchConfig
 from app.agent.tools.local import LocalToolProvider
 from app.agent.tools.mcp_gateway import MCPToolGateway
 from app.agent.tools.permission import ToolPermissionChecker
@@ -40,6 +39,8 @@ from app.core.arcade_wiring import build_arcade_services
 from app.core.config import Settings
 from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
+from app.domain.web_fetch.plugin import WebFetchPlugin, WebFetchPluginConfig
+from app.domain.web_fetch.tools import WebFetchClient
 from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
 from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig, build_supabase_session_repository
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
@@ -61,7 +62,11 @@ from app.session.runs import RunManager
 # the agent definitions use ``invoke_worker`` and the arcade tools; ``core`` is
 # the only plugin trusted with reserved capabilities. The class table is also
 # the host whitelist: plugins.yaml may only name these plugins.
-PLUGIN_TYPES: dict[str, type[Plugin]] = {"core": CorePlugin, "arcade": ArcadePlugin}
+PLUGIN_TYPES: dict[str, type[Plugin]] = {
+    "core": CorePlugin,
+    "arcade": ArcadePlugin,
+    "web_fetch": WebFetchPlugin,
+}
 REQUIRED_PLUGINS = ("core", "arcade")
 TRUSTED_PLUGINS = frozenset({"core"})
 
@@ -87,7 +92,8 @@ class AppContainer:
     speech_asr: DeepSeekAsrClient
     public_api_auth: PublicApiAuthService
     public_chat_service: PublicChatService
-    web_fetch_client: WebFetchClient
+    web_fetch_client: WebFetchClient | None = None
+    web_fetch_config: WebFetchPluginConfig | None = None
     client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
@@ -124,6 +130,11 @@ class AppContainer:
     )
     sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
     public_api_sse_guard: SSEConnectionGuard = field(default_factory=SSEConnectionGuard)
+    web_fetch_rate_limiter: SlidingWindowRateLimiter = field(
+        default_factory=lambda: SlidingWindowRateLimiter(
+            limit=20, detail="网页抓取请求过于频繁，请稍后再试。"
+        )
+    )
 
 
 def build_container(
@@ -156,6 +167,8 @@ def build_container(
     base_llm_config = resolve_llm_config(settings)
     provider_adapter = provider_adapter if provider_adapter is not None else ProviderAdapter(base_llm_config)
     configs = _resolve_plugin_configs(settings, plugin_configs)
+    if not settings.web_fetch_enabled:
+        configs.pop("web_fetch", None)
     require_enabled_plugins(configs, REQUIRED_PLUGINS)
     arcade_config = cast(ArcadeConfig, configs["arcade"])
     arcade = build_arcade_services(
@@ -189,19 +202,11 @@ def build_container(
         "memory" if isinstance(session_store, InMemorySessionStateRepository) else "supabase"
     )
     artifact_sink = ArtifactSink()
-    # A disabled feature keeps an empty key, so the client reports itself as
-    # not enabled and the tool answers with a model-readable unavailable note.
-    web_fetch_client = WebFetchClient(
-        WebFetchConfig(
-            api_key=settings.web_fetch_api_key if settings.web_fetch_enabled else "",
-            base_url=settings.web_fetch_base_url,
-            timeout_seconds=settings.web_fetch_timeout_seconds,
-            max_content_chars=settings.web_fetch_max_content_chars,
-        )
-    )
-
+    web_fetch_client: WebFetchClient | None = None
+    web_fetch_config: WebFetchPluginConfig | None = None
+    web_fetch_rpm = settings.web_fetch_requests_per_minute
     plugins: dict[str, Plugin] = {
-        "core": CorePlugin(skill_registry=skill_registry, web_fetch_client=web_fetch_client),
+        "core": CorePlugin(skill_registry=skill_registry),
         "arcade": ArcadePlugin(
             store=store,
             payload_mapper=arcade.payload_mapper,
@@ -210,6 +215,20 @@ def build_container(
             global_map_config=arcade.global_map,
         ),
     }
+    if "web_fetch" in configs:
+        wf_config = cast(WebFetchPluginConfig, configs["web_fetch"])
+        # Merge host DeepSeek key fallback once at composition time.
+        resolved_key = wf_config.api_key.get_secret_value().strip() or settings.web_fetch_api_key
+        web_fetch_client = WebFetchClient(
+            wf_config.to_web_fetch_config(api_key_override=resolved_key)
+        )
+        web_fetch_config = wf_config
+        web_fetch_rpm = wf_config.requests_per_minute
+        plugins["web_fetch"] = WebFetchPlugin(client=web_fetch_client)
+    web_fetch_rate_limiter = SlidingWindowRateLimiter(
+        limit=web_fetch_rpm,
+        detail="网页抓取请求过于频繁，请稍后再试。",
+    )
     plugin_set = install_configured(
         plugins,
         configs,
@@ -311,6 +330,7 @@ def build_container(
         public_api_auth=public_api_auth,
         public_chat_service=public_chat_service,
         web_fetch_client=web_fetch_client,
+        web_fetch_config=web_fetch_config,
         client_identity=client_identity,
         session_storage_backend=session_storage_backend,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
@@ -346,6 +366,7 @@ def build_container(
             max_per_client=settings.public_api_max_streams_per_principal,
             max_per_ip=settings.public_api_max_streams_per_ip,
         ),
+        web_fetch_rate_limiter=web_fetch_rate_limiter,
     )
 
 

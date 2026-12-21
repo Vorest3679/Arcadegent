@@ -79,4 +79,6 @@ async def on_shutdown(container: AppContainer) -> None:
     # Stop accepting runs and let active ones record their cancelled state
     # before the process releases its resources; reuses a signal-started drain.
     unfinished = await container.run_manager.start_drain(SHUTDOWN_DRAIN_SECONDS)
+    if container.web_fetch_client is not None:
+        await container.web_fetch_client.aclose()
     logger.info("Arcadegent agent shutdown complete. unfinished_runs=%s", unfinished)
