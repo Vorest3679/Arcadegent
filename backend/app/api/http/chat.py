@@ -142,7 +142,7 @@ def _to_detail(state: AgentSessionState, *, container: AppContainer) -> ChatSess
 
 
 @router.get("/chat/config", response_model=ChatConfigResponse)
-def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatConfigResponse:
+async def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatConfigResponse:
     """Tell the browser which optional chat tools are configured server-side."""
     fetch_client = container.web_fetch_client
     search_client = container.web_search_client
@@ -153,7 +153,7 @@ def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatCon
 
 
 @router.post("/chat/identity", response_model=ChatIdentityResponse)
-def issue_chat_identity(
+async def issue_chat_identity(
     http_request: Request,
     response: Response,
     container: AppContainer = Depends(get_container),

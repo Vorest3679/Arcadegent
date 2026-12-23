@@ -82,7 +82,7 @@ def _source_ip(request: Request) -> str:
 
 
 @router.get("/speech/config", response_model=SpeechConfigDto)
-def get_speech_config(container: AppContainer = Depends(get_container)) -> SpeechConfigDto:
+async def get_speech_config(container: AppContainer = Depends(get_container)) -> SpeechConfigDto:
     """Tell the browser whether voice input is available."""
     return SpeechConfigDto(
         enabled=container.speech_asr.enabled,

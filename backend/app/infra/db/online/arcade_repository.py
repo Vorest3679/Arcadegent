@@ -270,6 +270,23 @@ class SupabaseArcadeRepository:
             lambda: self._list_regions(level="county", parent_code=city_code),
         )
 
+    def peek_cached_regions(
+        self,
+        kind: str,
+        param: str | None = None,
+    ) -> list[dict[str, Any]] | None:
+        """Return a deep-copied region list from cache if fresh, else None."""
+        if self._region_cache_ttl <= 0:
+            return None
+        normalized = param.strip().upper() if isinstance(param, str) and param.strip() and kind in {"province", "country_cities"} else param
+        cache_key = (kind, normalized)
+        now = self._clock()
+        with self._region_cache_lock:
+            cached = self._region_cache.get(cache_key)
+            if cached is not None and cached[0] > now:
+                return deepcopy(cached[1])
+        return None
+
     def _cached_regions(
         self,
         cache_key: tuple[str, str | None],
