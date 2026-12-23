@@ -18,7 +18,8 @@ from app.agent.llm.llm_config import LLMConfig
 from app.protocol.messages import ChatRequest
 
 BASE = Path(__file__).resolve().parent
-ROOT = BASE.parent
+EVAL_ROOT = BASE.parent
+ROOT = EVAL_ROOT.parent
 # Keep these in line with .env.example: a small output ceiling truncates tool-call
 # and worker responses with finish_reason=length.
 DEFAULT_MAX_OUTPUT_TOKENS = 32768
@@ -106,8 +107,25 @@ class Config:
         return bool(model.api_key and model.base_url and model.model)
 
 
+def default_env_file() -> Path:
+    """Prefer `evaluate/benchmark/.env`, falling back to legacy `evaluate/.env` if present."""
+    preferred = BASE / ".env"
+    if preferred.exists():
+        return preferred
+    legacy = EVAL_ROOT / ".env"
+    if legacy.exists():
+        return legacy
+    return preferred
+
+
 def path(value: str) -> Path:
-    return (BASE / value).resolve()
+    candidate = (BASE / value).resolve()
+    if candidate.exists():
+        return candidate
+    legacy = (EVAL_ROOT / value).resolve()
+    if legacy.exists():
+        return legacy
+    return candidate
 
 
 def number(values, key, default, *, integer=False, minimum=0):
@@ -157,8 +175,8 @@ def profile(values, prefix):
     )
 
 
-def load(env_file=BASE / ".env", models=None, cases_file=None, repeat=None) -> Config:
-    env_file = Path(env_file)
+def load(env_file=None, models=None, cases_file=None, repeat=None) -> Config:
+    env_file = Path(env_file) if env_file is not None else default_env_file()
     # No global environment mutation or interpolation of unrelated production variables.
     values = {k: v for k, v in dotenv_values(env_file, interpolate=False).items() if k.startswith("EVAL_") and v is not None} if env_file.exists() else {}
     values.update({k: v for k, v in os.environ.items() if k.startswith("EVAL_")})

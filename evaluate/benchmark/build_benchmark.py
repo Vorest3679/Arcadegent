@@ -1,6 +1,6 @@
 """Build the public development benchmark from curated, locally verified targets.
 
-Run with evaluate/.venv/bin/python -m evaluate.build_benchmark.
+Run with evaluate/.venv/bin/python -m evaluate.benchmark.build_benchmark.
 No network, invented coordinates, or generated shop records are involved.
 """
 from collections import Counter
@@ -10,11 +10,11 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data/local/arcades.geocoded.sample.jsonl"
 SHOPS = ROOT / "data/processed/bemanicn/arcade_shops.jsonl"
 TITLES = ROOT / "data/processed/bemanicn/arcade_titles.jsonl"
-OUT = ROOT / "evaluate/datasets/public"
+OUT = ROOT / "evaluate/benchmark/datasets/public"
 
 # Hand-authored language and targets; titles/addresses/IDs are audited below.
 TARGETS = [

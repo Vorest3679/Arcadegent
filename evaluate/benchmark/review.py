@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def export_review(directory):
-    from evaluate.online import read_rows
+    from evaluate.benchmark.online import read_rows
     rows = read_rows(directory / "attempts.jsonl")
     target = directory / "review-template.jsonl"
     with target.open("x", encoding="utf-8") as handle:
@@ -18,7 +18,7 @@ def export_review(directory):
 
 
 def import_review(directory, source):
-    from evaluate.online import Evidence, read_rows
+    from evaluate.benchmark.online import Evidence, read_rows
     attempts = {row["attempt_id"]: row for row in read_rows(directory / "attempts.jsonl")}
     reviews = read_rows(source)
     if not reviews:
@@ -88,7 +88,7 @@ def _model_cost_metrics(directory: Path) -> dict:
 
 
 def compare(baseline, candidate):
-    from evaluate.online import read_rows
+    from evaluate.benchmark.online import read_rows
     bm = json.loads((baseline / "manifest.json").read_text())
     cm = json.loads((candidate / "manifest.json").read_text())
     for field in ["data_sha256", "case_sha256", "map_mode"]:

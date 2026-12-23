@@ -8,10 +8,10 @@
 
 ```bash
 python -m pip install -e './backend[dev]'
-python -m evaluate init-env
+python -m evaluate.benchmark init-env
 ```
 
-`evaluate/.env` 已为本工作区创建，可直接编辑。首先填写：
+`evaluate/benchmark/.env`（同时向后兼容旧版 `evaluate/.env`）创建后可直接编辑。首先填写：
 
 本工作区另已准备好 `evaluate/.venv`，无需使用项目原来的 Python 3.9 环境；可先 `source evaluate/.venv/bin/activate`，或把下文 `python` 替换为 `evaluate/.venv/bin/python`。
 
@@ -31,9 +31,9 @@ shell 中已有的 `EVAL_*` 变量优先于此文件；其他生产变量不读�
 ## 2. 检查并运行
 
 ```bash
-python -m evaluate validate
-python -m evaluate compatibility
-python -m evaluate run
+python -m evaluate.benchmark validate
+python -m evaluate.benchmark compatibility
+python -m evaluate.benchmark run
 ```
 
 `validate` 不调用模型，展示脱敏计划与缺配置的 profile；缺配置返回退出码 2。`compatibility` 每个配置完整的 profile 最多发起两次真实请求，检查原生工具调用往返，要求回答使用工具返回的随机标记；它是基础兼容性探针，不代表全部工具能力通过。`run` 会产生真实 API 消耗，默认运行 3 个检索 smoke case。建议先完成兼容性探针再跑业务用例；业务运行本身也会保存协议失败。
@@ -68,18 +68,18 @@ EVAL_DEEPSEEK_MODEL=...
 其他 profile 使用相同前缀规则。价格、温度、鉴权头、额外参数也可设置成 `EVAL_KIMI_*` 等形式；这些字段不继承 default profile 的值。可只填一个模型，或用 CLI 选择子集：
 
 ```bash
-python -m evaluate run --models deepseek,kimi --cases datasets/public/benchmark.yaml --repeat 3
+python -m evaluate.benchmark run --models deepseek,kimi --cases datasets/public/benchmark.yaml --repeat 3
 ```
 
-所有数据/用例配置中的相对路径以 `evaluate/` 为基准；`--output`、`--run`、`--env-file` 的相对路径以当前目录为基准。
+所有数据/用例配置中的相对路径优先以 `evaluate/benchmark/` 为基准（若不存在则向后兼容以 `evaluate/` 为基准）；`--output`、`--run`、`--env-file` 的相对路径以当前目录为基准。
 
-v4 开发集包含 38 个真实本地数据 case：32 检索、4 导航、2 健壮性，含换城市多轮查询。使用时必须同时设置 `EVAL_CASES=datasets/public/benchmark.yaml` 和 `EVAL_DATA=../data/local/arcades.geocoded.sample.jsonl`。该数据有 3650 家门店，只有 15 家有坐标；距离比较仅限题目指定且有坐标的沪京门店，路线端点使用本地 GCJ02，浏览器定位使用 WGS84。其他城市不编造距离或实时营业状态。
+v4 开发集包含 38 个真实本地数据 case：32 检索、4 导航、2 健壮性，含换城市多轮查询。使用时必须同时设置 `EVAL_CASES=datasets/public/benchmark.yaml` 和 `EVAL_DATA=../../data/local/arcades.geocoded.sample.jsonl`（兼容旧值 `../data/local/arcades.geocoded.sample.jsonl`）。该数据有 3650 家门店，只有 15 家有坐标；距离比较仅限题目指定且有坐标的沪京门店，路线端点使用本地 GCJ02，浏览器定位使用 WGS84。其他城市不编造距离或实时营业状态。
 
-24 个主要目标覆盖广州、深圳、南京、济南、武汉、合肥、杭州、天水，另有 5 个沪京坐标目标。`benchmark.sources.json` 记录目标与数据 SHA256；运行 `evaluate/.venv/bin/python -m evaluate.build_benchmark` 会核对 processed 门店、机种名称与数量后重新生成。测试会检测来源文件或已生成用例漂移，数据更新时需要重新审核 oracle。
+24 个主要目标覆盖广州、深圳、南京、济南、武汉、合肥、杭州、天水，另有 5 个沪京坐标目标。`benchmark.sources.json` 记录目标与数据 SHA256；运行 `evaluate/.venv/bin/python -m evaluate.benchmark.build_benchmark` 会核对 processed 门店、机种名称与数量后重新生成。测试会检测来源文件或已生成用例漂移，数据更新时需要重新审核 oracle。
 
 旧版虚构商户与错误地标假设保留在 `benchmark-v3-synthetic.archive.yaml`，仅供解释历史报告，不用于新排名。`smoke.yaml` 仍配合合成 fixture 做契约检查。真实开发集也尚未经领域负责人审核，不能当私有 holdout；本地没有机种记录不代表现实中绝对没有该机种。每轮独立检查返回实体、排序、工具证据和 artifact 新鲜度，允许满足同一结果的不同查询路径，不再把某个精确 title 参数字符串当成唯一正确解。
 
-当前口语场景包括“天水有没有机厅玩的”、南京大风旧称与趣玩汇新称、宝安壹方城与龙华壹方天地消歧、只比较指定门店的“这里附近舞萌在哪”、跨城市切换，以及同名门店排除。修改正式开发集时编辑 `evaluate/build_benchmark.py` 中的问题和目标，再生成 YAML 和来源清单；不要只改 YAML 导致来源审核失效。
+当前口语场景包括“天水有没有机厅玩的”、南京大风旧称与趣玩汇新称、宝安壹方城与龙华壹方天地消歧、只比较指定门店的“这里附近舞萌在哪”、跨城市切换，以及同名门店排除。修改正式开发集时编辑 `evaluate/benchmark/build_benchmark.py` 中的问题和目标，再生成 YAML 和来源清单；不要只改 YAML 导致来源审核失效。
 
 新增用例时，优先写清楚可验证的业务约束，而不是把模型的唯一思考路径写死：
 

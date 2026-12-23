@@ -19,9 +19,9 @@ from xml.sax.saxutils import escape
 
 from app.agent.runtime.session_state import state_to_dict
 from app.protocol.messages import ChatRequest
-from evaluate.config import BASE, ROOT, ConfigError, load
-from evaluate.environment import Budget, BudgetExceeded, RecordedProvider, environment
-from evaluate.scoring import aggregate, grade_turn, usage, cost
+from evaluate.benchmark.config import BASE, EVAL_ROOT, ROOT, ConfigError, default_env_file, load
+from evaluate.benchmark.environment import Budget, BudgetExceeded, RecordedProvider, environment
+from evaluate.benchmark.scoring import aggregate, grade_turn, usage, cost
 
 
 FAILURE_EXPLANATIONS = {
@@ -682,9 +682,9 @@ async def compatibility(config, evidence):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Arcadegent 在线评测；密钥只从 evaluate/.env 或 EVAL_* 环境变量读取")
+    parser = argparse.ArgumentParser(description="Arcadegent AI 基准在线评测；密钥只从 evaluate/benchmark/.env（兼容 evaluate/.env）或 EVAL_* 环境变量读取")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("init-env", help="创建 evaluate/.env，不覆盖现有文件")
+    sub.add_parser("init-env", help="创建 evaluate/benchmark/.env，不覆盖现有文件")
     review = sub.add_parser("review", help="导出/导入人工质量复核，不覆盖自动记录")
     review.add_argument("action", choices=["export", "import"])
     review.add_argument("--run", type=Path, required=True)
@@ -694,7 +694,7 @@ def main(argv=None):
     comparison.add_argument("--candidate", type=Path, required=True)
     for name in ["validate", "run", "compatibility", "grade"]:
         cmd = sub.add_parser(name)
-        cmd.add_argument("--env-file", type=Path, default=BASE / ".env")
+        cmd.add_argument("--env-file", type=Path, default=default_env_file())
         cmd.add_argument("--models")
         cmd.add_argument("--cases")
         cmd.add_argument("--repeat", type=int)
@@ -705,8 +705,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "init-env":
         target = BASE / ".env"
+        legacy = EVAL_ROOT / ".env"
         if target.exists():
             print(f"已存在，保留原内容：{target}")
+        elif legacy.exists():
+            print(f"已存在旧版配置，保留原内容：{legacy}")
         else:
             target.write_text((BASE / ".env.example").read_text(), encoding="utf-8")
             target.chmod(0o600)
@@ -714,7 +717,7 @@ def main(argv=None):
         return 0
     try:
         if args.command == "review":
-            from evaluate.review import export_review, import_review
+            from evaluate.benchmark.review import export_review, import_review
             if args.action == "export":
                 print(export_review(args.run.resolve()))
             elif args.file:
@@ -723,13 +726,13 @@ def main(argv=None):
                 raise ConfigError("review import requires --file")
             return 0
         if args.command == "compare":
-            from evaluate.review import compare
+            from evaluate.benchmark.review import compare
             print(json.dumps(compare(args.baseline.resolve(), args.candidate.resolve()), ensure_ascii=False, indent=2))
             return 0
         config = load(args.env_file, args.models, args.cases, args.repeat)
         logging.disable(logging.CRITICAL)  # reports contain redacted evidence, not provider request logs
         if args.command == "validate":
-            print(json.dumps(Evidence(BASE, config.values).clean(plan(config)), ensure_ascii=False, indent=2))
+            print(json.dumps(Evidence(EVAL_ROOT, config.values).clean(plan(config)), ensure_ascii=False, indent=2))
             return 0 if all(config.ready(m) for m in config.models.values()) and (config.judge is None or config.ready(config.judge)) else 2
         if args.command == "grade":
             if config.judge is None or not config.ready(config.judge):
@@ -748,7 +751,7 @@ def main(argv=None):
             asyncio.run(regrade())
             graded = [row for row in rows if row.get("snapshots")]
             return 0 if graded and all(row.get("quality_pass") is not None for row in graded) else 1
-        directory = (args.output or BASE / "reports" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8])).resolve()
+        directory = (args.output or EVAL_ROOT / "reports" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8])).resolve()
         directory.mkdir(parents=True, exist_ok=False)
         evidence = Evidence(directory, config.values)
         manifest = plan(config)
@@ -758,7 +761,7 @@ def main(argv=None):
                         currency=config.values.get("EVAL_CURRENCY", "unspecified"),
                         pricing={k: v for k, v in config.values.items() if k.endswith("_PRICE")},
                         code_sha256={str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-                                     for folder in [ROOT / "backend/app", BASE]
+                                     for folder in [ROOT / "backend/app", EVAL_ROOT]
                                      for p in sorted(folder.rglob("*")) if p.is_file() and p.suffix in {".py", ".yaml", ".json", ".md"}
                                      and not any(part in {"reports", ".venv", "__pycache__", "private"} for part in p.parts)})
         evidence.json("manifest.json", manifest)

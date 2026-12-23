@@ -7,11 +7,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from evaluate.config import Case, load, Turn
-from evaluate.environment import Budget, RecordedProvider
-from evaluate.online import Evidence, run, compatibility, judge, plan, report
-from evaluate.review import export_review, import_review, compare
-from evaluate.scoring import aggregate, cost, grade_turn, usage
+from evaluate.benchmark.config import Case, load, Turn
+from evaluate.benchmark.environment import Budget, RecordedProvider
+from evaluate.benchmark.online import Evidence, run, compatibility, judge, plan, report
+from evaluate.benchmark.review import export_review, import_review, compare
+from evaluate.benchmark.scoring import aggregate, cost, grade_turn, usage
 
 
 def config(tmp_path, monkeypatch, extra=""):
@@ -133,7 +133,7 @@ def test_defaults_match_the_template_output_and_attempt_limits(tmp_path, monkeyp
     assert cfg.model_concurrency == 0
     assert plan(cfg)["max_model_concurrency"] == 1
     template = {line.split("=", 1)[0]: line.split("=", 1)[1]
-                for line in (Path(__file__).resolve().parents[1] / ".env.example").read_text().splitlines()
+                for line in (Path(__file__).resolve().parents[1] / "benchmark" / ".env.example").read_text().splitlines()
                 if line and not line.startswith("#") and "=" in line}
     assert template["EVAL_MAX_OUTPUT_TOKENS"] == "32768"
     assert template["EVAL_ATTEMPT_TIMEOUT_S"] == "300"
@@ -420,7 +420,7 @@ def test_route_oracle_reads_the_current_content_only_tool_turn():
 
 
 def test_review_model_cost_metrics_handles_malformed_usage_and_clamps_hit_rate(tmp_path):
-    from evaluate.review import _model_cost_metrics
+    from evaluate.benchmark.review import _model_cost_metrics
 
     (tmp_path / "model-cost-summary.json").write_text(
         json.dumps(
@@ -481,7 +481,7 @@ def test_benchmark_has_broad_city_and_landmark_coverage(tmp_path, monkeypatch):
 
 @pytest.mark.private_data
 def test_benchmark_matches_verified_local_sources():
-    from evaluate.build_benchmark import build, OUT
+    from evaluate.benchmark.build_benchmark import build, OUT
     import yaml
     cases, manifest = build()
     assert yaml.safe_load((OUT / "benchmark.yaml").read_text()) == cases
@@ -490,7 +490,7 @@ def test_benchmark_matches_verified_local_sources():
 
 @pytest.mark.private_data
 def test_real_benchmark_targets_are_retrievable_by_production_store():
-    from evaluate.build_benchmark import DATA, build
+    from evaluate.benchmark.build_benchmark import DATA, build
     from app.infra.db.local import LocalArcadeStore
     _, manifest = build()
     store = LocalArcadeStore.from_jsonl(DATA)
@@ -519,7 +519,7 @@ def test_empty_clarification_does_not_require_a_fake_query_artifact():
 
 
 def test_judge_evidence_removes_recursive_raw_and_model_history():
-    from evaluate.online import judge_evidence
+    from evaluate.benchmark.online import judge_evidence
     result = judge_evidence({"case": {}, "snapshots": [{"evidence_id": "e1", "state": {"turns": [
         {"role": "assistant", "content": "private reasoning"},
         {"role": "tool", "name": "db_query_tool", "payload": {"status": "completed", "result": {
@@ -545,7 +545,7 @@ def test_judge_has_independent_output_budget(tmp_path, monkeypatch):
 @pytest.mark.parametrize("entry", ["stream", "complete"])
 def test_streamed_calls_share_budget_and_evidence_with_complete(tmp_path, monkeypatch, entry):
     from dataclasses import replace
-    from evaluate.environment import BudgetExceeded
+    from evaluate.benchmark.environment import BudgetExceeded
 
     cfg = config(tmp_path, monkeypatch, "EVAL_LLM_STREAM=true\n")
     body = ('data: {"id":"c","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],'
