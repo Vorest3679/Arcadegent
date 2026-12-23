@@ -83,4 +83,8 @@ async def on_shutdown(container: AppContainer) -> None:
         await container.web_fetch_client.aclose()
     if container.web_search_client is not None:
         await container.web_search_client.aclose()
+    for resource in (container.store, container.session_store):
+        aclose = getattr(resource, "aclose", None)
+        if callable(aclose):
+            await aclose()
     logger.info("Arcadegent agent shutdown complete. unfinished_runs=%s", unfinished)

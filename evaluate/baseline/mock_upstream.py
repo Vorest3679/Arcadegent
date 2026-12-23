@@ -200,6 +200,36 @@ async def rpc_list_regions(request: Request) -> list[dict[str, Any]]:
     return [{"code": "310106000000", "name": "静安区", "count": 32}]
 
 
+@app.post("/rest/v1/rpc/arcadegent_list_session_summaries")
+async def rpc_list_session_summaries(request: Request) -> list[dict[str, Any]]:
+    await _sleep_db()
+    body = await request.json()
+    cid = body.get("p_client_id")
+    limit = max(1, min(200, int(body.get("p_limit") or 50)))
+    rows = [r for r in _sessions.values() if r.get("client_id") == cid]
+    rows.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
+    return [{**r, "pinned_at": _pins.get(r["session_id"])} for r in rows[:limit]]
+
+
+@app.post("/rest/v1/rpc/arcadegent_set_session_pinned")
+async def rpc_set_session_pinned(request: Request) -> list[dict[str, Any]]:
+    await _sleep_db()
+    body = await request.json()
+    sid = str(body.get("p_session_id") or "")
+    cid = body.get("p_client_id")
+    pinned = bool(body.get("p_pinned"))
+    row = _sessions.get(sid)
+    if row is None or row.get("client_id") != cid:
+        return []
+    if pinned:
+        pinned_at = _now_iso()
+        _pins[sid] = pinned_at
+    else:
+        _pins.pop(sid, None)
+        pinned_at = None
+    return [{**row, "pinned_at": pinned_at}]
+
+
 def _parse_eq(val: str | None) -> str | None:
     if not val or not val.startswith("eq."):
         return None

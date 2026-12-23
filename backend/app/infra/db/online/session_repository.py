@@ -1,9 +1,9 @@
-"""Supabase-backed session repository using PostgREST table endpoints."""
+"""Supabase-backed session repository using PostgREST table and RPC endpoints."""
 
 from __future__ import annotations
 
+import asyncio
 from copy import deepcopy
-from datetime import datetime, timezone
 import re
 from typing import Any
 from urllib.parse import quote
@@ -27,10 +27,6 @@ from app.services.chat.chat_session_mapper import ChatSessionMapper
 from app.services.chat.chat_session_summary import summary_record_from_state
 
 
-_SUMMARY_COLUMNS = (
-    "session_id,client_id,intent,status,title,preview,visible_turn_count,artifact_shops,"
-    "created_at,updated_at"
-)
 _SAFE_POSTGREST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -51,11 +47,6 @@ def _encode_postgrest_in(values: list[str]) -> str | None:
     return f"in.({','.join(encoded)})"
 
 
-def _utc_now_iso() -> str:
-    """Pin timestamp, ISO 8601 UTC with microseconds."""
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def _parse_artifact_shops(raw: Any) -> list[ChatSessionArtifactShopRecord]:
     """Parse the compact search index stored on a summary row."""
     if not isinstance(raw, list):
@@ -74,7 +65,7 @@ def _parse_artifact_shops(raw: Any) -> list[ChatSessionArtifactShopRecord]:
 
 
 class SupabaseSessionStateRepository:
-    """Persist chat sessions to the Supabase `chat_sessions` table."""
+    """Persist chat sessions to the Supabase `chat_sessions` table and 1-RTT RPCs."""
 
     def __init__(
         self,
@@ -89,13 +80,31 @@ class SupabaseSessionStateRepository:
             raise ValueError("supabase_key_required")
         self._base_url = base_url
         self._key = config.key
-        self._client = client or httpx.Client(timeout=config.timeout_seconds)
+        self._timeout = config.timeout_seconds
+        self._limits = httpx.Limits(max_connections=100, max_keepalive_connections=50)
+        self._client = client or httpx.Client(timeout=self._timeout, limits=self._limits)
+        self._async_client: httpx.AsyncClient | None = None
+        self._async_client_loop: asyncio.AbstractEventLoop | None = None
+
+    def _get_async_client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        if (
+            self._async_client is None
+            or self._async_client.is_closed
+            or self._async_client_loop is not loop
+        ):
+            self._async_client = httpx.AsyncClient(timeout=self._timeout, limits=self._limits)
+            self._async_client_loop = loop
+        return self._async_client
+
+    async def aclose(self) -> None:
+        if self._async_client is not None and not self._async_client.is_closed:
+            await self._async_client.aclose()
+        self._async_client = None
+        self._async_client_loop = None
 
     def health(self) -> dict[str, Any]:
-        response = self._http_get(
-            "/chat_sessions",
-            params={"select": "count()"},
-        )
+        response = self._http_get("/chat_sessions", params={"select": "count()"})
         payload = response.json()
         count = 0
         if isinstance(payload, list) and payload and isinstance(payload[0], dict):
@@ -106,7 +115,6 @@ class SupabaseSessionStateRepository:
         existing = self._fetch_by_id(session_id)
         if existing is not None:
             return deepcopy(existing)
-
         self._http_post(
             "/chat_sessions",
             payload=ChatSessionCreateDto(session_id=session_id).model_dump(mode="json"),
@@ -125,11 +133,35 @@ class SupabaseSessionStateRepository:
         if not client_id:
             return None
         state = self._fetch_by_id(session_id)
-        if state is None:
-            return None
-        if not client_can_access(state.client_id, client_id):
+        if state is None or not client_can_access(state.client_id, client_id):
             return None
         return deepcopy(state)
+
+    async def aget_session(self, session_id: str, *, client_id: str) -> AgentSessionState | None:
+        """Async read of one session with strict client-scope access control."""
+        if not client_id:
+            return None
+        state = await self._afetch_by_id(session_id)
+        if state is None or not client_can_access(state.client_id, client_id):
+            return None
+        return deepcopy(state)
+
+    async def averify_session_owner(self, session_id: str, *, client_id: str) -> bool:
+        """Async lightweight ownership check selecting only session_id and client_id."""
+        if not client_id:
+            return False
+        response = await self._ahttp_get(
+            "/chat_sessions",
+            params={
+                "select": "session_id,client_id",
+                "session_id": _encode_postgrest_eq(session_id),
+                "limit": "1",
+            },
+        )
+        rows = response.json()
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            return False
+        return client_can_access(rows[0].get("client_id"), client_id)
 
     def get_session_for_display(
         self, session_id: str, *, client_id: str
@@ -139,11 +171,22 @@ class SupabaseSessionStateRepository:
             return None
         response = self._http_get(
             "/chat_session_details",
-            params={
-                "select": "*",
-                "session_id": _encode_postgrest_eq(session_id),
-                "limit": "1",
-            },
+            params={"select": "*", "session_id": _encode_postgrest_eq(session_id), "limit": "1"},
+        )
+        states = self._parse_state_list(response.json())
+        if not states or not client_can_access(states[0].client_id, client_id):
+            return None
+        return states[0]
+
+    async def aget_session_for_display(
+        self, session_id: str, *, client_id: str
+    ) -> AgentSessionState | None:
+        """Async read of one session from the slim `chat_session_details` view."""
+        if not client_id:
+            return None
+        response = await self._ahttp_get(
+            "/chat_session_details",
+            params={"select": "*", "session_id": _encode_postgrest_eq(session_id), "limit": "1"},
         )
         states = self._parse_state_list(response.json())
         if not states or not client_can_access(states[0].client_id, client_id):
@@ -151,101 +194,94 @@ class SupabaseSessionStateRepository:
         return states[0]
 
     def list_session_summaries(
-        self,
-        *,
-        limit: int = 50,
-        client_id: str,
+        self, *, limit: int = 50, client_id: str
     ) -> list[ChatSessionSummaryRecord]:
-        """History list from the summary columns; `turns` is not transferred."""
+        """History list via 1-RTT `arcadegent_list_session_summaries` RPC."""
         if not client_id:
             return []
         safe_limit = max(1, min(limit, 200))
-        params: dict[str, str] = {
-            "select": _SUMMARY_COLUMNS,
-            "order": "updated_at.desc",
-            "limit": str(safe_limit),
-            "client_id": _encode_postgrest_eq(client_id),
-        }
-        rows = self._http_get("/chat_sessions", params=params).json()
-        if not isinstance(rows, list):
-            raise RuntimeError("supabase_session_invalid_response")
-        rows = [
-            row
-            for row in rows
-            if isinstance(row, dict) and client_matches_list_scope(row.get("client_id"), client_id)
-        ]
-        pinned_by_id = self._fetch_pinned_at([row["session_id"] for row in rows])
-        # Rows saved before the summary columns existed: summarize them from turns.
+        rpc_rows = self._rpc(
+            "arcadegent_list_session_summaries",
+            {"p_client_id": client_id, "p_limit": safe_limit},
+        )
+        rows = self._filter_summary_rows(rpc_rows, client_id=client_id)
         legacy_ids = [row["session_id"] for row in rows if row.get("title") is None]
         legacy: dict[str, ChatSessionSummaryRecord] = {}
         in_filter = _encode_postgrest_in(legacy_ids) if legacy_ids else None
         if in_filter is not None:
-            response = self._http_get(
-                "/chat_sessions",
-                params={"select": "*", "session_id": in_filter},
-            )
+            pins = {r["session_id"]: str(r["pinned_at"]) for r in rows if r.get("pinned_at")}
+            response = self._http_get("/chat_sessions", params={"select": "*", "session_id": in_filter})
             for state in self._parse_state_list(response.json()):
                 legacy[state.session_id] = summary_record_from_state(state).model_copy(
-                    update={"pinned_at": pinned_by_id.get(state.session_id)}
+                    update={"pinned_at": pins.get(state.session_id)}
                 )
-        summaries: list[ChatSessionSummaryRecord] = []
-        for row in rows:
-            if row["session_id"] in legacy:
-                summaries.append(legacy[row["session_id"]])
-            elif row.get("title") is not None:
-                summaries.append(
-                    ChatSessionSummaryRecord(
-                        session_id=row["session_id"],
-                        client_id=row.get("client_id"),
-                        intent=row.get("intent") or "search",
-                        status=row.get("status") or "idle",
-                        title=row["title"],
-                        preview=row.get("preview"),
-                        turn_count=int(row.get("visible_turn_count") or 0),
-                        artifact_shops=_parse_artifact_shops(row.get("artifact_shops")),
-                        created_at=row["created_at"],
-                        updated_at=row["updated_at"],
-                        pinned_at=pinned_by_id.get(row["session_id"]),
-                    )
+        return self._assemble_summaries(rows, legacy=legacy)
+
+    async def alist_session_summaries(
+        self, *, limit: int = 50, client_id: str
+    ) -> list[ChatSessionSummaryRecord]:
+        """Async history list via 1-RTT `arcadegent_list_session_summaries` RPC."""
+        if not client_id:
+            return []
+        safe_limit = max(1, min(limit, 200))
+        rpc_rows = await self._arun_rpc(
+            "arcadegent_list_session_summaries",
+            {"p_client_id": client_id, "p_limit": safe_limit},
+        )
+        rows = self._filter_summary_rows(rpc_rows, client_id=client_id)
+        legacy_ids = [row["session_id"] for row in rows if row.get("title") is None]
+        legacy: dict[str, ChatSessionSummaryRecord] = {}
+        in_filter = _encode_postgrest_in(legacy_ids) if legacy_ids else None
+        if in_filter is not None:
+            pins = {r["session_id"]: str(r["pinned_at"]) for r in rows if r.get("pinned_at")}
+            response = await self._ahttp_get("/chat_sessions", params={"select": "*", "session_id": in_filter})
+            for state in self._parse_state_list(response.json()):
+                legacy[state.session_id] = summary_record_from_state(state).model_copy(
+                    update={"pinned_at": pins.get(state.session_id)}
                 )
-        return summaries
+        return self._assemble_summaries(rows, legacy=legacy)
 
     def set_session_pinned(
         self, session_id: str, *, pinned: bool, client_id: str
     ) -> ChatSessionSummaryRecord | None:
-        """Pin/unpin in `chat_session_pins`; never touches `chat_sessions.updated_at`."""
+        """Pin/unpin via 1-RTT `arcadegent_set_session_pinned` RPC."""
         if not client_id:
             return None
-        ownership = self._http_get(
-            "/chat_sessions",
-            params={
-                "select": "session_id,client_id",
-                "session_id": _encode_postgrest_eq(session_id),
-                "limit": "1",
-            },
+        rpc_rows = self._rpc(
+            "arcadegent_set_session_pinned",
+            {"p_session_id": session_id, "p_client_id": client_id, "p_pinned": pinned},
         )
-        rows = ownership.json()
-        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        row = self._extract_owned_pin_row(rpc_rows, client_id=client_id)
+        if row is None:
             return None
-        if not client_can_access(rows[0].get("client_id"), client_id):
-            return None
+        pin_val = str(row["pinned_at"]) if row.get("pinned_at") else None
+        if row.get("title") is None:
+            state = self._fetch_by_id(session_id)
+            return None if state is None else summary_record_from_state(state).model_copy(update={"pinned_at": pin_val})
+        return self._summary_from_row(row, pinned_at=pin_val)
 
-        pinned_at = _utc_now_iso() if pinned else None
-        if pinned:
-            self._http_post(
-                "/chat_session_pins",
-                payload={"session_id": session_id, "pinned_at": pinned_at},
-                params={"on_conflict": "session_id"},
-                prefer="resolution=merge-duplicates,return=minimal",
-            )
-        else:
-            self._http_delete(f"/chat_session_pins?session_id={_encode_postgrest_eq(session_id)}")
-        return self._fetch_summary(session_id, pinned_at=pinned_at)
+    async def aset_session_pinned(
+        self, session_id: str, *, pinned: bool, client_id: str
+    ) -> ChatSessionSummaryRecord | None:
+        """Async pin/unpin via 1-RTT `arcadegent_set_session_pinned` RPC."""
+        if not client_id:
+            return None
+        rpc_rows = await self._arun_rpc(
+            "arcadegent_set_session_pinned",
+            {"p_session_id": session_id, "p_client_id": client_id, "p_pinned": pinned},
+        )
+        row = self._extract_owned_pin_row(rpc_rows, client_id=client_id)
+        if row is None:
+            return None
+        pin_val = str(row["pinned_at"]) if row.get("pinned_at") else None
+        if row.get("title") is None:
+            state = await self._afetch_by_id(session_id)
+            return None if state is None else summary_record_from_state(state).model_copy(update={"pinned_at": pin_val})
+        return self._summary_from_row(row, pinned_at=pin_val)
 
     def delete_session(self, session_id: str, *, client_id: str) -> bool:
         if not client_id:
             return False
-        # Ownership check on the two columns it needs, not the whole row.
         response = self._http_get(
             "/chat_sessions",
             params={
@@ -271,57 +307,42 @@ class SupabaseSessionStateRepository:
             prefer="resolution=merge-duplicates,return=minimal",
         )
 
-    def _fetch_by_id(self, session_id: str) -> AgentSessionState | None:
-        response = self._http_get(
-            "/chat_sessions",
-            params={
-                "select": "*",
-                "session_id": f"eq.{quote(session_id, safe='')}",
-                "limit": "1",
-            },
-        )
-        states = self._parse_state_list(response.json())
-        return states[0] if states else None
-
-    def _fetch_pinned_at(self, session_ids: list[str]) -> dict[str, str]:
-        """Pinned timestamps for the listed sessions, keyed by session id."""
-        in_filter = _encode_postgrest_in(session_ids)
-        if in_filter is None:
-            return {}
-        response = self._http_get(
-            "/chat_session_pins",
-            params={"select": "session_id,pinned_at", "session_id": in_filter},
-        )
-        payload = response.json()
+    @staticmethod
+    def _filter_summary_rows(payload: Any, *, client_id: str) -> list[dict[str, Any]]:
         if not isinstance(payload, list):
             raise RuntimeError("supabase_session_invalid_response")
-        pins: dict[str, str] = {}
-        for row in payload:
-            if isinstance(row, dict) and isinstance(row.get("session_id"), str) and row.get("pinned_at"):
-                pins[row["session_id"]] = str(row["pinned_at"])
-        return pins
+        return [
+            row
+            for row in payload
+            if isinstance(row, dict) and client_matches_list_scope(row.get("client_id"), client_id)
+        ]
 
-    def _fetch_summary(
-        self, session_id: str, *, pinned_at: str | None
-    ) -> ChatSessionSummaryRecord | None:
-        response = self._http_get(
-            "/chat_sessions",
-            params={
-                "select": _SUMMARY_COLUMNS,
-                "session_id": f"eq.{quote(session_id, safe='')}",
-                "limit": "1",
-            },
-        )
-        rows = response.json()
-        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+    @staticmethod
+    def _extract_owned_pin_row(payload: Any, *, client_id: str) -> dict[str, Any] | None:
+        if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict):
             return None
-        row = rows[0]
-        if row.get("title") is None:
-            # A legacy row: its summary columns were never backfilled.
-            state = self._fetch_by_id(session_id)
-            if state is None:
-                return None
-            return summary_record_from_state(state).model_copy(update={"pinned_at": pinned_at})
+        row = payload[0]
+        return row if client_can_access(row.get("client_id"), client_id) else None
+
+    @classmethod
+    def _assemble_summaries(
+        cls,
+        rows: list[dict[str, Any]],
+        *,
+        legacy: dict[str, ChatSessionSummaryRecord],
+    ) -> list[ChatSessionSummaryRecord]:
+        summaries: list[ChatSessionSummaryRecord] = []
+        for row in rows:
+            sid = row["session_id"]
+            if sid in legacy:
+                summaries.append(legacy[sid])
+            elif row.get("title") is not None:
+                pin_val = str(row["pinned_at"]) if row.get("pinned_at") else None
+                summaries.append(cls._summary_from_row(row, pinned_at=pin_val))
+        return summaries
+
+    @staticmethod
+    def _summary_from_row(row: dict[str, Any], *, pinned_at: str | None) -> ChatSessionSummaryRecord:
         return ChatSessionSummaryRecord(
             session_id=row["session_id"],
             client_id=row.get("client_id"),
@@ -335,6 +356,22 @@ class SupabaseSessionStateRepository:
             updated_at=row["updated_at"],
             pinned_at=pinned_at,
         )
+
+    def _fetch_by_id(self, session_id: str) -> AgentSessionState | None:
+        response = self._http_get(
+            "/chat_sessions",
+            params={"select": "*", "session_id": _encode_postgrest_eq(session_id), "limit": "1"},
+        )
+        states = self._parse_state_list(response.json())
+        return states[0] if states else None
+
+    async def _afetch_by_id(self, session_id: str) -> AgentSessionState | None:
+        response = await self._ahttp_get(
+            "/chat_sessions",
+            params={"select": "*", "session_id": _encode_postgrest_eq(session_id), "limit": "1"},
+        )
+        states = self._parse_state_list(response.json())
+        return states[0] if states else None
 
     def _parse_state_list(self, payload: Any) -> list[AgentSessionState]:
         if not isinstance(payload, list):
@@ -391,6 +428,30 @@ class SupabaseSessionStateRepository:
         )
         self._raise_for_status("DELETE", path, response)
         return response
+
+    def _rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        response = self._http_post(f"/rpc/{function_name}", payload=payload)
+        return response.json() if response.content else None
+
+    async def _ahttp_get(self, path: str, params: dict[str, str] | None = None) -> httpx.Response:
+        client = self._get_async_client()
+        response = await client.get(
+            f"{self._base_url}/rest/v1{path}",
+            headers=self._headers(),
+            params=params,
+        )
+        self._raise_for_status("GET", path, response)
+        return response
+
+    async def _arun_rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        client = self._get_async_client()
+        response = await client.post(
+            f"{self._base_url}/rest/v1/rpc/{function_name}",
+            headers=self._headers(),
+            json=payload,
+        )
+        self._raise_for_status("POST", f"/rpc/{function_name}", response)
+        return response.json() if response.content else None
 
     @staticmethod
     def _raise_for_status(method: str, path: str, response: httpx.Response) -> None:

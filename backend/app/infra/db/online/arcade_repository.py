@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from copy import deepcopy
+import json
 import threading
 import time
 from typing import Any, Literal
@@ -81,11 +83,32 @@ class SupabaseArcadeRepository:
             raise ValueError("supabase_key_required")
         self._base_url = base_url
         self._key = config.key
-        self._client = client or httpx.Client(timeout=config.timeout_seconds)
+        self._timeout = config.timeout_seconds
+        self._limits = httpx.Limits(max_connections=100, max_keepalive_connections=50)
+        self._client = client or httpx.Client(timeout=self._timeout, limits=self._limits)
+        self._async_client: httpx.AsyncClient | None = None
+        self._async_client_loop: asyncio.AbstractEventLoop | None = None
         self._region_cache_ttl = max(0.0, float(config.region_cache_ttl_seconds))
         self._clock = clock
         self._region_cache_lock = threading.Lock()
         self._region_cache: dict[tuple[str, str | None], tuple[float, list[dict[str, Any]]]] = {}
+
+    def _get_async_client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        if (
+            self._async_client is None
+            or self._async_client.is_closed
+            or self._async_client_loop is not loop
+        ):
+            self._async_client = httpx.AsyncClient(timeout=self._timeout, limits=self._limits)
+            self._async_client_loop = loop
+        return self._async_client
+
+    async def aclose(self) -> None:
+        if self._async_client is not None and not self._async_client.is_closed:
+            await self._async_client.aclose()
+        self._async_client = None
+        self._async_client_loop = None
 
     def health(self) -> dict[str, Any]:
         payload = self._rpc("arcadegent_data_health", {})
@@ -93,6 +116,100 @@ class SupabaseArcadeRepository:
             raise RuntimeError("supabase_rpc_invalid_response:arcadegent_data_health")
         payload.setdefault("backend", "supabase")
         return payload
+
+    @staticmethod
+    def _build_search_shops_payload(
+        *,
+        keyword: str | None,
+        province_code: str | None,
+        city_code: str | None,
+        county_code: str | None,
+        has_arcades: bool | None,
+        page: int,
+        page_size: int,
+        country_code: str | None,
+        shop_name: str | None,
+        title_name: str | None,
+        province_name: str | None,
+        city_name: str | None,
+        county_name: str | None,
+        sort_by: str,
+        sort_order: Literal["asc", "desc"] | str,
+        sort_title_name: str | None,
+        origin_lng: float | None,
+        origin_lat: float | None,
+        origin_coord_system: str | None,
+    ) -> dict[str, Any]:
+        rpc_payload: dict[str, Any] = {
+            "p_keyword": keyword,
+            "p_province_code": province_code,
+            "p_city_code": city_code,
+            "p_county_code": county_code,
+            "p_province_name": province_name,
+            "p_city_name": city_name,
+            "p_county_name": county_name,
+            "p_has_arcades": has_arcades,
+            "p_page": page,
+            "p_page_size": page_size,
+            "p_sort_by": sort_by,
+            "p_sort_order": sort_order,
+            "p_sort_title_name": sort_title_name,
+            "p_origin_lng": origin_lng,
+            "p_origin_lat": origin_lat,
+            "p_origin_coord_system": origin_coord_system,
+        }
+        if country_code is not None and country_code.strip():
+            rpc_payload["p_country_code"] = country_code.strip().upper()
+        if shop_name is not None and shop_name.strip():
+            rpc_payload["p_shop_name"] = shop_name
+        if title_name is not None and title_name.strip():
+            rpc_payload["p_title_name"] = title_name
+        return rpc_payload
+
+    @staticmethod
+    def _build_search_shops_fallback_payload(
+        rpc_payload: dict[str, Any],
+        exc: _SupabaseRpcError,
+        *,
+        keyword: str | None,
+        shop_name: str | None,
+        title_name: str | None,
+    ) -> dict[str, Any]:
+        if not _is_missing_rpc_signature_error(exc):
+            raise exc
+        if "p_country_code" in rpc_payload:
+            raise RuntimeError(
+                "supabase_rpc_country_filter_unsupported:arcadegent_search_shops:"
+                "apply migration 20261204_000001_global_regions_and_titles.sql"
+            ) from exc
+        if "p_shop_name" not in rpc_payload and "p_title_name" not in rpc_payload:
+            raise exc
+        fallback_payload = dict(rpc_payload)
+        fallback_payload.pop("p_shop_name", None)
+        fallback_payload.pop("p_title_name", None)
+        fallback_payload["p_keyword"] = " ".join(
+            dict.fromkeys(
+                term.strip()
+                for term in (keyword, shop_name, title_name)
+                if isinstance(term, str) and term.strip()
+            )
+        )
+        return fallback_payload
+
+    @staticmethod
+    def _parse_search_shops_response(payload: Any) -> tuple[list[dict[str, Any]], int]:
+        if not isinstance(payload, dict):
+            raise RuntimeError(
+                f"supabase_rpc_invalid_response:arcadegent_search_shops:{type(payload).__name__}"
+            )
+        rows = payload.get("rows")
+        total = payload.get("total")
+        if not isinstance(rows, list) or not isinstance(total, int):
+            preview = json.dumps(payload, ensure_ascii=False)[:500]
+            raise RuntimeError(
+                f"supabase_rpc_invalid_shape:arcadegent_search_shops:{preview}"
+            )
+        return [_with_shop_id(row) for row in rows if isinstance(row, dict)], total
 
     def list_shops(
         self,
@@ -117,81 +234,102 @@ class SupabaseArcadeRepository:
         origin_lat: float | None = None,
         origin_coord_system: str | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
-        rpc_payload = {
-            "p_keyword": keyword,
-            "p_province_code": province_code,
-            "p_city_code": city_code,
-            "p_county_code": county_code,
-            "p_province_name": province_name,
-            "p_city_name": city_name,
-            "p_county_name": county_name,
-            "p_has_arcades": has_arcades,
-            "p_page": page,
-            "p_page_size": page_size,
-            "p_sort_by": sort_by,
-            "p_sort_order": sort_order,
-            "p_sort_title_name": sort_title_name,
-            "p_origin_lng": origin_lng,
-            "p_origin_lat": origin_lat,
-            "p_origin_coord_system": origin_coord_system,
-        }
-        if country_code is not None and country_code.strip():
-            rpc_payload["p_country_code"] = country_code.strip().upper()
-        if shop_name is not None and shop_name.strip():
-            rpc_payload["p_shop_name"] = shop_name
-        if title_name is not None and title_name.strip():
-            rpc_payload["p_title_name"] = title_name
-
+        rpc_payload = self._build_search_shops_payload(
+            keyword=keyword,
+            province_code=province_code,
+            city_code=city_code,
+            county_code=county_code,
+            has_arcades=has_arcades,
+            page=page,
+            page_size=page_size,
+            country_code=country_code,
+            shop_name=shop_name,
+            title_name=title_name,
+            province_name=province_name,
+            city_name=city_name,
+            county_name=county_name,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            sort_title_name=sort_title_name,
+            origin_lng=origin_lng,
+            origin_lat=origin_lat,
+            origin_coord_system=origin_coord_system,
+        )
         try:
-            payload = self._rpc(
-                "arcadegent_search_shops",
-                rpc_payload,
-            )
+            payload = self._rpc("arcadegent_search_shops", rpc_payload)
         except _SupabaseRpcError as exc:
-            if not _is_missing_rpc_signature_error(exc):
-                raise
-            if "p_country_code" in rpc_payload:
-                # Never silently drop p_country_code: doing so would return global rows
-                # while the caller explicitly requested a single country.
-                raise RuntimeError(
-                    "supabase_rpc_country_filter_unsupported:arcadegent_search_shops:"
-                    "apply migration 20261204_000001_global_regions_and_titles.sql"
-                ) from exc
-            if "p_shop_name" not in rpc_payload and "p_title_name" not in rpc_payload:
-                raise
-            # Older deployed RPC without p_shop_name / p_title_name (no country filter):
-            # merge name/title terms into p_keyword so filtering semantics are preserved.
-            fallback_payload = dict(rpc_payload)
-            fallback_payload.pop("p_shop_name", None)
-            fallback_payload.pop("p_title_name", None)
-            fallback_payload["p_keyword"] = " ".join(
-                dict.fromkeys(
-                    term.strip()
-                    for term in (keyword, shop_name, title_name)
-                    if isinstance(term, str) and term.strip()
-                )
+            fallback_payload = self._build_search_shops_fallback_payload(
+                rpc_payload, exc, keyword=keyword, shop_name=shop_name, title_name=title_name
             )
             payload = self._rpc("arcadegent_search_shops", fallback_payload)
-        if not isinstance(payload, dict):
-            raise RuntimeError(
-                f"supabase_rpc_invalid_response:arcadegent_search_shops:{type(payload).__name__}"
-            )
-        rows = payload.get("rows")
-        total = payload.get("total")
-        if not isinstance(rows, list) or not isinstance(total, int):
-            import json
+        return self._parse_search_shops_response(payload)
 
-            preview = json.dumps(payload, ensure_ascii=False)[:500]
-            raise RuntimeError(
-                f"supabase_rpc_invalid_shape:arcadegent_search_shops:{preview}"
+    async def alist_shops(
+        self,
+        *,
+        keyword: str | None,
+        province_code: str | None,
+        city_code: str | None,
+        county_code: str | None,
+        has_arcades: bool | None,
+        page: int,
+        page_size: int,
+        country_code: str | None = None,
+        shop_name: str | None = None,
+        title_name: str | None = None,
+        province_name: str | None = None,
+        city_name: str | None = None,
+        county_name: str | None = None,
+        sort_by: str = "default",
+        sort_order: Literal["asc", "desc"] | str = "desc",
+        sort_title_name: str | None = None,
+        origin_lng: float | None = None,
+        origin_lat: float | None = None,
+        origin_coord_system: str | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        rpc_payload = self._build_search_shops_payload(
+            keyword=keyword,
+            province_code=province_code,
+            city_code=city_code,
+            county_code=county_code,
+            has_arcades=has_arcades,
+            page=page,
+            page_size=page_size,
+            country_code=country_code,
+            shop_name=shop_name,
+            title_name=title_name,
+            province_name=province_name,
+            city_name=city_name,
+            county_name=county_name,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            sort_title_name=sort_title_name,
+            origin_lng=origin_lng,
+            origin_lat=origin_lat,
+            origin_coord_system=origin_coord_system,
+        )
+        try:
+            payload = await self._arun_rpc("arcadegent_search_shops", rpc_payload)
+        except _SupabaseRpcError as exc:
+            fallback_payload = self._build_search_shops_fallback_payload(
+                rpc_payload, exc, keyword=keyword, shop_name=shop_name, title_name=title_name
             )
-        return [_with_shop_id(row) for row in rows if isinstance(row, dict)], total
+            payload = await self._arun_rpc("arcadegent_search_shops", fallback_payload)
+        return self._parse_search_shops_response(payload)
 
     def get_shop(self, shop_id: int) -> dict[str, Any] | None:
         # The deployed RPC stays single-source and keys rows by ``source_id``;
         # BEMANICN ids are preserved in the merged catalog, so the lookup is
         # unchanged for the online read model.
         payload = self._rpc("arcadegent_get_shop", {"p_source_id": shop_id})
+        if payload is None:
+            return None
+        if not isinstance(payload, dict):
+            raise RuntimeError("supabase_rpc_invalid_response:arcadegent_get_shop")
+        return _with_shop_id(payload)
+
+    async def aget_shop(self, shop_id: int) -> dict[str, Any] | None:
+        payload = await self._arun_rpc("arcadegent_get_shop", {"p_source_id": shop_id})
         if payload is None:
             return None
         if not isinstance(payload, dict):
@@ -328,20 +466,36 @@ class SupabaseArcadeRepository:
                 regions.append(entry)
         return regions
 
-    def _rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
-        response = self._client.post(
-            f"{self._base_url}/rest/v1/rpc/{function_name}",
-            headers={
-                "apikey": self._key,
-                "Authorization": f"Bearer {self._key}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
-            json=payload,
-        )
+    def _rpc_headers(self) -> dict[str, str]:
+        return {
+            "apikey": self._key,
+            "Authorization": f"Bearer {self._key}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+    @staticmethod
+    def _parse_rpc_response(function_name: str, response: httpx.Response) -> Any:
         if response.status_code >= 400:
             message = response.text[:500]
             raise _SupabaseRpcError(function_name, response.status_code, message)
         if not response.content:
             return None
         return response.json()
+
+    def _rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        response = self._client.post(
+            f"{self._base_url}/rest/v1/rpc/{function_name}",
+            headers=self._rpc_headers(),
+            json=payload,
+        )
+        return self._parse_rpc_response(function_name, response)
+
+    async def _arun_rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        client = self._get_async_client()
+        response = await client.post(
+            f"{self._base_url}/rest/v1/rpc/{function_name}",
+            headers=self._rpc_headers(),
+            json=payload,
+        )
+        return self._parse_rpc_response(function_name, response)
