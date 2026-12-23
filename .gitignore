@@ -63,6 +63,10 @@ backend/app/tests/unit/arcade/*
 !backend/app/tests/unit/arcade/test_geo_region.py
 !backend/app/tests/unit/arcade/test_global_map_providers.py
 !backend/app/tests/unit/arcade/test_db_query_projection.py
+!backend/app/tests/unit/arcade/test_local_arcade_store_sorting.py
+!backend/app/tests/unit/platform/
+backend/app/tests/unit/platform/*
+!backend/app/tests/unit/platform/test_phase2_async_and_guards.py
 !apps/web/tests/
 !apps/web/tests/e2e/
 !apps/web/tests/e2e/*.spec.ts

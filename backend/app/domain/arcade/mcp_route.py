@@ -17,6 +17,11 @@ from app.agent._logging import get_logger, log_ref
 from app.agent.tools.mcp.discovery import coerce_str
 from app.agent.tools.mcp.models import MCPToolDescriptor
 from app.protocol.messages import GeoPoint, Location, RouteSummaryDto
+from app.services.geo.amap_pacer import (
+    AMapQueueFullError,
+    AMapRequestPacer,
+    get_shared_amap_pacer,
+)
 
 if TYPE_CHECKING:
     from app.agent.tools.mcp.gateway import MCPToolGateway
@@ -421,6 +426,7 @@ async def plan_amap_route(
     mode: str,
     origin: Location,
     destination: Location,
+    pacer: AMapRequestPacer | None = None,
 ) -> RouteSummaryDto | None:
     """Use a discovered AMap MCP route tool when one is available."""
     await gateway.ensure_ready()
@@ -438,6 +444,13 @@ async def plan_amap_route(
         destination=destination,
         mode=mode,
     )
+    active_pacer = pacer if pacer is not None else get_shared_amap_pacer()
+    if active_pacer is not None:
+        try:
+            await active_pacer.acquire_async()
+        except AMapQueueFullError:
+            logger.warning("mcp_route.plan.queue_full tool_ref=%s", log_ref(descriptor.local_name))
+            return None
     result = await gateway.execute(tool_name=descriptor.local_name, raw_arguments=arguments)
     if result.status != "completed":
         logger.warning(

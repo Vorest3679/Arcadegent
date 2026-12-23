@@ -8,6 +8,12 @@ from typing import Any, Literal, Protocol
 
 import httpx
 
+from app.services.geo.amap_pacer import (
+    AMapQueueFullError,
+    AMapRequestPacer,
+    get_shared_amap_pacer,
+    is_amap_qps_error,
+)
 from app.services.geo.global_map_config import (
     GeoapifyConfig,
     MapProviderError,
@@ -57,8 +63,14 @@ class AMapPlaceGeocoderConfig:
 class AMapPlaceGeocoder:
     """AMap address geocoder; results are GCJ-02."""
 
-    def __init__(self, config: AMapPlaceGeocoderConfig) -> None:
+    def __init__(
+        self,
+        config: AMapPlaceGeocoderConfig,
+        *,
+        pacer: AMapRequestPacer | None = None,
+    ) -> None:
         self._config = config
+        self._pacer = pacer
 
     def geocode(
         self,
@@ -79,19 +91,32 @@ class AMapPlaceGeocoder:
         if city_name:
             params["city"] = city_name.strip()
         url = f"{self._config.base_url.rstrip('/')}/v3/geocode/geo"
-        try:
-            with httpx.Client(timeout=self._config.timeout_seconds) as client:
-                response = client.get(url, params=params)
-        except (httpx.HTTPError, TimeoutError) as exc:
-            raise MapProviderError(
-                f"place_geocode_unavailable: amap_transport_{type(exc).__name__}"
-            ) from None
-        if response.status_code >= 400:
-            raise MapProviderError(f"place_geocode_unavailable: amap_http_{response.status_code}")
-        try:
-            payload = response.json()
-        except (json.JSONDecodeError, ValueError):
-            raise MapProviderError("place_geocode_unavailable: amap_invalid_json") from None
+        pacer = self._pacer if self._pacer is not None else get_shared_amap_pacer()
+        max_attempts = (pacer.max_qps_retries + 1) if pacer is not None else 1
+        payload: Any = None
+        for attempt in range(max_attempts):
+            if pacer is not None:
+                try:
+                    pacer.acquire_sync()
+                except AMapQueueFullError as exc:
+                    raise MapProviderError(f"place_geocode_unavailable: {exc}") from None
+            try:
+                with httpx.Client(timeout=self._config.timeout_seconds) as client:
+                    response = client.get(url, params=params)
+            except (httpx.HTTPError, TimeoutError) as exc:
+                raise MapProviderError(
+                    f"place_geocode_unavailable: amap_transport_{type(exc).__name__}"
+                ) from None
+            if response.status_code >= 400:
+                raise MapProviderError(f"place_geocode_unavailable: amap_http_{response.status_code}")
+            try:
+                payload = response.json()
+            except (json.JSONDecodeError, ValueError):
+                raise MapProviderError("place_geocode_unavailable: amap_invalid_json") from None
+            if is_amap_qps_error(payload) and pacer is not None and attempt + 1 < max_attempts:
+                pacer.penalize()
+                continue
+            break
         if not isinstance(payload, dict) or str(payload.get("status") or "") != "1":
             code = str(payload.get("infocode", "")) if isinstance(payload, dict) else ""
             safe_code = code if code.isdigit() and len(code) <= 8 else "unknown"

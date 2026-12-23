@@ -10,6 +10,12 @@ from urllib import parse
 import httpx
 
 from app.protocol.messages import GeoPoint, Location, RouteSummaryDto
+from app.services.geo.amap_pacer import (
+    AMapQueueFullError,
+    AMapRequestPacer,
+    get_shared_amap_pacer,
+    is_amap_qps_error,
+)
 from app.services.geo.global_map_config import (
     GeoapifyConfig,
     MapProviderError,
@@ -85,8 +91,14 @@ class AMapRouteProvider:
 
     name = "amap"
 
-    def __init__(self, config: AMapConfig | None) -> None:
+    def __init__(
+        self,
+        config: AMapConfig | None,
+        *,
+        pacer: AMapRequestPacer | None = None,
+    ) -> None:
         self._config = config
+        self._pacer = pacer
 
     async def plan_route(
         self,
@@ -107,20 +119,34 @@ class AMapRouteProvider:
             }
         )
         url = self._config.base_url.rstrip("/") + endpoint + "?" + query
-        try:
-            async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise RuntimeError(f"route_unavailable: amap_http_{exc.response.status_code}") from None
-        except (httpx.HTTPError, TimeoutError) as exc:
-            # HTTP exception messages may contain the URL and its API key.
-            raise RuntimeError(f"route_unavailable: amap_transport_{type(exc).__name__}") from None
+        pacer = self._pacer if self._pacer is not None else get_shared_amap_pacer()
+        max_attempts = (pacer.max_qps_retries + 1) if pacer is not None else 1
+        payload: Any = None
+        for attempt in range(max_attempts):
+            if pacer is not None:
+                try:
+                    await pacer.acquire_async()
+                except AMapQueueFullError as exc:
+                    raise RuntimeError(f"route_unavailable: {exc}") from None
+            try:
+                async with httpx.AsyncClient(timeout=self._config.timeout_seconds) as client:
+                    response = await client.get(url)
+                    response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise RuntimeError(f"route_unavailable: amap_http_{exc.response.status_code}") from None
+            except (httpx.HTTPError, TimeoutError) as exc:
+                # HTTP exception messages may contain the URL and its API key.
+                raise RuntimeError(f"route_unavailable: amap_transport_{type(exc).__name__}") from None
 
-        try:
-            payload = response.json()
-        except json.JSONDecodeError:
-            raise RuntimeError("route_unavailable: amap_invalid_json") from None
+            try:
+                payload = response.json()
+            except json.JSONDecodeError:
+                raise RuntimeError("route_unavailable: amap_invalid_json") from None
+
+            if is_amap_qps_error(payload) and pacer is not None and attempt + 1 < max_attempts:
+                pacer.penalize()
+                continue
+            break
 
         if isinstance(payload, dict) and str(payload.get("status", "1")) != "1":
             code = str(payload.get("infocode", ""))

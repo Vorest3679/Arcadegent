@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import Settings
+from app.services.geo.amap_pacer import AMapRequestPacer, configure_shared_amap_pacer
 from app.services.geo.amap_reverse_geocoder import AMapReverseGeocoder, AMapReverseGeocoderConfig
 from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver, ArcadeGeoResolverConfig
 from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
@@ -26,6 +27,7 @@ class ArcadeServices:
     geo_resolver: ArcadeGeoResolver
     payload_mapper: ArcadePayloadMapper
     global_map: GlobalMapConfig
+    amap_pacer: AMapRequestPacer
 
 
 def _global_map_from_settings(settings: Settings) -> GlobalMapConfig:
@@ -84,12 +86,18 @@ def build_arcade_services(
     global_map_config: GlobalMapConfig | None = None,
 ) -> ArcadeServices:
     """Build map clients and the payload mapper; ``payload_mapper`` replaces the default one."""
+    amap_pacer = configure_shared_amap_pacer(
+        max_qps=settings.amap_max_qps,
+        max_queue_size=settings.amap_max_queue_size,
+        max_wait_seconds=settings.amap_max_wait_seconds,
+    )
     amap_reverse_geocoder = AMapReverseGeocoder(
         config=AMapReverseGeocoderConfig(
             api_key=settings.amap_api_key,
             base_url=settings.amap_base_url,
             timeout_seconds=settings.amap_timeout_seconds,
-        )
+        ),
+        pacer=amap_pacer,
     )
     global_map = resolve_global_map_config(
         settings,
@@ -110,7 +118,8 @@ def build_arcade_services(
             request_timeout_seconds=settings.arcade_geo_request_timeout_seconds,
             sync_limit=settings.arcade_geo_sync_limit,
             max_workers=settings.arcade_geo_max_workers,
-        )
+        ),
+        pacer=amap_pacer,
     )
     mapper = payload_mapper or ArcadePayloadMapper(geo_resolver=geo_resolver)
     return ArcadeServices(
@@ -118,6 +127,7 @@ def build_arcade_services(
         geo_resolver=geo_resolver,
         payload_mapper=mapper,
         global_map=global_map,
+        amap_pacer=amap_pacer,
     )
 
 

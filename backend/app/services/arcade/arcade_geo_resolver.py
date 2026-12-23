@@ -17,6 +17,12 @@ import httpx
 
 from app.infra.db.identity import shop_id_of
 from app.protocol.messages import ArcadeGeoDto, GeoPoint
+from app.services.geo.amap_pacer import (
+    AMapQueueFullError,
+    AMapRequestPacer,
+    get_shared_amap_pacer,
+    is_amap_qps_error,
+)
 from app.services.geo.coordinate_transform import gcj02_to_wgs84
 
 
@@ -39,13 +45,23 @@ class ArcadeGeoResolverConfig:
 class ArcadeGeoResolver:
     """Resolve per-shop geo data from catalog fields, cache, then AMap geocoding."""
 
-    def __init__(self, *, config: ArcadeGeoResolverConfig) -> None:
+    def __init__(
+        self,
+        *,
+        config: ArcadeGeoResolverConfig,
+        pacer: AMapRequestPacer | None = None,
+    ) -> None:
         self._config = config
+        self._pacer = pacer
         self._lock = Lock()
         self._request_lock = Lock()
         self._last_request_at = 0.0
         self._cache = self._load_cache()
         self._failed_until: dict[str, float] = {}
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self._config.api_key.strip())
 
     def resolve_one(self, raw: Mapping[str, Any]) -> ArcadeGeoDto | None:
         """Resolve one shop geo payload without raising on failures."""
@@ -313,17 +329,30 @@ class ArcadeGeoResolver:
         if city:
             params["city"] = city
         url = self._config.base_url.rstrip("/") + "/v3/geocode/geo?" + parse.urlencode(params)
-        try:
-            with httpx.Client(timeout=self._config.request_timeout_seconds) as client:
-                response = client.get(url)
-                response.raise_for_status()
-        except (httpx.HTTPError, TimeoutError):
-            return None
+        pacer = self._pacer if self._pacer is not None else get_shared_amap_pacer()
+        max_attempts = (pacer.max_qps_retries + 1) if pacer is not None else 1
+        payload: Any = None
+        for attempt in range(max_attempts):
+            if pacer is not None:
+                try:
+                    pacer.acquire_sync()
+                except AMapQueueFullError:
+                    return None
+            try:
+                with httpx.Client(timeout=self._config.request_timeout_seconds) as client:
+                    response = client.get(url)
+                    response.raise_for_status()
+            except (httpx.HTTPError, TimeoutError):
+                return None
 
-        try:
-            payload = response.json()
-        except json.JSONDecodeError:
-            return None
+            try:
+                payload = response.json()
+            except json.JSONDecodeError:
+                return None
+            if is_amap_qps_error(payload) and pacer is not None and attempt + 1 < max_attempts:
+                pacer.penalize()
+                continue
+            break
         return payload if isinstance(payload, dict) else None
 
     def _wait_for_request_slot(self) -> None:

@@ -7,6 +7,12 @@ from dataclasses import dataclass
 from urllib import error, parse, request
 
 from app.protocol.messages import ReverseGeocodeRequest, ReverseGeocodeResponse
+from app.services.geo.amap_pacer import (
+    AMapQueueFullError,
+    AMapRequestPacer,
+    get_shared_amap_pacer,
+    is_amap_qps_error,
+)
 from app.services.geo.coordinate_transform import wgs84_to_gcj02
 
 
@@ -53,8 +59,14 @@ class AMapReverseGeocoderConfig:
 class AMapReverseGeocoder:
     """Reverse-geocode browser coordinates using AMap when configured."""
 
-    def __init__(self, config: AMapReverseGeocoderConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: AMapReverseGeocoderConfig | None = None,
+        *,
+        pacer: AMapRequestPacer | None = None,
+    ) -> None:
         self._config = config
+        self._pacer = pacer
 
     def reverse_geocode(self, lookup: ReverseGeocodeRequest) -> ReverseGeocodeResponse:
         """装载浏览器坐标，调用高德逆地理编码API，返回结构化的地址信息供对话上下文使用."""
@@ -79,18 +91,32 @@ class AMapReverseGeocoder:
         )
         url = self._config.base_url.rstrip("/") + "/v3/geocode/regeo?" + query
 
-        # 装载完毕，准备调用高德API
-        req = request.Request(url, method="GET")
-        try:
-            with request.urlopen(req, timeout=self._config.timeout_seconds) as resp:
-                raw = resp.read().decode("utf-8", errors="replace")
-        except (error.URLError, error.HTTPError, TimeoutError):
-            return ReverseGeocodeResponse(**base_payload, resolved=False)
+        # 装载完毕，准备调用高德API（受共享 QPS 节流队列保护，遇 10021/10004 自动退避重试）
+        pacer = self._pacer if self._pacer is not None else get_shared_amap_pacer()
+        max_attempts = (pacer.max_qps_retries + 1) if pacer is not None else 1
+        payload: Any = None
+        for attempt in range(max_attempts):
+            if pacer is not None:
+                try:
+                    pacer.acquire_sync()
+                except AMapQueueFullError:
+                    return ReverseGeocodeResponse(**base_payload, resolved=False)
+            req = request.Request(url, method="GET")
+            try:
+                with request.urlopen(req, timeout=self._config.timeout_seconds) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+            except (error.URLError, error.HTTPError, TimeoutError):
+                return ReverseGeocodeResponse(**base_payload, resolved=False)
 
-        try:
-            payload = json.loads(raw)
-        except json.JSONDecodeError:
-            return ReverseGeocodeResponse(**base_payload, resolved=False)
+            try:
+                payload = json.loads(raw)
+            except json.JSONDecodeError:
+                return ReverseGeocodeResponse(**base_payload, resolved=False)
+
+            if is_amap_qps_error(payload) and pacer is not None and attempt + 1 < max_attempts:
+                pacer.penalize()
+                continue
+            break
 
         if not isinstance(payload, dict) or str(payload.get("status") or "") != "1":
             return ReverseGeocodeResponse(**base_payload, resolved=False)
