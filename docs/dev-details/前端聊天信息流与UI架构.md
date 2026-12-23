@@ -114,7 +114,7 @@ key 由轮次和条目在轮次中的位置推出，实时与历史两条路径�
 - **主题**：沿用原有品牌色，以 oklch 写成 shadcn token（`--primary` 品牌绿、`--accent` 浅绿选中面、`--highlight` 琥珀强调色、`--destructive` 错误色），背景保留原来的渐变。
 - **字体**：全站统一使用 `--font-sans` 系统字体栈（PingFang SC / Noto Sans SC / 微软雅黑等），代码使用 `--font-mono`；不加载远程字体。
 - **React 18 兼容**：shadcn 生成的组件按 React 19 编写（`ref` 作为普通 prop）。在 React 18 下，凡是需要被传 ref 的组件都要改用 `forwardRef`，目前是 `Textarea` 和 `SheetOverlay`。`SheetOverlay` 是 Radix Portal 的直接子节点，`Presence` 需要拿到它的 DOM 节点来判断退出过渡是否结束；拿不到时 Sheet 关闭后可能一直不卸载，控制台会出现 “Function components cannot be given refs” 警告。新增 shadcn 组件后，留意这条警告。
-- **布局**：宽屏（≥1024px）侧边栏固定在左侧；窄屏改为左侧 Sheet 抽屉，由顶栏的「打开侧边栏」按钮打开。聊天内容居中、最大宽度 3xl，输入框固定在底部（Enter 发送，Shift+Enter 换行，输入法组合输入时不发送）。地图大图见 [智能体地图结果渲染](./智能体地图结果渲染.md)。
+- **布局**：宽屏（≥1024px）侧边栏固定在左侧；窄屏改为左侧 Sheet 抽屉，由顶栏的「打开侧边栏」按钮打开。聊天内容居中、最大宽度 3xl，输入框固定在底部（Enter 发送，Shift+Enter 换行，输入法组合输入时不发送）。输入框上方左侧是「思考模式」与「联网搜索与抓取」小胶囊开关（32px 高、图标 + 12px 小字、左对齐，开启态 `bg-accent`、关闭态 `bg-card/90` + `text-muted-foreground`，触屏用伪元素扩展至 48px 热区），输入框内只保留输入区（或按住说话）、语音切换与发送按钮，避免右侧图标挤占输入空间。地图大图见 [智能体地图结果渲染](./智能体地图结果渲染.md)。
 - **测试选择器**：E2E 使用 `data-testid` 与 `data-kind` / `data-final` / `data-streaming` / `data-status` 属性，不依赖样式类名。辅助函数见 `apps/web/tests/e2e/test-support.ts`。
 
 ## shadcn/ui 在本项目中的使用

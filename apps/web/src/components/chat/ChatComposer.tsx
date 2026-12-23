@@ -11,12 +11,29 @@ import { Textarea } from "@/components/ui/textarea";
 import { useChatConfig } from "@/hooks/useChatConfig";
 import { useVoiceComposer } from "@/hooks/useVoiceComposer";
 import type { VoiceInput } from "@/hooks/useVoiceInput";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
 export const CHAT_PLACEHOLDER = "尽管问机厅相关问题";
 
 const VOICE_BARS = [0.5, 0.85, 0.65, 1, 0.55];
+
+// Small toggle pills above the input: icon + short label, selected uses the
+// sage soft surface, idle stays quiet on the paper background. On touch
+// screens a pseudo element widens the tap target to 48px without inflating
+// the visual pill.
+const OPTION_PILL_CLASS =
+  "relative inline-flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors outline-none after:absolute after:inset-x-0 after:content-[''] pointer-coarse:after:-inset-y-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+
+function optionPillClass(active: boolean): string {
+  return cn(
+    OPTION_PILL_CLASS,
+    active
+      ? "border-primary/30 bg-accent text-accent-foreground shadow-xs"
+      : "border-border bg-card/90 text-muted-foreground hover:border-primary/40 hover:bg-accent/50 hover:text-foreground"
+  );
+}
 
 function appendTranscript(current: string, transcript: string): string {
   return current.trim().length === 0 ? transcript : `${current.trimEnd()} ${transcript}`;
@@ -172,6 +189,43 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   return (
     <div className="relative">
       <VoiceStatus voice={voice} />
+      <div
+        data-testid="composer-options"
+        className="mb-2 flex flex-wrap items-center justify-start gap-2"
+      >
+        <button
+          type="button"
+          aria-label="思考模式"
+          aria-pressed={thinkingEnabled}
+          title={thinkingEnabled ? "关闭思考模式" : "开启思考模式"}
+          data-testid="thinking-toggle"
+          disabled={busy}
+          onClick={() => setReasoningEffort(thinkingEnabled ? "none" : "medium")}
+          className={optionPillClass(thinkingEnabled)}
+        >
+          {thinkingEnabled ? (
+            <Brain className="size-4" aria-hidden="true" />
+          ) : (
+            <BrainOff className="size-4" aria-hidden="true" />
+          )}
+          <span>思考模式</span>
+        </button>
+        {chatConfigLoaded && webToolsAvailable ? (
+          <button
+            type="button"
+            aria-label={webToolsLabel}
+            aria-pressed={webFetchEnabled}
+            title={webFetchEnabled ? `关闭${webToolsLabel}` : `开启${webToolsLabel}`}
+            data-testid="web-fetch-toggle"
+            disabled={busy}
+            onClick={() => setWebFetchEnabled(!webFetchEnabled)}
+            className={optionPillClass(webFetchEnabled)}
+          >
+            <Globe className="size-4" aria-hidden="true" />
+            <span>{webToolsLabel}</span>
+          </button>
+        ) : null}
+      </div>
       <form
         ref={formRef}
         data-testid="chat-composer"
@@ -249,40 +303,6 @@ export function ChatComposer({ busy, sending, onSubmit }: {
             className="max-h-42 min-h-11 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base shadow-none focus-visible:ring-0 md:text-[0.95rem]"
           />
         )}
-        <Button
-          type="button"
-          size="icon"
-          variant={thinkingEnabled ? "secondary" : "ghost"}
-          aria-label="思考模式"
-          aria-pressed={thinkingEnabled}
-          title={thinkingEnabled ? "关闭思考模式" : "开启思考模式"}
-          data-testid="thinking-toggle"
-          className="size-11 shrink-0 rounded-xl"
-          disabled={busy}
-          onClick={() => setReasoningEffort(thinkingEnabled ? "none" : "medium")}
-        >
-          {thinkingEnabled ? (
-            <Brain className="size-5" aria-hidden="true" />
-          ) : (
-            <BrainOff className="size-5" aria-hidden="true" />
-          )}
-        </Button>
-        {chatConfigLoaded && webToolsAvailable ? (
-          <Button
-            type="button"
-            size="icon"
-            variant={webFetchEnabled ? "secondary" : "ghost"}
-            aria-label={webToolsLabel}
-            aria-pressed={webFetchEnabled}
-            title={webFetchEnabled ? `关闭${webToolsLabel}` : `开启${webToolsLabel}`}
-            data-testid="web-fetch-toggle"
-            className="size-11 shrink-0 rounded-xl"
-            disabled={busy}
-            onClick={() => setWebFetchEnabled(!webFetchEnabled)}
-          >
-            <Globe className="size-5" aria-hidden="true" />
-          </Button>
-        ) : null}
         {!configLoaded || speechEnabled ? (
           <Button
             type="button"

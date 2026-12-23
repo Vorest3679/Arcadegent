@@ -9,6 +9,7 @@ import {
   finalReply,
   installAmapMock,
   installChatApiMocks,
+  installSpeechMocks,
   installStreamMock,
   mapCards,
   releaseStreamFrame,
@@ -438,6 +439,55 @@ test("the web fetch toggle stays hidden when disabled on the server", async ({ p
   await page.goto("/");
   await expect(page.getByTestId("thinking-toggle")).toBeVisible();
   await expect(page.getByTestId("web-fetch-toggle")).toHaveCount(0);
+});
+
+test("thinking and web toggles render as small left-aligned pills above the input", async ({
+  page,
+  isMobile
+}) => {
+  await installAmapMock(page);
+  await installStreamMock(page);
+  await installChatApiMocks(page, { serverWebFetchEnabled: true, serverWebSearchEnabled: true });
+  await installSpeechMocks(page);
+
+  await page.goto("/");
+  const form = page.getByTestId("chat-composer");
+  const options = page.getByTestId("composer-options");
+  const thinking = page.getByTestId("thinking-toggle");
+  const web = page.getByTestId("web-fetch-toggle");
+
+  await expect(options.getByText("思考模式", { exact: true })).toBeVisible();
+  await expect(options.getByText("联网搜索与抓取", { exact: true })).toBeVisible();
+  await expect(form.getByTestId("thinking-toggle")).toHaveCount(0);
+  await expect(form.getByTestId("web-fetch-toggle")).toHaveCount(0);
+  // Only voice mode switch and send remain inside the input row.
+  await expect(form.locator("button")).toHaveCount(2);
+
+  const formBox = (await form.boundingBox())!;
+  const thinkingBox = (await thinking.boundingBox())!;
+  const webBox = (await web.boundingBox())!;
+  expect(thinkingBox.y + thinkingBox.height).toBeLessThanOrEqual(formBox.y);
+  expect(Math.abs(thinkingBox.x - formBox.x)).toBeLessThanOrEqual(1);
+  expect(thinkingBox.height).toBe(32);
+  expect(webBox.height).toBe(32);
+  expect(webBox.x).toBeGreaterThanOrEqual(thinkingBox.x + thinkingBox.width);
+  expect(webBox.y).toBe(thinkingBox.y);
+
+  if (isMobile) {
+    // The pseudo element extends the tap target 8px above the 32px pill.
+    await page.touchscreen.tap(
+      thinkingBox.x + thinkingBox.width / 2,
+      thinkingBox.y - 4
+    );
+  } else {
+    await thinking.click();
+  }
+  await expect(thinking).toHaveAttribute("aria-pressed", "false");
+  await expect(thinking.getByText("思考模式", { exact: true })).toBeVisible();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width
+  );
 });
 
 test("memory compaction shows only its call status during live stream and after reload", async ({ page }) => {
