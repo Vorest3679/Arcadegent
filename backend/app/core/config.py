@@ -150,6 +150,7 @@ class Settings:
     sse_max_duration_seconds: float = 900.0
     sse_max_connections_per_client: int = 4
     sse_max_connections_per_ip: int = 8
+    sse_max_total_connections: int = 200
     sse_max_replay_events: int = 500
     session_token_secret: str = ""
     internal_health_token: str = ""
@@ -218,6 +219,10 @@ class Settings:
     amap_api_key: str = ""
     amap_base_url: str = "https://restapi.amap.com"
     amap_timeout_seconds: float = 8.0
+    # Personal AMap accounts have a 3 QPS limit shared across REST and MCP.
+    amap_max_qps: float = 2.8
+    amap_max_queue_size: int = 30
+    amap_max_wait_seconds: float = 8.0
     global_route_provider: Literal["auto", "tomtom", "geoapify"] = "auto"
     global_reverse_geocoder: Literal["auto", "tomtom", "geoapify"] = "auto"
     global_place_geocoder: Literal["auto", "geoapify", "tomtom"] = "auto"
@@ -399,12 +404,16 @@ class Settings:
         sse_max_connections_per_ip = int(
             os.getenv("SSE_MAX_CONNECTIONS_PER_IP", str(cls.sse_max_connections_per_ip))
         )
+        sse_max_total_connections = int(
+            os.getenv("SSE_MAX_TOTAL_CONNECTIONS", str(cls.sse_max_total_connections))
+        )
         sse_max_replay_events = int(
             os.getenv("SSE_MAX_REPLAY_EVENTS", str(cls.sse_max_replay_events))
         )
         if (
             sse_max_connections_per_client < 1
             or sse_max_connections_per_ip < 1
+            or sse_max_total_connections < 1
             or sse_max_replay_events < 1
         ):
             raise ValueError("invalid_sse_limits")
@@ -554,6 +563,7 @@ class Settings:
             sse_max_duration_seconds=sse_max_duration_seconds,
             sse_max_connections_per_client=sse_max_connections_per_client,
             sse_max_connections_per_ip=sse_max_connections_per_ip,
+            sse_max_total_connections=sse_max_total_connections,
             sse_max_replay_events=sse_max_replay_events,
             session_token_secret=os.getenv("SESSION_TOKEN_SECRET", cls.session_token_secret).strip(),
             internal_health_token=os.getenv("INTERNAL_HEALTH_TOKEN", cls.internal_health_token).strip(),
@@ -642,6 +652,13 @@ class Settings:
             amap_base_url=os.getenv("AMAP_BASE_URL", cls.amap_base_url),
             amap_timeout_seconds=float(
                 os.getenv("AMAP_TIMEOUT_SECONDS", str(cls.amap_timeout_seconds))
+            ),
+            amap_max_qps=float(os.getenv("AMAP_MAX_QPS", str(cls.amap_max_qps))),
+            amap_max_queue_size=int(
+                os.getenv("AMAP_MAX_QUEUE_SIZE", str(cls.amap_max_queue_size))
+            ),
+            amap_max_wait_seconds=float(
+                os.getenv("AMAP_MAX_WAIT_SECONDS", str(cls.amap_max_wait_seconds))
             ),
             global_route_provider=_choice(
                 "GLOBAL_ROUTE_PROVIDER",

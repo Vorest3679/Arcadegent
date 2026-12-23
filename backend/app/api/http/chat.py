@@ -97,10 +97,26 @@ def _limit_chat(client_id: str, http_request: Request, container: AppContainer) 
         ) from exc
 
 
-def _limit_sliding(limiter, http_request: Request) -> None:
+def _limit_sliding(
+    limiter,
+    http_request: Request,
+    *,
+    container: AppContainer | None = None,
+    client_id: str | None = None,
+) -> None:
     source_ip = extract_source_ip(http_request)
+    resolved_client_id = client_id
+    if resolved_client_id is None and container is not None:
+        resolved_client_id = container.client_identity.extract_client_id(http_request)
     try:
-        limiter.acquire(source_ip)
+        if resolved_client_id:
+            limiter.acquire(f"client:{resolved_client_id}")
+            limiter.acquire(
+                f"ip_shared:{source_ip}",
+                limit_override=limiter.limit * 5,
+            )
+        else:
+            limiter.acquire(f"ip:{source_ip}")
     except RateLimitExceeded as exc:
         raise HTTPException(
             status_code=429,
@@ -241,33 +257,46 @@ async def cancel_chat_session(
     run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDetailDto:
-    _limit_sliding(container.session_api_rate_limiter, http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, container=container)
     client_id = container.client_identity.require_client_id(http_request)
-    session = await asyncio.to_thread(
-        container.session_store.get_session, session_id, client_id=client_id
-    )
+    aget_session = getattr(container.session_store, "aget_session", None)
+    if callable(aget_session):
+        session = await aget_session(session_id, client_id=client_id)
+    else:
+        session = await asyncio.to_thread(
+            container.session_store.get_session, session_id, client_id=client_id
+        )
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
     try:
         await container.chat_runs.cancel(session_id, run_id=run_id, reason=CANCEL_REASON)
     except SessionError as exc:
         raise _http_error(exc) from exc
-    updated = await asyncio.to_thread(
-        container.session_store.get_session, session_id, client_id=client_id
-    )
+    if callable(aget_session):
+        updated = await aget_session(session_id, client_id=client_id)
+    else:
+        updated = await asyncio.to_thread(
+            container.session_store.get_session, session_id, client_id=client_id
+        )
     # The DTO mapping may geocode rows; keep it off the event loop.
     return await asyncio.to_thread(_to_detail, updated or session, container=container)
 
 
 @router.get("/chat/sessions", response_model=list[ChatSessionSummaryDto])
-def list_chat_sessions(
+async def list_chat_sessions(
     http_request: Request,
     limit: int = Query(default=40, ge=1, le=200),
     container: AppContainer = Depends(get_container),
 ) -> list[ChatSessionSummaryDto]:
-    _limit_sliding(container.session_api_rate_limiter, http_request)
     client_id = container.client_identity.require_client_id(http_request)
-    records = container.session_store.list_session_summaries(limit=limit, client_id=client_id)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    alist_summaries = getattr(container.session_store, "alist_session_summaries", None)
+    if callable(alist_summaries):
+        records = await alist_summaries(limit=limit, client_id=client_id)
+    else:
+        records = await asyncio.to_thread(
+            container.session_store.list_session_summaries, limit=limit, client_id=client_id
+        )
     summaries: list[ChatSessionSummaryDto] = []
     for record in records:
         status_label = _live_status(record.session_id, record.status, container=container)
@@ -282,33 +311,50 @@ def list_chat_sessions(
 
 
 @router.get("/chat/sessions/{session_id}", response_model=ChatSessionDetailDto)
-def get_chat_session(
+async def get_chat_session(
     http_request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionDetailDto:
-    _limit_sliding(container.session_api_rate_limiter, http_request)
     client_id = container.client_identity.require_client_id(http_request)
-    session = container.session_store.get_session_for_display(session_id, client_id=client_id)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    aget_display = getattr(container.session_store, "aget_session_for_display", None)
+    if callable(aget_display):
+        session = await aget_display(session_id, client_id=client_id)
+    else:
+        session = await asyncio.to_thread(
+            container.session_store.get_session_for_display, session_id, client_id=client_id
+        )
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
+    if container.arcade_geo_resolver.enabled:
+        return await asyncio.to_thread(_to_detail, session, container=container)
     return _to_detail(session, container=container)
 
 
 @router.get("/chat/sessions/{session_id}/export")
-def export_chat_session(
+async def export_chat_session(
     http_request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     export_format: Literal["json", "markdown"] = Query(default="json", alias="format"),
     container: AppContainer = Depends(get_container),
 ) -> Response:
     """Export one owned session as a JSON snapshot or a Markdown transcript."""
-    _limit_sliding(container.session_api_rate_limiter, http_request)
     client_id = container.client_identity.require_client_id(http_request)
-    session = container.session_store.get_session_for_display(session_id, client_id=client_id)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    aget_display = getattr(container.session_store, "aget_session_for_display", None)
+    if callable(aget_display):
+        session = await aget_display(session_id, client_id=client_id)
+    else:
+        session = await asyncio.to_thread(
+            container.session_store.get_session_for_display, session_id, client_id=client_id
+        )
     if session is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
-    detail = _to_detail(session, container=container)
+    if container.arcade_geo_resolver.enabled:
+        detail = await asyncio.to_thread(_to_detail, session, container=container)
+    else:
+        detail = _to_detail(session, container=container)
     export = build_session_export(session, detail)
     filename = f"arcadegent-session-{session_id}.{'json' if export_format == 'json' else 'md'}"
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
@@ -331,8 +377,8 @@ async def delete_chat_session(
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> Response:
-    _limit_sliding(container.session_api_rate_limiter, http_request)
     client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     try:
         deleted = await container.chat_runs.delete_session(session_id, client_id=client_id)
     except (SessionError, SessionOwnershipError) as exc:
@@ -343,18 +389,25 @@ async def delete_chat_session(
 
 
 @router.put("/chat/sessions/{session_id}/pin", response_model=ChatSessionSummaryDto)
-def pin_chat_session(
+async def pin_chat_session(
     http_request: Request,
     request: ChatSessionPinRequest,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> ChatSessionSummaryDto:
     """Pin a history session to the top of the list, or clear its pin."""
-    _limit_sliding(container.session_api_rate_limiter, http_request)
     client_id = container.client_identity.require_client_id(http_request)
-    record = container.session_store.set_session_pinned(
-        session_id, pinned=request.pinned, client_id=client_id
-    )
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    aset_pinned = getattr(container.session_store, "aset_session_pinned", None)
+    if callable(aset_pinned):
+        record = await aset_pinned(session_id, pinned=request.pinned, client_id=client_id)
+    else:
+        record = await asyncio.to_thread(
+            container.session_store.set_session_pinned,
+            session_id,
+            pinned=request.pinned,
+            client_id=client_id,
+        )
     if record is None:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
     return ChatSessionSummaryDto.model_validate(

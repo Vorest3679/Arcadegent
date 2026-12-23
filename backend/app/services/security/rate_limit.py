@@ -42,7 +42,12 @@ class SlidingWindowRateLimiter:
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = Lock()
 
-    def acquire(self, key: str) -> None:
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    def acquire(self, key: str, *, limit_override: int | None = None) -> None:
+        effective_limit = self._limit if limit_override is None else max(1, limit_override)
         now = self._clock()
         cutoff = now - self._window
         with self._lock:
@@ -54,7 +59,7 @@ class SlidingWindowRateLimiter:
                 self._hits.move_to_end(key)
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()
-            if len(bucket) >= self._limit:
+            if len(bucket) >= effective_limit:
                 retry_after = ceil(bucket[0] + self._window - now)
                 raise RateLimitExceeded(retry_after=retry_after, detail=self._detail)
             bucket.append(now)
@@ -77,11 +82,19 @@ class SSEConnectionLimitExceeded(Exception):
 
 
 class SSEConnectionGuard:
-    """Track active SSE connections per authenticated client and per source IP."""
+    """Track active SSE connections per authenticated client, per source IP, and globally."""
 
-    def __init__(self, *, max_per_client: int = 4, max_per_ip: int = 8) -> None:
+    def __init__(
+        self,
+        *,
+        max_per_client: int = 4,
+        max_per_ip: int = 8,
+        max_total: int = 200,
+    ) -> None:
         self._max_per_client = max(1, max_per_client)
         self._max_per_ip = max(1, max_per_ip)
+        self._max_total = max(1, max_total)
+        self._total = 0
         self._by_client: dict[str, int] = {}
         self._by_ip: dict[str, int] = {}
         self._lock = Lock()
@@ -90,13 +103,19 @@ class SSEConnectionGuard:
         with self._lock:
             client_count = self._by_client.get(client_id, 0)
             ip_count = self._by_ip.get(source_ip, 0)
-            if client_count >= self._max_per_client or ip_count >= self._max_per_ip:
+            if (
+                self._total >= self._max_total
+                or client_count >= self._max_per_client
+                or ip_count >= self._max_per_ip
+            ):
                 raise SSEConnectionLimitExceeded()
+            self._total += 1
             self._by_client[client_id] = client_count + 1
             self._by_ip[source_ip] = ip_count + 1
 
     def release(self, *, client_id: str, source_ip: str) -> None:
         with self._lock:
+            self._total = max(0, self._total - 1)
             client_next = self._by_client.get(client_id, 0) - 1
             if client_next > 0:
                 self._by_client[client_id] = client_next

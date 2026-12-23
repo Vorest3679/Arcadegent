@@ -87,10 +87,19 @@ async def stream(
 ) -> StreamingResponse:
     client_id = container.client_identity.require_client_id(request)
     source_ip = extract_source_ip(request)
-    session = await asyncio.to_thread(
-        container.session_store.get_session, session_id, client_id=client_id
-    )
-    if session is None:
+    averify = getattr(container.session_store, "averify_session_owner", None)
+    if callable(averify):
+        is_owner = await averify(session_id, client_id=client_id)
+    else:
+        verify = getattr(container.session_store, "verify_session_owner", None)
+        if callable(verify):
+            is_owner = await asyncio.to_thread(verify, session_id, client_id=client_id)
+        else:
+            session = await asyncio.to_thread(
+                container.session_store.get_session, session_id, client_id=client_id
+            )
+            is_owner = session is not None
+    if not is_owner:
         raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
 
     run_log = container.run_log

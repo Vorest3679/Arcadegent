@@ -429,10 +429,12 @@ def build_container(
         sse_guard=SSEConnectionGuard(
             max_per_client=settings.sse_max_connections_per_client,
             max_per_ip=settings.sse_max_connections_per_ip,
+            max_total=settings.sse_max_total_connections,
         ),
         public_api_sse_guard=SSEConnectionGuard(
             max_per_client=settings.public_api_max_streams_per_principal,
             max_per_ip=settings.public_api_max_streams_per_ip,
+            max_total=settings.sse_max_total_connections,
         ),
         web_fetch_rate_limiter=web_fetch_rate_limiter,
         web_search_rate_limiter=web_search_rate_limiter,
