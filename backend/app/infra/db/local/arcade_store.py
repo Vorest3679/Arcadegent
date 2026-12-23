@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import re
@@ -27,6 +28,8 @@ class _ShopSearchIndex:
     """Precomputed normalized fields for one shop row without mutating row payloads."""
 
     row: dict[str, Any]
+    shop_id: int
+    updated_at: str
     country_code_norm: str
     province_code: str
     city_code: str
@@ -38,6 +41,10 @@ class _ShopSearchIndex:
     search_blob: str
     shop_name_blob: str
     title_quantities: dict[str, int]
+    wgs84_coords: tuple[float, float] | None
+    gcj02_coords: tuple[float, float] | None
+    wgs84_xyz: tuple[float, float, float] | None
+    gcj02_xyz: tuple[float, float, float] | None
 
 
 def _as_int(value: Any) -> int | None:
@@ -288,6 +295,13 @@ def _haversine_meters(origin_lng: float, origin_lat: float, dest_lng: float, des
     return radius_m * c
 
 
+def _unit_xyz(lng: float, lat: float) -> tuple[float, float, float]:
+    lat_r = math.radians(lat)
+    lng_r = math.radians(lng)
+    cos_lat = math.cos(lat_r)
+    return (cos_lat * math.cos(lng_r), cos_lat * math.sin(lng_r), math.sin(lat_r))
+
+
 def _row_coordinates(row: dict[str, Any], coord_system: str) -> tuple[float, float] | None:
     preferred = coord_system if coord_system in _COORD_SYSTEM_VALUES else "wgs84"
     fallbacks = (preferred, "gcj02" if preferred == "wgs84" else "wgs84")
@@ -461,6 +475,8 @@ def _normalize_region_name(value: str | None) -> str:
 class LocalArcadeStore:
     """Read-optimized in-memory store built from the configured arcade JSONL."""
 
+    regions_in_memory = True
+
     def __init__(self, shops: list[dict[str, Any]], stats: LoadStats) -> None:
         self._shops = shops
         self._stats = stats
@@ -479,9 +495,13 @@ class LocalArcadeStore:
                 if not norm:
                     continue
                 title_quantities[norm] = title_quantities.get(norm, 0) + int(_as_int(arcade.get("quantity")) or 0)
+            wgs84_coords = _row_coordinates(item, "wgs84")
+            gcj02_coords = _row_coordinates(item, "gcj02")
             self._search_index.append(
                 _ShopSearchIndex(
                     row=item,
+                    shop_id=shop_id,
+                    updated_at=str(item.get("updated_at") or ""),
                     country_code_norm=_normalize_country_code(item.get("country_code")),
                     province_code=str(item.get("province_code") or ""),
                     city_code=str(item.get("city_code") or ""),
@@ -493,6 +513,10 @@ class LocalArcadeStore:
                     search_blob=str(item.get("_search_blob") or _build_search_blob(item)),
                     shop_name_blob=_build_shop_name_search_blob(item),
                     title_quantities=title_quantities,
+                    wgs84_coords=wgs84_coords,
+                    gcj02_coords=gcj02_coords,
+                    wgs84_xyz=_unit_xyz(*wgs84_coords) if wgs84_coords is not None else None,
+                    gcj02_xyz=_unit_xyz(*gcj02_coords) if gcj02_coords is not None else None,
                 )
             )
         self._countries = self._build_country_index(shops)
@@ -809,7 +833,7 @@ class LocalArcadeStore:
         origin_coord_system: str | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """Filter and paginate shop list with deterministic order."""
-        items: list[dict[str, Any]] = []
+        matched: list[_ShopSearchIndex] = []
         terms = _keyword_terms(keyword)
         shop_name_terms = _keyword_terms(shop_name)
         country_code_norm = str(country_code).strip().upper() if country_code and str(country_code).strip() else ""
@@ -842,21 +866,137 @@ class LocalArcadeStore:
                 continue
             if title_name_norm and title_name_norm not in entry.title_quantities:
                 continue
-            items.append(entry.row)
+            matched.append(entry)
 
-        items = _sort_shops(
-            items,
+        total = len(matched)
+        start = max(0, (page - 1) * page_size)
+        end = start + page_size
+        if not matched or start >= total or end <= start:
+            return [], total
+
+        return self._paginate_sorted(
+            matched,
+            start=start,
+            end=end,
             sort_by=sort_by,
             sort_order=sort_order,
             sort_title_name=sort_title_name,
             origin_lng=_as_float(origin_lng),
             origin_lat=_as_float(origin_lat),
             origin_coord_system=origin_coord_system,
-        )
-        total = len(items)
-        start = max(0, (page - 1) * page_size)
-        end = start + page_size
-        return items[start:end], total
+        ), total
+
+    @staticmethod
+    def _paginate_sorted(
+        matched: list[_ShopSearchIndex],
+        *,
+        start: int,
+        end: int,
+        sort_by: str,
+        sort_order: Literal["asc", "desc"] | str,
+        sort_title_name: str | None,
+        origin_lng: float | None,
+        origin_lat: float | None,
+        origin_coord_system: str | None,
+    ) -> list[dict[str, Any]]:
+        normalized_by = (sort_by or "default").strip().lower()
+        if normalized_by == "source_id":
+            normalized_by = "id"
+        if normalized_by not in _SORT_BY_VALUES:
+            normalized_by = "default"
+
+        normalized_order = (sort_order or "desc").strip().lower()
+        if normalized_order not in _SORT_ORDER_VALUES:
+            normalized_order = "desc"
+        reverse = normalized_order == "desc"
+
+        if normalized_by == "distance" and _valid_lng_lat(origin_lng, origin_lat):
+            assert origin_lng is not None and origin_lat is not None
+            return LocalArcadeStore._paginate_by_distance(
+                matched,
+                start=start,
+                end=end,
+                reverse=reverse,
+                origin_lng=origin_lng,
+                origin_lat=origin_lat,
+                origin_coord_system=origin_coord_system,
+            )
+
+        if normalized_by == "default" or (normalized_by == "distance" and not _valid_lng_lat(origin_lng, origin_lat)):
+            return [entry.row for entry in matched[start:end]]
+
+        key_fn = None
+        if normalized_by == "title_quantity":
+            title_name_norm = _normalize_title_name(sort_title_name)
+            if not title_name_norm:
+                return [entry.row for entry in matched[start:end]]
+            key_fn = lambda e: (e.title_quantities.get(title_name_norm, 0), e.updated_at, e.shop_id)
+        elif normalized_by == "arcade_count":
+            key_fn = lambda e: (e.arcade_count, e.updated_at, e.shop_id)
+        elif normalized_by == "updated_at":
+            key_fn = lambda e: (e.updated_at, e.shop_id)
+        else:
+            key_fn = lambda e: e.shop_id
+
+        if end <= 200 and end * 4 < len(matched):
+            top = heapq.nlargest(end, matched, key=key_fn) if reverse else heapq.nsmallest(end, matched, key=key_fn)
+            return [entry.row for entry in top[start:end]]
+
+        ordered = sorted(matched, key=key_fn, reverse=reverse)
+        return [entry.row for entry in ordered[start:end]]
+
+    @staticmethod
+    def _paginate_by_distance(
+        matched: list[_ShopSearchIndex],
+        *,
+        start: int,
+        end: int,
+        reverse: bool,
+        origin_lng: float,
+        origin_lat: float,
+        origin_coord_system: str | None,
+    ) -> list[dict[str, Any]]:
+        coord_system = (origin_coord_system or "wgs84").strip().lower()
+        if coord_system not in _COORD_SYSTEM_VALUES:
+            coord_system = "wgs84"
+        use_gcj = coord_system == "gcj02"
+        ox, oy, oz = _unit_xyz(origin_lng, origin_lat)
+
+        # Dot product on unit sphere is strictly decreasing with distance;
+        # sorting by -dot (asc) or +dot (desc) gives exact Haversine order.
+        scored: list[tuple[float, int, _ShopSearchIndex, tuple[float, float]]] = []
+        without_coords: list[_ShopSearchIndex] = []
+        for entry in matched:
+            xyz = entry.gcj02_xyz if use_gcj else entry.wgs84_xyz
+            coords = entry.gcj02_coords if use_gcj else entry.wgs84_coords
+            if xyz is None or coords is None:
+                without_coords.append(entry)
+                continue
+            dot = ox * xyz[0] + oy * xyz[1] + oz * xyz[2]
+            metric = dot if reverse else -dot
+            scored.append((metric, entry.shop_id, entry, coords))
+
+        page_rows: list[dict[str, Any]] = []
+        if start < len(scored):
+            scored_end = min(end, len(scored))
+            if scored_end <= 200 and scored_end * 4 < len(scored):
+                top = heapq.nsmallest(scored_end, scored, key=lambda item: (item[0], item[1]))
+            else:
+                top = sorted(scored, key=lambda item: (item[0], item[1]))
+            for _, _, entry, coords in top[start:scored_end]:
+                distance_m = _haversine_meters(origin_lng, origin_lat, coords[0], coords[1])
+                payload = dict(entry.row)
+                payload["distance_m"] = int(round(distance_m))
+                page_rows.append(payload)
+
+        if end > len(scored) and without_coords:
+            missing_start = max(0, start - len(scored))
+            missing_end = end - len(scored)
+            without_coords.sort(key=lambda e: e.shop_id)
+            for entry in without_coords[missing_start:missing_end]:
+                page_rows.append(entry.row)
+
+        return page_rows
 
     def get_shop(self, shop_id: int) -> dict[str, Any] | None:
         """Fetch one shop by its merged-catalog id."""
