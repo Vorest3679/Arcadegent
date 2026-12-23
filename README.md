@@ -83,7 +83,7 @@ pnpm dev
 - **机厅浏览器**：支持全球国家/省市区级联筛选、游戏种类与跨语言别名筛选、距离/更新时间/机台数排序、门店详情与分享卡片。
 - **会话管理与语音输入**：支持历史会话搜索（含拼音）、置顶、断线重连、URL 状态同步与 DeepSeek ASR 语音输入。
 - **插件与工具系统**：通用 Agent 内核（`backend/app/agent/`）与业务插件（`backend/app/domain/arcade/`）解耦，支持内置工具、Agent Skills 与 MCP 工具投影（`mcp__*`）。
-- **评测工作台**：`evaluate/` 提供禁网离线契约回归（`python -m evaluate check`）与真实模型在线评测（`python -m evaluate run`），详见 [evaluate/README.md](evaluate/README.md)。
+- **评测工作台**：`evaluate/` 提供禁网离线契约回归（`python -m evaluate check`）、AI 模型基准评测（`evaluate/benchmark/`，`python -m evaluate.benchmark run`）与后端性能压测基线（`evaluate/baseline/`，`python -m evaluate baseline`），详见 [evaluate/README.md](evaluate/README.md)。
 
 ## 技术栈
 
@@ -106,7 +106,7 @@ scripts/                         根编排脚本（dev/）、公开数据转换�
 supabase/migrations/             Supabase 数据库表、索引与 RPC 迁移
 deploy/nginx/                    生产 Nginx 示例配置
 docs/                            对外指南（guidings/）与工程细节（dev-details/），含 en/ja 翻译
-evaluate/                        离线契约与在线模型评测工作台
+evaluate/                        评测工作台（checks 离线契约 / benchmark AI 模型评测 / baseline 后端压测基线）
 docker-compose.yml               Docker Compose 编排（自动只读挂载 ./datasets）
 ```
 

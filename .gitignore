@@ -71,9 +71,13 @@ backend/app/tests/unit/arcade/*
 # Evaluation reports and private fixtures stay local; checks remain versionable.
 evaluate/reports/
 evaluate/datasets/private/
+evaluate/benchmark/datasets/private/
 evaluate/.cache/
+evaluate/benchmark/.cache/
 evaluate/.env*
 !evaluate/.env.example
+evaluate/benchmark/.env*
+!evaluate/benchmark/.env.example
 evaluate/.venv/
 evaluate/browser/test-results/
 evaluate/browser/playwright-report/

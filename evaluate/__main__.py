@@ -36,8 +36,14 @@ def summarize_junit(path: Path) -> dict:
 
 def main(argv=None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == "baseline":
+        from evaluate.baseline.cli import main as baseline_main
+        return baseline_main(arguments[1:])
+    if arguments and arguments[0] == "benchmark":
+        from evaluate.benchmark.online import main as benchmark_main
+        return benchmark_main(arguments[1:])
     if arguments and arguments[0] != "check":
-        from evaluate.online import main as online_main
+        from evaluate.benchmark.online import main as online_main
         return online_main(arguments)
     parser = argparse.ArgumentParser(description="Arcadegent 离线回归测试（不产生模型排名）")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -78,7 +84,7 @@ def main(argv=None) -> int:
     summary["dirty_patch_sha256"] = hashlib.sha256(diff.stdout).hexdigest() if diff.returncode == 0 else None
     summary["input_sha256"] = {
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-        for folder in [ROOT / "evaluate/checks", ROOT / "evaluate/fixtures"]
+        for folder in [ROOT / "evaluate/checks", ROOT / "evaluate/benchmark/fixtures"]
         for path in sorted(folder.rglob("*"))
         if path.is_file() and "__pycache__" not in path.parts
     }

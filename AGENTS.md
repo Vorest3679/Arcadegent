@@ -11,7 +11,7 @@ Arcadegent 是面向音游机厅检索、Agent 问答和路线建议的全栈应
 - 前端：React 18、TypeScript、Vite、Zustand；marked 与 DOMPurify 处理 Markdown；Playwright 做端到端测试。
 - 地图：中国大陆使用高德 Web JS API、REST API 和 MCP endpoint；港澳台及海外使用 MapLibre GL JS（OpenFreeMap）与 TomTom / Geoapify。
 - 数据与持久化：JSONL 或可选 Supabase 机厅读模型；会话存储使用 Supabase；运行期仍有本地缓存。
-- 其他：`scripts/` 包含采集、ETL 和同步脚本；`evaluate/` 是离线契约与在线模型评测工作台；Docker Compose 用于部署。
+- 其他：`scripts/` 包含采集、ETL 和同步脚本；`evaluate/` 是评测工作台（`checks/` 离线契约回归、`benchmark/` AI 模型基准评测、`baseline/` 后端性能与健壮性压测基线）；Docker Compose 用于部署。
 
 主要边界：`backend/app/api/` 处理 HTTP/SSE；`backend/app/agent/` 是业务无关的通用 Agent 内核（编排、上下文、运行时、工具框架与插件协议）；`backend/app/domain/<plugin>/` 承载业务插件（钩子、业务工具、工具专用适配器/辅助函数、prompts/skills/agents/mcp_servers 资源）；`backend/app/services/` 放供 HTTP 接口/查询页面及跨层共用的应用服务与数据映射；`backend/app/infra/` 仅封装跨业务基础设施（`db/`、`llm/`、`observability/`）；`apps/web/src/api/` 管理 API 访问，`hooks/` 管理会话、流与地图覆盖物，`stores/` 管理前端状态，`components/` 负责界面与地图展示。
 
