@@ -41,7 +41,11 @@ from app.domain.arcade.plugin import ArcadeConfig, ArcadePlugin
 from app.domain.arcade.replies import ArcadeSessionDisplay
 from app.domain.web_tools.plugin import WebToolsPlugin, WebToolsPluginConfig
 from app.domain.web_tools.tools import WebFetchClient, WebSearchClient
-from app.infra.db.local import InMemorySessionStateRepository, LocalArcadeStore
+from app.infra.db.local import (
+    InMemorySessionStateRepository,
+    LocalArcadeStore,
+    RunScopedSessionStore,
+)
 from app.infra.db.online import (
     SupabaseArcadeRepository,
     SupabaseRepositoryConfig,
@@ -209,9 +213,13 @@ def build_container(
             normalizers=collect_mcp_normalizers(resources),
         )
     session_store = session_store if session_store is not None else _build_session_repository(settings)
-    session_storage_backend = (
-        "supabase" if isinstance(session_store, SupabaseSessionStateRepository) else "memory"
-    )
+    if isinstance(session_store, SupabaseSessionStateRepository):
+        session_storage_backend = "supabase"
+    elif isinstance(session_store, RunScopedSessionStore):
+        session_storage_backend = "client"
+        session_store.set_on_checkpoint_removed(run_manager.schedule_forget_run)
+    else:
+        session_storage_backend = "memory"
     artifact_sink = ArtifactSink()
     web_fetch_client: WebFetchClient | None = None
     web_search_client: WebSearchClient | None = None
@@ -328,6 +336,7 @@ def build_container(
         runtime=react_runtime,
         runs=run_manager,
         session_store=session_store,
+        session_detail=chat_session_detail,
     )
     speech_asr = DeepSeekAsrClient(
         AsrConfig(
@@ -458,13 +467,18 @@ def _build_session_repository(settings: Settings) -> SessionStateRepository:
     mode = settings.session_storage
     if mode == "memory":
         return InMemorySessionStateRepository()
+    # Both "client" (default) and legacy "auto" keep chat sessions in browser
+    # IndexedDB even when Supabase is configured for the arcade catalog.
+    if mode in {"client", "auto"}:
+        return RunScopedSessionStore(
+            checkpoint_ttl_seconds=settings.client_checkpoint_ttl_seconds,
+            checkpoint_max_bytes=settings.client_checkpoint_max_bytes,
+        )
     has_supabase = bool(settings.supabase_url and settings.supabase_service_role_key)
-    if mode == "auto" and not has_supabase:
-        return InMemorySessionStateRepository()
     if not has_supabase:
         raise ValueError(
             "supabase_session_store_config_required: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY "
-            "when SESSION_STORAGE=supabase (or set SESSION_STORAGE=memory for ephemeral local sessions)"
+            "when SESSION_STORAGE=supabase (or set SESSION_STORAGE=client/memory)"
         )
     return build_supabase_session_repository(
         SupabaseRepositoryConfig(

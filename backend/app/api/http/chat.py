@@ -18,7 +18,15 @@ from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
 from app.api.web_tools_scope import chat_tool_scope as _chat_tool_scope
 from app.core.container import AppContainer
+from app.infra.db.local.run_scoped_session_store import RunScopedSessionStore
 from app.infra.observability.logger import get_logger, log_ref
+from app.protocol.client_session import (
+    CapabilitiesResponse,
+    ClientSessionCheckpointDto,
+    ClientSessionStateSnapshot,
+    SnapshotValidationError,
+    validate_snapshot_limits,
+)
 from app.protocol.image_validation import (
     ALLOWED_IMAGE_MIME_TYPES,
     DEFAULT_IMAGE_MAX_BYTES,
@@ -72,6 +80,9 @@ class ChatSubmissionRequest(ChatRequest):
     disabled_tools: list[
         Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_*?-]{1,64}$")]
     ] = Field(default_factory=list, max_length=32)
+    # Client-storage session snapshot (stripped before creating ChatRequest for the runtime).
+    session_snapshot: ClientSessionStateSnapshot | None = None
+    base_revision: int = Field(default=0, ge=0)
 
 
 class ChatIdentityResponse(BaseModel):
@@ -107,9 +118,52 @@ class ChatSessionPinRequest(BaseModel):
 
 
 def _to_chat_request(request: ChatSubmissionRequest, *, client_id: str) -> ChatRequest:
-    payload = request.model_dump(exclude={"disabled_tools"})
+    payload = request.model_dump(
+        exclude={"disabled_tools", "session_snapshot", "base_revision"}
+    )
     payload["client_id"] = client_id
     return ChatRequest.model_validate(payload)
+
+
+def _client_storage_404() -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "code": "session_storage_client",
+            "detail": "当前部署使用浏览器本地会话存储，服务端不保存历史会话。",
+        },
+    )
+
+
+def _is_client_storage(container: AppContainer) -> bool:
+    return (
+        container.session_storage_backend == "client"
+        or isinstance(container.session_store, RunScopedSessionStore)
+    )
+
+
+def _prepare_client_snapshot(
+    request: ChatSubmissionRequest,
+    *,
+    scoped_request: ChatRequest,
+    client_id: str,
+    container: AppContainer,
+) -> tuple[AgentSessionState | None, int]:
+    """Validate an incoming client session snapshot and return (state, size_bytes)."""
+    snapshot = request.session_snapshot
+    if snapshot is None:
+        return None, 0
+    settings = container.settings
+    try:
+        size_bytes = validate_snapshot_limits(
+            snapshot,
+            expected_session_id=scoped_request.session_id,
+            max_bytes=settings.client_snapshot_max_bytes,
+            max_turns=settings.client_snapshot_max_turns,
+        )
+    except SnapshotValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return snapshot.to_agent_state(client_id=client_id), size_bytes
 
 
 def _enforce_image_limits(request: ChatRequest, *, container: AppContainer) -> None:
@@ -195,6 +249,22 @@ def _to_detail(state: AgentSessionState, *, container: AppContainer) -> ChatSess
     )
 
 
+@router.get("/capabilities", response_model=CapabilitiesResponse)
+async def get_capabilities(
+    container: AppContainer = Depends(get_container),
+) -> CapabilitiesResponse:
+    """Report deployment capabilities so the browser selects the right session repository."""
+    settings = container.settings
+    storage_mode = container.session_storage_backend
+    if storage_mode not in {"client", "memory", "supabase"}:
+        storage_mode = "memory"
+    return CapabilitiesResponse(
+        session_storage=storage_mode,  # type: ignore[arg-type]
+        llm_configured=bool(settings.llm_api_key.strip()),
+        amap_configured=bool(settings.amap_api_key.strip()),
+    )
+
+
 @router.get("/chat/config", response_model=ChatConfigResponse)
 async def get_chat_config(container: AppContainer = Depends(get_container)) -> ChatConfigResponse:
     """Tell the browser which optional chat tools are configured server-side."""
@@ -238,14 +308,21 @@ async def chat(
     client_id = container.client_identity.require_client_id(http_request)
     scoped_request = _to_chat_request(request, client_id=client_id)
     _enforce_image_limits(scoped_request, container=container)
+    snapshot_state, snapshot_bytes = _prepare_client_snapshot(
+        request,
+        scoped_request=scoped_request,
+        client_id=client_id,
+        container=container,
+    )
     _limit_chat(client_id, http_request, container)
     logger.info(
-        "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s",
-        log_ref(scoped_request.session_id),
+        "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s snapshot_bytes=%s",
+        log_ref(scoped_request.session_id or (snapshot_state.session_id if snapshot_state else None)),
         scoped_request.intent or "auto",
         scoped_request.page_size,
         len(scoped_request.message),
         len(scoped_request.images),
+        snapshot_bytes,
     )
     try:
         with _chat_tool_scope(
@@ -253,7 +330,11 @@ async def chat(
             client_id=client_id,
             disabled_tools=request.disabled_tools,
         ):
-            chat_response, record = await container.chat_runs.run(scoped_request)
+            chat_response, record = await container.chat_runs.run(
+                scoped_request,
+                session_snapshot=snapshot_state,
+                base_revision=request.base_revision,
+            )
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
     chat_response = chat_response.model_copy(update={"run_id": record.run_id})
@@ -279,14 +360,21 @@ async def dispatch_chat_session(
     client_id = container.client_identity.require_client_id(http_request)
     scoped_request = _to_chat_request(request, client_id=client_id)
     _enforce_image_limits(scoped_request, container=container)
+    snapshot_state, snapshot_bytes = _prepare_client_snapshot(
+        request,
+        scoped_request=scoped_request,
+        client_id=client_id,
+        container=container,
+    )
     _limit_chat(client_id, http_request, container)
     logger.info(
-        "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s",
-        log_ref(scoped_request.session_id),
+        "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s snapshot_bytes=%s",
+        log_ref(scoped_request.session_id or (snapshot_state.session_id if snapshot_state else None)),
         scoped_request.intent or "auto",
         scoped_request.page_size,
         len(scoped_request.message),
         len(scoped_request.images),
+        snapshot_bytes,
     )
     try:
         with _chat_tool_scope(
@@ -294,10 +382,83 @@ async def dispatch_chat_session(
             client_id=client_id,
             disabled_tools=request.disabled_tools,
         ):
-            _normalized, record = await container.chat_runs.dispatch(scoped_request)
+            _normalized, record = await container.chat_runs.dispatch(
+                scoped_request,
+                session_snapshot=snapshot_state,
+                base_revision=request.base_revision,
+            )
     except (SessionError, SessionOwnershipError) as exc:
         raise _http_error(exc) from exc
     return ChatSessionDispatchDto(session_id=record.session_id, run_id=record.run_id, status="running")
+
+
+@router.get(
+    "/chat/sessions/{session_id}/runs/{run_id}/checkpoint",
+    response_model=ClientSessionCheckpointDto,
+)
+async def get_run_checkpoint(
+    http_request: Request,
+    response: Response,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    container: AppContainer = Depends(get_container),
+) -> ClientSessionCheckpointDto | JSONResponse:
+    """Retrieve a finished run's checkpoint in client-storage mode."""
+    client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    if not isinstance(container.session_store, RunScopedSessionStore):
+        raise HTTPException(status_code=404, detail="checkpoint endpoint requires client session storage")
+    checkpoint = container.session_store.get_checkpoint(
+        session_id, run_id, client_id=client_id
+    )
+    if checkpoint is not None:
+        response.headers["Cache-Control"] = "no-store"
+        return checkpoint
+    # If the caller owns the still-active run, return 409 so refresh recovery
+    # knows to reconnect SSE rather than treating the run as lost.
+    current = container.run_manager.get_run(session_id, run_id)
+    if (
+        current is not None
+        and not current.is_terminal
+        and container.session_store.verify_run_owner(
+            session_id, run_id, client_id=client_id
+        )
+    ):
+        return JSONResponse(
+            status_code=409,
+            content={"code": "run_still_active", "detail": "run is still running"},
+            headers={"Cache-Control": "no-store"},
+        )
+    raise HTTPException(
+        status_code=404,
+        detail=f"checkpoint for run '{run_id}' of session '{session_id}' not found",
+    )
+
+
+@router.delete(
+    "/chat/sessions/{session_id}/runs/{run_id}/checkpoint",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def ack_run_checkpoint(
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    container: AppContainer = Depends(get_container),
+) -> Response:
+    """Acknowledge and delete a retrieved checkpoint in client-storage mode."""
+    client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    if not isinstance(container.session_store, RunScopedSessionStore):
+        raise HTTPException(status_code=404, detail="checkpoint endpoint requires client session storage")
+    deleted = container.session_store.ack_checkpoint(
+        session_id, run_id, client_id=client_id
+    )
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail=f"checkpoint for run '{run_id}' of session '{session_id}' not found",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/chat/sessions/{session_id}/runs/{run_id}/cancel", response_model=ChatSessionDetailDto)
@@ -309,6 +470,30 @@ async def cancel_chat_session(
 ) -> ChatSessionDetailDto:
     _limit_sliding(container.session_api_rate_limiter, http_request, container=container)
     client_id = container.client_identity.require_client_id(http_request)
+    if isinstance(container.session_store, RunScopedSessionStore):
+        if not container.session_store.verify_run_owner(
+            session_id, run_id, client_id=client_id
+        ):
+            raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
+        existing_checkpoint = container.session_store.get_checkpoint(
+            session_id, run_id, client_id=client_id
+        )
+        if existing_checkpoint is not None:
+            return existing_checkpoint.detail
+        active = container.session_store.get_session(session_id, client_id=client_id)
+        if active is None:
+            raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
+        try:
+            await container.chat_runs.cancel(session_id, run_id=run_id, reason=CANCEL_REASON)
+        except SessionError as exc:
+            raise _http_error(exc) from exc
+        checkpoint = container.session_store.get_checkpoint(
+            session_id, run_id, client_id=client_id
+        )
+        if checkpoint is not None:
+            return checkpoint.detail
+        return await asyncio.to_thread(_to_detail, active, container=container)
+
     aget_session = getattr(container.session_store, "aget_session", None)
     if callable(aget_session):
         session = await aget_session(session_id, client_id=client_id)
@@ -337,7 +522,9 @@ async def list_chat_sessions(
     http_request: Request,
     limit: int = Query(default=40, ge=1, le=200),
     container: AppContainer = Depends(get_container),
-) -> list[ChatSessionSummaryDto]:
+) -> list[ChatSessionSummaryDto] | JSONResponse:
+    if _is_client_storage(container):
+        return _client_storage_404()
     client_id = container.client_identity.require_client_id(http_request)
     _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     alist_summaries = getattr(container.session_store, "alist_session_summaries", None)
@@ -365,7 +552,9 @@ async def get_chat_session(
     http_request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
-) -> ChatSessionDetailDto:
+) -> ChatSessionDetailDto | JSONResponse:
+    if _is_client_storage(container):
+        return _client_storage_404()
     client_id = container.client_identity.require_client_id(http_request)
     _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     aget_display = getattr(container.session_store, "aget_session_for_display", None)
@@ -460,6 +649,8 @@ async def export_chat_session(
     container: AppContainer = Depends(get_container),
 ) -> Response:
     """Export one owned session as a JSON snapshot or a Markdown transcript."""
+    if _is_client_storage(container):
+        return _client_storage_404()
     client_id = container.client_identity.require_client_id(http_request)
     _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     aget_display = getattr(container.session_store, "aget_session_for_display", None)
@@ -497,6 +688,8 @@ async def delete_chat_session(
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
 ) -> Response:
+    if _is_client_storage(container):
+        return _client_storage_404()
     client_id = container.client_identity.require_client_id(http_request)
     _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     try:
@@ -514,8 +707,10 @@ async def pin_chat_session(
     request: ChatSessionPinRequest,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     container: AppContainer = Depends(get_container),
-) -> ChatSessionSummaryDto:
+) -> ChatSessionSummaryDto | JSONResponse:
     """Pin a history session to the top of the list, or clear its pin."""
+    if _is_client_storage(container):
+        return _client_storage_404()
     client_id = container.client_identity.require_client_id(http_request)
     _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
     aset_pinned = getattr(container.session_store, "aset_session_pinned", None)

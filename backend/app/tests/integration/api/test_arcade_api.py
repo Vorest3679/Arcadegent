@@ -313,8 +313,16 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
 
         internal = client.get("/internal/health")
         assert internal.status_code == 200
-        assert internal.json()["session_store"]["backend"] == "memory"
-        assert internal.json()["session_store"]["ephemeral"] is True
+        assert internal.json()["session_store"]["backend"] == "client"
+        assert internal.json()["session_store"]["ephemeral"] is False
+
+        capabilities = client.get("/api/capabilities")
+        assert capabilities.status_code == 200
+        assert capabilities.json() == {
+            "session_storage": "client",
+            "llm_configured": False,
+            "amap_configured": False,
+        }
 
         listing = client.get(
             "/api/arcades",
@@ -340,7 +348,15 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
         assert identity.status_code == 200
         chat = client.post("/api/chat", json={"message": "上海有哪些机厅"})
         assert chat.status_code == 200
-        assert chat.json()["reply"]
+        chat_body = chat.json()
+        assert chat_body["reply"]
 
-        sessions = client.get("/api/chat/sessions", params={"client_id": "zero-key-client"})
-        assert sessions.status_code == 200
+        sessions = client.get("/api/chat/sessions")
+        assert sessions.status_code == 404
+        assert sessions.json()["code"] == "session_storage_client"
+
+        checkpoint = client.get(
+            f"/api/chat/sessions/{chat_body['session_id']}/runs/{chat_body['run_id']}/checkpoint"
+        )
+        assert checkpoint.status_code == 200
+        assert checkpoint.json()["revision"] == 1

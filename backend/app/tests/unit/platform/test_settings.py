@@ -185,13 +185,13 @@ def test_settings_rejects_unknown_arcade_data_source(monkeypatch) -> None:
         Settings.from_env()
 
 
-def test_settings_defaults_to_public_dataset_and_auto_session_storage(monkeypatch) -> None:
+def test_settings_defaults_to_public_dataset_and_client_session_storage(monkeypatch) -> None:
     monkeypatch.delenv("ARCADE_DATA_JSONL", raising=False)
     monkeypatch.delenv("SESSION_STORAGE", raising=False)
 
     defaults = Settings()
     assert defaults.data_jsonl_path == Path("datasets/arcades/arcades.jsonl")
-    assert defaults.session_storage == "auto"
+    assert defaults.session_storage == "client"
 
     monkeypatch.setenv("SESSION_STORAGE", "memory")
     assert Settings.from_env().session_storage == "memory"
@@ -206,7 +206,7 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     from app.agent.plugins import CoreConfig
     from app.core.container import build_container
     from app.domain.arcade.plugin import ArcadeConfig
-    from app.infra.db.local import InMemorySessionStateRepository
+    from app.infra.db.local import InMemorySessionStateRepository, RunScopedSessionStore
     from app.infra.db.online import SupabaseSessionStateRepository
 
     data_path = tmp_path / "shops.jsonl"
@@ -218,7 +218,7 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
     mcp_dir.mkdir(exist_ok=True)
     plugins = {"core": CoreConfig(), "arcade": ArcadeConfig(mcp_servers_dir=mcp_dir)}
 
-    auto_mem = build_container(
+    auto_client = build_container(
         Settings(
             data_jsonl_path=data_path,
             arcade_geo_cache_path=tmp_path / "geo1.json",
@@ -228,10 +228,23 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
         ),
         plugin_configs=plugins,
     )
-    assert isinstance(auto_mem.session_store, InMemorySessionStateRepository)
-    assert auto_mem.session_storage_backend == "memory"
+    assert isinstance(auto_client.session_store, RunScopedSessionStore)
+    assert auto_client.session_storage_backend == "client"
 
-    auto_supa = build_container(
+    explicit_client = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo1b.json",
+            session_storage="client",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(explicit_client.session_store, RunScopedSessionStore)
+    assert explicit_client.session_storage_backend == "client"
+
+    auto_with_supa = build_container(
         Settings(
             data_jsonl_path=data_path,
             arcade_geo_cache_path=tmp_path / "geo2.json",
@@ -241,8 +254,21 @@ def test_container_session_storage_modes(tmp_path: Path) -> None:
         ),
         plugin_configs=plugins,
     )
-    assert isinstance(auto_supa.session_store, SupabaseSessionStateRepository)
-    assert auto_supa.session_storage_backend == "supabase"
+    assert isinstance(auto_with_supa.session_store, RunScopedSessionStore)
+    assert auto_with_supa.session_storage_backend == "client"
+
+    explicit_supa = build_container(
+        Settings(
+            data_jsonl_path=data_path,
+            arcade_geo_cache_path=tmp_path / "geo2b.json",
+            session_storage="supabase",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-key",
+        ),
+        plugin_configs=plugins,
+    )
+    assert isinstance(explicit_supa.session_store, SupabaseSessionStateRepository)
+    assert explicit_supa.session_storage_backend == "supabase"
 
     explicit_mem = build_container(
         Settings(

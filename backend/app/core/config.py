@@ -10,6 +10,12 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
+from app.protocol.client_session import (
+    DEFAULT_CLIENT_CHECKPOINT_MAX_BYTES,
+    DEFAULT_CLIENT_CHECKPOINT_TTL_SECONDS,
+    DEFAULT_CLIENT_SNAPSHOT_MAX_BYTES,
+    DEFAULT_CLIENT_SNAPSHOT_MAX_TURNS,
+)
 from app.protocol.image_validation import (
     DEFAULT_IMAGE_MAX_BYTES,
     DEFAULT_IMAGE_MAX_COUNT,
@@ -150,7 +156,11 @@ class Settings:
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     arcade_data_source: Literal["jsonl", "supabase"] = "jsonl"
     data_jsonl_path: Path = Path("datasets/arcades/arcades.jsonl")
-    session_storage: Literal["auto", "memory", "supabase"] = "auto"
+    session_storage: Literal["auto", "client", "memory", "supabase"] = "client"
+    client_checkpoint_ttl_seconds: float = DEFAULT_CLIENT_CHECKPOINT_TTL_SECONDS
+    client_checkpoint_max_bytes: int = DEFAULT_CLIENT_CHECKPOINT_MAX_BYTES
+    client_snapshot_max_bytes: int = DEFAULT_CLIENT_SNAPSHOT_MAX_BYTES
+    client_snapshot_max_turns: int = DEFAULT_CLIENT_SNAPSHOT_MAX_TURNS
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
@@ -256,10 +266,13 @@ class Settings:
     def effective_chat_max_request_body_bytes(self) -> int:
         if self.chat_max_request_body_bytes is not None:
             return max(self.max_request_body_bytes, self.chat_max_request_body_bytes)
-        return compute_chat_body_limit_bytes(
+        base = compute_chat_body_limit_bytes(
             base_body_bytes=self.max_request_body_bytes,
             image_max_total_bytes=self.image_max_total_bytes,
         )
+        if self.session_storage in {"auto", "client"}:
+            return base + self.client_snapshot_max_bytes
+        return base
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -574,6 +587,38 @@ class Settings:
         agent_context_window = _env_optional_positive_int(
             "AGENT_CONTEXT_WINDOW", cls.agent_context_window
         )
+        client_checkpoint_ttl_seconds = float(
+            os.getenv(
+                "CLIENT_CHECKPOINT_TTL_SECONDS",
+                str(cls.client_checkpoint_ttl_seconds),
+            )
+        )
+        if not math.isfinite(client_checkpoint_ttl_seconds) or client_checkpoint_ttl_seconds <= 0:
+            raise ValueError("invalid_client_checkpoint_ttl_seconds")
+        client_checkpoint_max_bytes = int(
+            os.getenv(
+                "CLIENT_CHECKPOINT_MAX_BYTES",
+                str(cls.client_checkpoint_max_bytes),
+            )
+        )
+        if client_checkpoint_max_bytes < 1024:
+            raise ValueError("invalid_client_checkpoint_max_bytes")
+        client_snapshot_max_bytes = int(
+            os.getenv(
+                "CLIENT_SNAPSHOT_MAX_BYTES",
+                str(cls.client_snapshot_max_bytes),
+            )
+        )
+        if client_snapshot_max_bytes < 1024:
+            raise ValueError("invalid_client_snapshot_max_bytes")
+        client_snapshot_max_turns = int(
+            os.getenv(
+                "CLIENT_SNAPSHOT_MAX_TURNS",
+                str(cls.client_snapshot_max_turns),
+            )
+        )
+        if client_snapshot_max_turns < 1:
+            raise ValueError("invalid_client_snapshot_max_turns")
         return cls(
             app_name=os.getenv("APP_NAME", cls.app_name),
             app_version=os.getenv("APP_VERSION", cls.app_version),
@@ -589,8 +634,12 @@ class Settings:
             session_storage=_choice(
                 "SESSION_STORAGE",
                 cls.session_storage,
-                {"auto", "memory", "supabase"},
+                {"auto", "client", "memory", "supabase"},
             ),  # type: ignore[arg-type]
+            client_checkpoint_ttl_seconds=client_checkpoint_ttl_seconds,
+            client_checkpoint_max_bytes=client_checkpoint_max_bytes,
+            client_snapshot_max_bytes=client_snapshot_max_bytes,
+            client_snapshot_max_turns=client_snapshot_max_turns,
             supabase_url=os.getenv("SUPABASE_URL", cls.supabase_url).strip(),
             supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", cls.supabase_anon_key).strip(),
             supabase_service_role_key=os.getenv(

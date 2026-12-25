@@ -23,10 +23,19 @@ from app.agent.runtime.session_state import (
     reasoning_effort_from_memory,
     set_reasoning_effort,
 )
+from app.infra.db.local.run_scoped_session_store import RunScopedSessionStore
 from app.infra.db.protocols import SessionStateRepository
 from app.infra.observability.logger import get_logger, log_ref
-from app.protocol.messages import ChatRequest, ChatResponse
-from app.session.events import RunEvent
+from app.protocol.client_session import ClientSessionCheckpointDto
+from app.protocol.messages import (
+    ChatRequest,
+    ChatResponse,
+    ChatRunDto,
+    ChatSessionSummaryDto,
+)
+from app.services.chat.chat_session_detail import ChatSessionDetailService, normalize_intent
+from app.services.chat.chat_session_summary import summary_record_from_state
+from app.session.events import AppEvent, RunEvent
 from app.session.injector import RunContext, RunPublisher
 from app.session.models import RunRecord, ServiceDrainingError, SessionBusyError
 from app.session.runs import RunManager
@@ -53,13 +62,17 @@ class ChatRunService:
         runtime: ReactRuntime,
         runs: RunManager,
         session_store: SessionStateRepository,
+        session_detail: ChatSessionDetailService | None = None,
     ) -> None:
         self._runtime = runtime
         self._runs = runs
         self._session_store = session_store
+        self._session_detail = session_detail
         # Serializes preparation per session id. Entries are reference counted
         # and removed when idle so the map stays bounded by in-flight submits.
         self._prepare_locks: dict[str, tuple[asyncio.Lock, int]] = {}
+        # Tracks (client_id, base_revision) per active run for client-storage checkpoints.
+        self._run_checkpoint_meta: dict[str, tuple[str, int]] = {}
 
     @asynccontextmanager
     async def _session_lock(self, session_id: str):
@@ -83,6 +96,8 @@ class ChatRunService:
         *,
         provider_adapter: ProviderAdapter | None = None,
         on_cleanup: Callable[[], None] | None = None,
+        session_snapshot: AgentSessionState | None = None,
+        base_revision: int = 0,
     ) -> tuple[ChatRequest, RunRecord]:
         """Accept a turn as a background run; returns the normalized request and run.
 
@@ -93,10 +108,18 @@ class ChatRunService:
         are never leaked.
         """
         scheduled = False
+        prepared_session_id: str | None = None
         try:
-            session_key = request.session_id
+            session_key = request.session_id or (
+                session_snapshot.session_id if session_snapshot is not None else None
+            )
             if not session_key:
-                normalized = await asyncio.to_thread(self._prepare_blocking, request)
+                normalized = await asyncio.to_thread(
+                    self._prepare_blocking,
+                    request,
+                    session_snapshot=session_snapshot,
+                )
+                prepared_session_id = normalized.session_id
                 record = self._runs.dispatch(
                     normalized.session_id or "",
                     self._executor(
@@ -106,10 +129,24 @@ class ChatRunService:
                     ),
                     on_terminal=self._on_terminal,
                 )
+                if isinstance(self._session_store, RunScopedSessionStore):
+                    owner_id = normalized.client_id or ""
+                    self._session_store.bind_active_run(
+                        record.session_id, record.run_id, client_id=owner_id
+                    )
+                    self._run_checkpoint_meta[record.run_id] = (
+                        owner_id,
+                        base_revision,
+                    )
                 scheduled = True
                 return normalized, record
             async with self._session_lock(session_key):
-                normalized = await asyncio.to_thread(self._prepare_blocking, request)
+                normalized = await asyncio.to_thread(
+                    self._prepare_blocking,
+                    request,
+                    session_snapshot=session_snapshot,
+                )
+                prepared_session_id = normalized.session_id
                 record = self._runs.dispatch(
                     normalized.session_id or "",
                     self._executor(
@@ -119,33 +156,86 @@ class ChatRunService:
                     ),
                     on_terminal=self._on_terminal,
                 )
+                if isinstance(self._session_store, RunScopedSessionStore):
+                    owner_id = normalized.client_id or ""
+                    self._session_store.bind_active_run(
+                        record.session_id, record.run_id, client_id=owner_id
+                    )
+                    self._run_checkpoint_meta[record.run_id] = (
+                        owner_id,
+                        base_revision,
+                    )
                 scheduled = True
                 return normalized, record
         finally:
-            if not scheduled and on_cleanup is not None:
-                on_cleanup()
+            if not scheduled:
+                if (
+                    prepared_session_id
+                    and isinstance(self._session_store, RunScopedSessionStore)
+                ):
+                    self._session_store.discard_active(prepared_session_id)
+                if on_cleanup is not None:
+                    on_cleanup()
 
-    async def run(self, request: ChatRequest) -> tuple[ChatResponse, RunRecord]:
+    async def run(
+        self,
+        request: ChatRequest,
+        *,
+        session_snapshot: AgentSessionState | None = None,
+        base_revision: int = 0,
+    ) -> tuple[ChatResponse, RunRecord]:
         """Run a turn in the caller's task with the same lifecycle as dispatch.
 
         Preparation and run acceptance happen inside the same per-session lock
         as ``dispatch``; the lock is released before awaiting the executor so
         ``_on_terminal`` can acquire it without deadlocking.
         """
-        session_key = request.session_id
-        if not session_key:
-            normalized = await asyncio.to_thread(self._prepare_blocking, request)
-            context, record = self._runs.accept_inline(
-                normalized.session_id or "",
-                on_terminal=self._on_terminal,
-            )
-        else:
-            async with self._session_lock(session_key):
-                normalized = await asyncio.to_thread(self._prepare_blocking, request)
+        session_key = request.session_id or (
+            session_snapshot.session_id if session_snapshot is not None else None
+        )
+        prepared_session_id: str | None = None
+        accepted = False
+        try:
+            if not session_key:
+                normalized = await asyncio.to_thread(
+                    self._prepare_blocking,
+                    request,
+                    session_snapshot=session_snapshot,
+                )
+                prepared_session_id = normalized.session_id
                 context, record = self._runs.accept_inline(
                     normalized.session_id or "",
                     on_terminal=self._on_terminal,
                 )
+            else:
+                async with self._session_lock(session_key):
+                    normalized = await asyncio.to_thread(
+                        self._prepare_blocking,
+                        request,
+                        session_snapshot=session_snapshot,
+                    )
+                    prepared_session_id = normalized.session_id
+                    context, record = self._runs.accept_inline(
+                        normalized.session_id or "",
+                        on_terminal=self._on_terminal,
+                    )
+            if isinstance(self._session_store, RunScopedSessionStore):
+                owner_id = normalized.client_id or ""
+                self._session_store.bind_active_run(
+                    record.session_id, record.run_id, client_id=owner_id
+                )
+                self._run_checkpoint_meta[record.run_id] = (
+                    owner_id,
+                    base_revision,
+                )
+            accepted = True
+        finally:
+            if (
+                not accepted
+                and prepared_session_id
+                and isinstance(self._session_store, RunScopedSessionStore)
+            ):
+                self._session_store.discard_active(prepared_session_id)
         return await self._runs.execute_inline(context, record, self._executor(normalized))
 
     async def cancel(self, session_id: str, *, run_id: str, reason: str) -> RunRecord:
@@ -181,20 +271,34 @@ class ChatRunService:
         async with self._session_lock(session_key):
             return await asyncio.to_thread(self._prepare_blocking, request)
 
-    def _prepare_blocking(self, request: ChatRequest) -> ChatRequest:
+    def _prepare_blocking(
+        self,
+        request: ChatRequest,
+        *,
+        session_snapshot: AgentSessionState | None = None,
+    ) -> ChatRequest:
         """Normalize the session id, enforce owner scope and mark the stored session running.
 
         Done before the run is accepted so the session is listed and owned as
         soon as the dispatch response is returned.
         """
-        session_id = request.session_id or f"s_{uuid4().hex[:12]}"
+        session_id = (
+            request.session_id
+            or (session_snapshot.session_id if session_snapshot is not None else None)
+            or f"s_{uuid4().hex[:12]}"
+        )
         # Check what RunManager would reject before touching the stored session,
         # so a refused request leaves it unchanged.
         if self._runs.draining:
             raise ServiceDrainingError()
         if self._runs.is_active(session_id):
             raise SessionBusyError(session_id)
-        if request.session_id is None:
+        if session_snapshot is not None and isinstance(
+            self._session_store, RunScopedSessionStore
+        ):
+            state = session_snapshot
+            state.client_id = request.client_id
+        elif request.session_id is None:
             # A new id cannot already exist, so skip the read and create round
             # trips; the single save below still registers it for listing.
             state = AgentSessionState(session_id=session_id)
@@ -267,24 +371,89 @@ class ChatRunService:
         return True
 
     async def _on_terminal(self, record: RunRecord, events: RunPublisher) -> None:
-        if record.status == "completed":
-            return
-        reason = _REASON_TEXT.get(record.cancel_reason or "", record.cancel_reason) or FAILED_RUN_REASON
+        reason = (
+            _REASON_TEXT.get(record.cancel_reason or "", record.cancel_reason) or FAILED_RUN_REASON
+            if record.status != "completed"
+            else None
+        )
+        meta = self._run_checkpoint_meta.pop(record.run_id, None)
         async with self._session_lock(record.session_id):
-            interrupted = await asyncio.to_thread(
-                self._persist_interrupted, record.session_id, reason=reason
-            )
-            if interrupted is not None:
-                events.publish(
-                    RunEvent.SESSION_FAILED,
-                    {"error": reason, "active_subagent": interrupted},
+            if reason is not None:
+                interrupted = await asyncio.to_thread(
+                    self._persist_interrupted, record.session_id, reason=reason
                 )
-                logger.info(
-                    "chat.run.interrupted session_ref=%s run_ref=%s status=%s",
-                    log_ref(record.session_id),
-                    log_ref(record.run_id),
-                    record.status,
+                if interrupted is not None:
+                    events.publish(
+                        RunEvent.SESSION_FAILED,
+                        {"error": reason, "active_subagent": interrupted},
+                    )
+                    logger.info(
+                        "chat.run.interrupted session_ref=%s run_ref=%s status=%s",
+                        log_ref(record.session_id),
+                        log_ref(record.run_id),
+                        record.status,
+                    )
+            if isinstance(self._session_store, RunScopedSessionStore):
+                owner_id, base_revision = meta if meta is not None else ("", 0)
+                checkpoint = await asyncio.to_thread(
+                    self._finalize_client_checkpoint,
+                    self._session_store,
+                    record,
+                    owner_id=owner_id,
+                    base_revision=base_revision,
                 )
+                if checkpoint is not None:
+                    events.publish(
+                        AppEvent.SESSION_CHECKPOINT_READY,
+                        {
+                            "session_id": checkpoint.session_id,
+                            "run_id": checkpoint.run_id,
+                            "revision": checkpoint.revision,
+                            "status": record.status,
+                        },
+                    )
+
+    def _finalize_client_checkpoint(
+        self,
+        store: RunScopedSessionStore,
+        record: RunRecord,
+        *,
+        owner_id: str,
+        base_revision: int,
+    ) -> ClientSessionCheckpointDto | None:
+        state = store.get_session_unscoped(record.session_id)
+        if state is None:
+            return None
+        resolved_owner = owner_id or state.client_id or ""
+        if self._session_detail is None:
+            store.discard_active(record.session_id)
+            return None
+        status_label = (
+            state.status
+            if state.status != "running"
+            else ("completed" if record.status == "completed" else "failed")
+        )
+        detail = self._session_detail.project(
+            state,
+            status=status_label,
+            current_run=ChatRunDto(run_id=record.run_id, status=record.status),
+        )
+        summary_record = summary_record_from_state(state)
+        summary = ChatSessionSummaryDto.model_validate(
+            {
+                **summary_record.model_dump(),
+                "intent": detail.intent or normalize_intent(summary_record.intent),
+                "status": status_label,
+            }
+        )
+        return store.finish_run(
+            record.session_id,
+            run_id=record.run_id,
+            client_id=resolved_owner,
+            revision=base_revision + 1,
+            detail=detail,
+            summary=summary,
+        )
 
     def _persist_interrupted(self, session_id: str, *, reason: str) -> str | None:
         state = self._session_store.get_session_unscoped(session_id)
