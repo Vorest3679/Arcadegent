@@ -73,12 +73,19 @@ class ReactRuntime(AgentKernel):
         provider_adapter: ProviderAdapter | None = None,
     ) -> ChatResponse:
         """Run one application chat turn and return its projected response."""
+        serialized_images = tuple(
+            image.model_dump(mode="json", exclude_none=True)
+            for image in request.images
+        )
         turn = TurnInput(
             session_id=request.session_id,
             client_id=request.client_id,
             message=request.message,
             request=request,
-            request_payload=request.model_dump(mode="json"),
+            # Exclude raw image payloads from request_payload so hints and
+            # working memory never duplicate multi-megabyte base64 strings.
+            request_payload=request.model_dump(mode="json", exclude={"images"}),
+            images=serialized_images,
             # ChatRunService resolves the session default; direct kernel users
             # keep the agent's YAML default when no choice is carried.
             reasoning_effort=request.reasoning_effort,

@@ -19,10 +19,19 @@ from app.agent._logging import get_logger, log_exception_frames, log_ref
 from app.agent.artifacts.sink import ArtifactSink
 from app.agent.context.assembler import ContextAssembler
 from app.agent.context.compaction import ContextCompactor, DEFAULT_COMPACTION_THRESHOLD
-from app.agent.context.renderer import CONTEXT_UPDATES_KEY, ContextRenderer, ContextTrigger
+from app.agent.context.renderer import (
+    CONTEXT_UPDATES_KEY,
+    ContextRenderer,
+    ContextTrigger,
+    is_compaction_turn,
+)
 from app.agent.context.turn_recorder import append_turn, save_session
 from app.agent.llm.model_gateway import ThinkRequest
-from app.agent.llm.provider_adapter import ProviderAdapter
+from app.agent.llm.provider_adapter import (
+    ERROR_IMAGE_INVALID,
+    ERROR_IMAGE_NOT_SUPPORTED,
+    ProviderAdapter,
+)
 from app.agent.runtime.actions import ToolActions
 from app.agent.runtime.agent_loop import STATUS_COMPLETED, AgentLoop, LoopOutcome, LoopSpec
 from app.agent.runtime.domain_port import BaseTurnDomain, TurnDomain
@@ -52,6 +61,7 @@ from app.agent.runtime.worker_runner import ActiveWorkerSlots, WorkerDispatch, W
 from app.agent.skills.execution import SkillExecution
 from app.agent.skills.registry import SkillRegistry
 from app.agent.runtime.session_state import (
+    IMAGE_REPLAY_MEMORY_KEY,
     AgentSessionState,
     AgentTurn,
     SessionOwnershipError,
@@ -97,6 +107,8 @@ class TurnInput:
     message: str
     request: Any
     request_payload: dict[str, Any]
+    # Validated image attachments carried on this user turn (kept out of request_payload).
+    images: tuple[dict[str, Any], ...] = ()
     # Session-level thinking effort; ``None`` keeps agent-level YAML defaults.
     reasoning_effort: str | None = None
 
@@ -472,16 +484,52 @@ class AgentKernel:
     ) -> TurnResult:
         request_payload = turn.request_payload
         logger.info(
-            "chat.start session_ref=%s turn_index=%s domain=%s message_chars=%s",
+            "chat.start session_ref=%s turn_index=%s domain=%s message_chars=%s image_count=%s",
             log_ref(session_id),
             state.turn_index,
             self._domain.turn_summary(state),
             len(turn.message),
+            len(turn.images),
         )
 
         # Persist the user turn and session.started before the first cancellable
         # discovery operation, so cancellation during refresh cannot lose input.
         user_payload = dict(request_payload)
+        user_payload.pop("images", None)
+        if turn.images:
+            stored_images: list[dict[str, Any]] = []
+            replay_entries: list[dict[str, Any]] = []
+            for image in turn.images:
+                item = dict(image)
+                raw_id = item.get("id")
+                image_id = raw_id if isinstance(raw_id, str) and raw_id.strip() else f"img_{uuid4().hex[:12]}"
+                item["id"] = image_id
+                stored_images.append(item)
+                raw_url = str(item.get("url") or "")
+                replay_entries.append(
+                    {
+                        "id": image_id,
+                        "name": item.get("name"),
+                        "mime_type": item.get("mime_type"),
+                        "size_bytes": item.get("size_bytes"),
+                        "width": item.get("width"),
+                        "height": item.get("height"),
+                        "external_url": raw_url if not raw_url.lower().startswith("data:") else None,
+                    }
+                )
+            user_payload["images"] = stored_images
+            user_turn_index = sum(
+                1
+                for existing in state.turns
+                if existing.role == "user"
+                and existing.scope == "conversation"
+                and not is_compaction_turn(existing)
+            )
+            replay_index = state.working_memory.get(IMAGE_REPLAY_MEMORY_KEY)
+            if not isinstance(replay_index, dict):
+                replay_index = {}
+                state.working_memory[IMAGE_REPLAY_MEMORY_KEY] = replay_index
+            replay_index[str(user_turn_index)] = replay_entries
         user_updates = self._context_renderer.capture_updates(
             state=state,
             request=turn.request,
@@ -491,16 +539,14 @@ class AgentKernel:
         )
         if user_updates:
             user_payload[CONTEXT_UPDATES_KEY] = user_updates
-        append_turn(
-            state,
-            AgentTurn(
-                role="user",
-                content=turn.message,
-                agent=self._entry_name,
-                scope="conversation",
-                payload=user_payload,
-            ),
+        user_turn = AgentTurn(
+            role="user",
+            content=turn.message,
+            agent=self._entry_name,
+            scope="conversation",
+            payload=user_payload,
         )
+        append_turn(state, user_turn)
         await save_session(self._session_store, state)
         publish_event(
             KernelEvent.SESSION_STARTED,
@@ -527,6 +573,11 @@ class AgentKernel:
         final_text = outcome.text
         output_id = outcome.output_id
         model_error = None if outcome.status == STATUS_COMPLETED else outcome.error
+        self._exclude_rejected_images_from_context(
+            state=state,
+            user_turn=user_turn,
+            model_error=model_error,
+        )
 
         reply_source = "model"
         if not final_text:
@@ -667,6 +718,33 @@ class AgentKernel:
         )
 
         return await self._new_loop(turn).run(spec)
+
+    @staticmethod
+    def _exclude_rejected_images_from_context(
+        *,
+        state: AgentSessionState,
+        user_turn: AgentTurn,
+        model_error: dict[str, Any] | None,
+    ) -> None:
+        """Keep rejected images in UI history while omitting them from future model prompts.
+
+        Without this mark, a follow-up text-only turn in the same session would
+        replay the rejected image block and fail again.
+        """
+        if not isinstance(model_error, dict):
+            return
+        err_type = str(model_error.get("type") or "")
+        if err_type == ERROR_IMAGE_NOT_SUPPORTED:
+            for existing in state.turns:
+                if existing.role != "user" or existing.scope != "conversation":
+                    continue
+                if isinstance(existing.payload, dict) and existing.payload.get("images"):
+                    existing.payload["images_excluded_from_context"] = True
+                    existing.payload["images_context_reason"] = ERROR_IMAGE_NOT_SUPPORTED
+        elif err_type == ERROR_IMAGE_INVALID:
+            if isinstance(user_turn.payload, dict) and user_turn.payload.get("images"):
+                user_turn.payload["images_excluded_from_context"] = True
+                user_turn.payload["images_context_reason"] = ERROR_IMAGE_INVALID
 
     def _bind_client_scope(self, state: AgentSessionState, client_id: str | None) -> None:
         """Attach a browser-owned client id to new sessions and reject cross-client writes."""

@@ -6,7 +6,11 @@ import asyncio
 from typing import Any
 
 from app.agent.artifacts.sink import ArtifactSink
-from app.agent.llm.provider_adapter import ERROR_PROVIDER_NOT_CONFIGURED
+from app.agent.llm.provider_adapter import (
+    ERROR_IMAGE_INVALID,
+    ERROR_IMAGE_NOT_SUPPORTED,
+    ERROR_PROVIDER_NOT_CONFIGURED,
+)
 from app.agent.runtime.session_state import AgentSessionState, get_working_memory_artifact
 from app.domain.arcade.display import ArcadeDisplay
 from app.domain.arcade.intent import IntentPolicy
@@ -181,6 +185,10 @@ def fallback_reply(
             "当前尚未配置可用的模型服务，暂时无法进行智能问答；"
             "请管理员在 `.env` 中设置 `LLM_API_KEY` 并确认所选 `AGENT_PROVIDER_PROFILE` 已启用后重启服务。"
         )
+    if isinstance(last_error, dict) and last_error.get("type") == ERROR_IMAGE_NOT_SUPPORTED:
+        return "当前配置的模型不支持图片输入，请切换至支持视觉理解的模型后重试，或改用文字提问。"
+    if isinstance(last_error, dict) and last_error.get("type") == ERROR_IMAGE_INVALID:
+        return "图片链接无法访问或图片格式不被上游模型接受，请检查链接或更换图片后重试。"
 
     projection = display_artifacts(state, artifact_sink=artifact_sink)
     if intent_policy.normalize(state.intent) == "navigate":

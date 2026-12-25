@@ -115,6 +115,24 @@ def _extract_context_updates(turn: AgentTurn) -> list[str]:
     return [item for item in raw if isinstance(item, str) and item.strip()]
 
 
+def _extract_turn_images(turn: AgentTurn) -> list[dict[str, Any]]:
+    if not isinstance(turn.payload, dict):
+        return []
+    if turn.payload.get("images_excluded_from_context"):
+        return []
+    raw = turn.payload.get("images")
+    if not isinstance(raw, list):
+        return []
+    images: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        url = item.get("url")
+        if isinstance(url, str) and url.strip():
+            images.append(item)
+    return images
+
+
 class ContextAssembler:
     """Assemble static system instructions and append-only model messages."""
 
@@ -314,9 +332,25 @@ class ContextAssembler:
 
         if turn.role == "user":
             content = turn.content
+            excluded_images = (
+                isinstance(turn.payload, dict)
+                and bool(turn.payload.get("images_excluded_from_context"))
+                and bool(turn.payload.get("images"))
+            )
+            if excluded_images and not content.strip():
+                content = "[用户本轮发送的图片未能被当前模型读取，已从后续上下文省略]"
             if updates:
-                content = "[context_updates]\n" + "\n".join(updates) + "\n\n" + content
-            return {"role": "user", "content": content}
+                prefix = "[context_updates]\n" + "\n".join(updates)
+                content = f"{prefix}\n\n{content}" if content else prefix
+            images = _extract_turn_images(turn)
+            if not images:
+                return {"role": "user", "content": content}
+            parts: list[dict[str, Any]] = []
+            if content:
+                parts.append({"type": "text", "text": content})
+            for image in images:
+                parts.append({"type": "image_url", "image_url": {"url": image["url"]}})
+            return {"role": "user", "content": parts}
 
         message: dict[str, Any] = {"role": turn.role, "content": turn.content}
         if turn.role == "assistant" and isinstance(turn.payload, dict):

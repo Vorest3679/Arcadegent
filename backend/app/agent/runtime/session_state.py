@@ -84,6 +84,7 @@ def ensure_working_memory_shape(memory: dict[str, Any] | None) -> dict[str, Any]
 REASONING_EFFORT_MEMORY_KEY = "reasoning_effort"
 DEFAULT_REASONING_EFFORT = "medium"
 REASONING_EFFORT_VALUES: tuple[str, ...] = ("none", "medium")
+IMAGE_REPLAY_MEMORY_KEY = "image_replay"
 
 KERNEL_MEMORY_KEYS: tuple[str, ...] = (
     "reply",
@@ -92,6 +93,7 @@ KERNEL_MEMORY_KEYS: tuple[str, ...] = (
     "worker_runs",
     "_context_snapshots",
     REASONING_EFFORT_MEMORY_KEY,
+    IMAGE_REPLAY_MEMORY_KEY,
 )
 
 

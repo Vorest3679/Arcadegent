@@ -51,7 +51,7 @@ class ArcadeTurnDomain(BaseTurnDomain):
             artifact_sink=self.artifact_sink,
         )
 
-        memory["last_request"] = request.model_dump(mode="json")
+        memory["last_request"] = request.model_dump(mode="json", exclude={"images"})
         if request.location is not None:
             set_working_memory_artifact(
                 memory,

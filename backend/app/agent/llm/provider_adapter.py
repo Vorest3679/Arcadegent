@@ -40,6 +40,99 @@ def _safe_json_loads(raw: str | bytes | None) -> dict[str, Any]:
 
 ERROR_PROVIDER_ERROR = "provider_error"
 ERROR_PROVIDER_NOT_CONFIGURED = "provider_not_configured"
+ERROR_IMAGE_NOT_SUPPORTED = "image_not_supported"
+ERROR_IMAGE_INVALID = "image_invalid"
+
+# Checked before capability markers so upstream image fetch/decode errors
+# (e.g. "Invalid image_url: image download timed out") are not misclassified
+# as a text-only model.
+_IMAGE_INVALID_MARKERS: tuple[str, ...] = (
+    "download",
+    "timed out",
+    "timeout",
+    "failed to fetch",
+    "unable to fetch",
+    "could not fetch",
+    "could not retrieve",
+    "invalid image",
+    "corrupt",
+    "cannot decode",
+    "decoding image",
+    "unsupported image format",
+    "unsupported image type",
+    "image size",
+    "image too large",
+    "bad image",
+)
+
+_IMAGE_UNSUPPORTED_MARKERS: tuple[str, ...] = (
+    "unknown variant `image_url`",
+    "unknown variant 'image_url'",
+    'unknown variant "image_url"',
+    "unknown variant `input_image`",
+    "unknown variant 'input_image'",
+    'unknown variant "input_image"',
+    "invalid type: sequence, expected a string",
+    "does not support image",
+    "does not support vision",
+    "does not support multimodal",
+    "not support image",
+    "not support vision",
+    "not support multimodal",
+    "image_url is not supported",
+    "input_image is not supported",
+    "image input is not supported",
+    "vision is not supported",
+    "multimodal is not supported",
+    "unsupported image_url",
+    "unsupported input_image",
+    "not a multimodal model",
+    "text-only model",
+)
+
+
+def _count_message_images(messages: list[dict[str, Any]]) -> int:
+    total = 0
+    for item in messages:
+        if not isinstance(item, dict):
+            continue
+        chat = item.get("chat_message")
+        content = chat.get("content") if isinstance(chat, dict) else item.get("content")
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            if str(part.get("type") or "") in {"image_url", "input_image"}:
+                total += 1
+    return total
+
+
+def _classify_http_error(
+    *,
+    status_code: int,
+    body_text: str | None,
+    has_images: bool,
+) -> dict[str, Any]:
+    if has_images and status_code in {400, 422}:
+        lowered = (body_text or "").lower()
+        if any(marker in lowered for marker in _IMAGE_INVALID_MARKERS):
+            return {
+                "type": ERROR_IMAGE_INVALID,
+                "status_code": status_code,
+                "message": "图片链接无法访问或图片格式不被上游模型接受，请检查链接或更换图片后重试。",
+            }
+        if any(marker in lowered for marker in _IMAGE_UNSUPPORTED_MARKERS):
+            return {
+                "type": ERROR_IMAGE_NOT_SUPPORTED,
+                "status_code": status_code,
+                "message": "当前配置的模型不支持图片输入，请切换至支持视觉理解的模型后重试。",
+            }
+    return {
+        "type": "http_error",
+        "status_code": status_code,
+        "message": f"http_error status={status_code}",
+    }
 
 
 class ProviderNotConfiguredError(ValueError):
@@ -408,6 +501,7 @@ class ProviderAdapter:
             return
 
         skipped = 0
+        has_images = _count_message_images(messages) > 0
         try:
             async with httpx.AsyncClient(
                 timeout=self._config.timeout_seconds,
@@ -416,11 +510,12 @@ class ProviderAdapter:
                 async with client.stream("POST", endpoint, json=payload,
                                          headers=self._headers("text/event-stream")) as http_response:
                     if http_response.status_code >= 400:
-                        stream_error = {
-                            "type": "http_error",
-                            "status_code": http_response.status_code,
-                            "message": f"http_error status={http_response.status_code}",
-                        }
+                        raw_error = (await http_response.aread())[:2048].decode("utf-8", errors="replace")
+                        stream_error = _classify_http_error(
+                            status_code=http_response.status_code,
+                            body_text=raw_error,
+                            has_images=has_images,
+                        )
                     else:
                         async for line in http_response.aiter_lines():
                             parsed = parse_sse_line(line)
@@ -503,6 +598,7 @@ class ProviderAdapter:
         *,
         endpoint: str,
         payload: dict[str, Any],
+        has_images: bool = False,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | str | None]:
         try:
             async with httpx.AsyncClient(
@@ -516,11 +612,11 @@ class ProviderAdapter:
                 )
                 response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            return None, {
-                "type": "http_error",
-                "status_code": exc.response.status_code,
-                "message": f"http_error status={exc.response.status_code}",
-            }
+            return None, _classify_http_error(
+                status_code=exc.response.status_code,
+                body_text=exc.response.text[:2048],
+                has_images=has_images,
+            )
         except httpx.TimeoutException:
             return None, {"type": "timeout_error", "message": "timeout_error request timed out"}
         except httpx.RequestError as exc:
@@ -576,7 +672,11 @@ class ProviderAdapter:
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
             reasoning_effort=reasoning_effort,
         )
-        decoded, request_error = await self._post_json(endpoint=endpoint, payload=payload)
+        decoded, request_error = await self._post_json(
+            endpoint=endpoint,
+            payload=payload,
+            has_images=_count_message_images(messages) > 0,
+        )
         if not isinstance(decoded, dict):
             return None, request_error or "responses api returned no data"
         return self._parse_responses_body(decoded, tool_choice)
@@ -718,7 +818,11 @@ class ProviderAdapter:
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
             reasoning_effort=reasoning_effort,
         )
-        decoded, request_error = await self._post_json(endpoint=endpoint, payload=payload)
+        decoded, request_error = await self._post_json(
+            endpoint=endpoint,
+            payload=payload,
+            has_images=_count_message_images(messages) > 0,
+        )
         if not isinstance(decoded, dict):
             return None, request_error or "chat completions api returned no data"
         return self._parse_chat_body(decoded, tool_choice)
@@ -838,6 +942,46 @@ class ProviderAdapter:
             raise ValueError("extra_parameters cannot override protocol or tool controls")
         payload.update(deepcopy(self._config.extra_parameters))
 
+    @staticmethod
+    def _to_chat_content(content: Any) -> Any:
+        if not isinstance(content, list):
+            return content
+        normalized_parts: list[dict[str, Any]] = []
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            part_type = str(part.get("type") or "")
+            if part_type in {"text", "input_text"}:
+                text = part.get("text")
+                if isinstance(text, str):
+                    normalized_parts.append({"type": "text", "text": text})
+            elif part_type in {"image_url", "input_image"}:
+                raw_image = part.get("image_url")
+                url = raw_image.get("url") if isinstance(raw_image, dict) else raw_image
+                if isinstance(url, str) and url.strip():
+                    normalized_parts.append({"type": "image_url", "image_url": {"url": url.strip()}})
+        return normalized_parts
+
+    @staticmethod
+    def _to_responses_content(content: Any) -> Any:
+        if not isinstance(content, list):
+            return content
+        normalized_parts: list[dict[str, Any]] = []
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            part_type = str(part.get("type") or "")
+            if part_type in {"text", "input_text"}:
+                text = part.get("text")
+                if isinstance(text, str):
+                    normalized_parts.append({"type": "input_text", "text": text})
+            elif part_type in {"image_url", "input_image"}:
+                raw_image = part.get("image_url")
+                url = raw_image.get("url") if isinstance(raw_image, dict) else raw_image
+                if isinstance(url, str) and url.strip():
+                    normalized_parts.append({"type": "input_image", "image_url": url.strip()})
+        return normalized_parts
+
     def _normalize_chat_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         normalized = []
         pending = set()
@@ -851,6 +995,8 @@ class ProviderAdapter:
                 continue
             message = deepcopy(item.get("chat_message") or {k: v for k, v in item.items() if k in ("role", "content", "tool_calls", "reasoning_content")})
             if message.get("role") in ("user", "assistant", "system"):
+                if isinstance(message.get("content"), list):
+                    message["content"] = self._to_chat_content(message["content"])
                 normalized.append(message)
                 pending.update(call["id"] for call in message.get("tool_calls", []))
         return normalized
@@ -873,8 +1019,9 @@ class ProviderAdapter:
             else:
                 # Chat history can be reused across configured protocols without fabricated IDs.
                 chat = item.get("chat_message") or item
-                if chat.get("content"):
-                    result.append({"role": chat["role"], "content": chat["content"]})
+                raw_content = chat.get("content")
+                if raw_content:
+                    result.append({"role": chat["role"], "content": self._to_responses_content(raw_content)})
                 for call in chat.get("tool_calls", []):
                     result.append({"type": "function_call", "call_id": call["id"], **call["function"]})
                     pending.add(call["id"])
@@ -1001,13 +1148,14 @@ class ProviderAdapter:
         protocol: str,
     ) -> None:
         logger.info(
-            "llm.request provider_pref=%s model_ref=%s subagent_ref=%s tool_choice_ref=%s tool_count=%s message_count=%s instruction_chars=%s",
+            "llm.request provider_pref=%s model_ref=%s subagent_ref=%s tool_choice_ref=%s tool_count=%s message_count=%s image_count=%s instruction_chars=%s",
             protocol,
             log_ref(self._config.model),
             log_ref(active_subagent),
             log_ref(tool_choice),
             len(tools),
             len(messages),
+            _count_message_images(messages),
             len(instructions),
         )
 
