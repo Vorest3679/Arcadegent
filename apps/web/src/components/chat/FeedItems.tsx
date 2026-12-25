@@ -1,4 +1,4 @@
-import { memo, useRef, type ComponentType } from "react";
+import { memo, useRef, useState, type ComponentType } from "react";
 import {
   BookOpen,
   BookOpenText,
@@ -24,9 +24,12 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useInView } from "@/hooks/useInView";
 import { useSmoothText } from "@/hooks/useSmoothText";
+import { formatImageByteSize, resolveRenderableImage, type RenderableImage } from "@/lib/chat/imageAttachments";
 import type { AssistantItem, CompactionItem, ErrorItem, MapItem, ToolItem, ToolStatus, UserItem } from "@/lib/session/feed";
+import type { ChatImageAttachment } from "@/types";
 import { localizeErrorMessage } from "@/lib/errorText";
 import { mapSummary } from "@/lib/session/mapArtifacts";
 import { formatAgentName, formatTimeLabel, formatToolName } from "@/lib/session/sse/chatStream";
@@ -37,12 +40,89 @@ import { AgentMapCard } from "../map/AgentMapCard";
 import { MarkdownMessage } from "../MarkdownMessage";
 
 export function UserMessage({ item }: { item: UserItem }) {
+  const [previewImage, setPreviewImage] = useState<{
+    image: ChatImageAttachment;
+    resolved: RenderableImage;
+  } | null>(null);
+  const safeImages = (item.images ?? [])
+    .map((image) => {
+      const resolved = resolveRenderableImage(image);
+      return resolved ? { image, resolved } : null;
+    })
+    .filter((entry): entry is { image: ChatImageAttachment; resolved: RenderableImage } => entry !== null);
+  const hasText = item.content.trim().length > 0;
+
   return (
-    <div className="flex flex-col items-end gap-1" data-kind="user">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words text-secondary-foreground shadow-sm">
-        {item.content}
-      </div>
+    <div className="flex flex-col items-end gap-1.5" data-kind="user">
+      {safeImages.length > 0 ? (
+        <div
+          data-testid="user-message-images"
+          className={cn(
+            "grid max-w-[85%] gap-2",
+            safeImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
+          )}
+        >
+          {safeImages.map(({ image, resolved }, index) => (
+            <button
+              key={image.id ?? `${resolved.src.slice(0, 48)}-${index}`}
+              type="button"
+              data-testid="user-message-image-button"
+              aria-label={`预览图片 ${image.name || index + 1}`}
+              onClick={() => setPreviewImage({ image, resolved })}
+              className="group overflow-hidden rounded-2xl border bg-muted shadow-sm transition hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <img
+                src={resolved.src}
+                alt={image.name || `图片 ${index + 1}`}
+                crossOrigin={resolved.isReplay ? "use-credentials" : undefined}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className={cn(
+                  "block object-cover transition-transform duration-200 group-hover:scale-[1.02]",
+                  safeImages.length === 1
+                    ? "max-h-64 max-w-64 min-h-24 min-w-24"
+                    : "size-32 sm:size-40"
+                )}
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {hasText ? (
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words text-secondary-foreground shadow-sm">
+          {item.content}
+        </div>
+      ) : null}
       <time className="px-1 text-xs text-muted-foreground">{formatTimeLabel(item.at)}</time>
+
+      <Dialog open={previewImage !== null} onOpenChange={(open) => { if (!open) setPreviewImage(null); }}>
+        <DialogContent data-testid="image-lightbox" className="max-w-3xl p-4 sm:p-5">
+          <DialogHeader>
+            <DialogTitle className="truncate pr-8 text-base">
+              {previewImage?.image.name || "图片预览"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              聊天附件原图预览
+            </DialogDescription>
+          </DialogHeader>
+          {previewImage ? (
+            <div className="flex flex-col items-center gap-2">
+              <img
+                src={previewImage.resolved.src}
+                alt={previewImage.image.name || "图片预览"}
+                crossOrigin={previewImage.resolved.isReplay ? "use-credentials" : undefined}
+                referrerPolicy="no-referrer"
+                className="max-h-[70vh] w-auto max-w-full rounded-xl object-contain"
+              />
+              {previewImage.image.mime_type || previewImage.image.size_bytes ? (
+                <p className="text-xs text-muted-foreground">
+                  {[previewImage.image.mime_type, formatImageByteSize(previewImage.image.size_bytes)].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

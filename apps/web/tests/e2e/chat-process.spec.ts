@@ -460,8 +460,9 @@ test("thinking and web toggles render as small left-aligned pills above the inpu
   await expect(options.getByText("联网搜索与抓取", { exact: true })).toBeVisible();
   await expect(form.getByTestId("thinking-toggle")).toHaveCount(0);
   await expect(form.getByTestId("web-fetch-toggle")).toHaveCount(0);
-  // Only voice mode switch and send remain inside the input row.
-  await expect(form.locator("button")).toHaveCount(2);
+  // Image attachment import, voice mode switch, and send remain inside the input row.
+  await expect(form.getByTestId("image-upload-button")).toBeVisible();
+  await expect(form.locator("button")).toHaveCount(3);
 
   const formBox = (await form.boundingBox())!;
   const thinkingBox = (await thinking.boundingBox())!;

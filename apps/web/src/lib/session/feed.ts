@@ -1,4 +1,10 @@
-import type { ChatHistoryTurn, ChatMapArtifacts, ChatSessionDetail, ChatStreamEnvelope } from "../../types";
+import type {
+  ChatHistoryTurn,
+  ChatImageAttachment,
+  ChatMapArtifacts,
+  ChatSessionDetail,
+  ChatStreamEnvelope
+} from "../../types";
 import { hasMapContent } from "./mapArtifacts";
 import { mapArtifactsForEvent } from "./sse/chatStream";
 import { turnsFromDetail } from "./detail";
@@ -20,7 +26,11 @@ type ItemBase = {
   at: string;
 };
 
-export type UserItem = ItemBase & { kind: "user"; content: string };
+export type UserItem = ItemBase & {
+  kind: "user";
+  content: string;
+  images?: ChatImageAttachment[];
+};
 export type AssistantItem = ItemBase & {
   kind: "assistant";
   content: string;
@@ -72,9 +82,21 @@ function stringField(data: Record<string, unknown>, field: string): string {
   return typeof value === "string" ? value : "";
 }
 
-export function appendUser(feed: ChatFeed, content: string, at: string): ChatFeed {
+export function appendUser(
+  feed: ChatFeed,
+  content: string,
+  at: string,
+  images?: ChatImageAttachment[]
+): ChatFeed {
   const round = currentRound(feed.items) + 1;
-  return { ...feed, items: [...feed.items, { kind: "user", key: `r${round}:user`, round, content, at }] };
+  const normalizedImages = images && images.length > 0 ? images : undefined;
+  return {
+    ...feed,
+    items: [
+      ...feed.items,
+      { kind: "user", key: `r${round}:user`, round, content, images: normalizedImages, at }
+    ]
+  };
 }
 
 export function appendError(feed: ChatFeed, message: string, at: string): ChatFeed {
@@ -146,7 +168,7 @@ export function feedFromTurns(turns: ChatHistoryTurn[]): ChatFeed {
   let feed: ChatFeed = { items: [], toolStatus: {} };
   for (const turn of turns) {
     if (turn.role === "user") {
-      feed = appendUser(feed, turn.content, turn.created_at);
+      feed = appendUser(feed, turn.content, turn.created_at, turn.images);
       const round = currentRound(feed.items);
       feed = appendSteps(feed, round, turn.created_at, turn.steps);
     } else if (turn.role === "assistant") {
@@ -484,6 +506,61 @@ export function finishRun(feed: ChatFeed, status: "completed" | "failed" | "canc
     return item;
   });
   return changed ? { items, toolStatus } : feed;
+}
+
+// Same-session hand-over: keep already-loaded local data URLs on matching user
+// rounds while adopting the server's replay id/replay_url (and retain live
+// images if a legacy slim detail omits them), preventing thumbnail flicker or
+// disappearance when transitioning from the live stream to the final detail.
+export function preserveLiveImages(detail: ChatFeed, live: ChatFeed): ChatFeed {
+  const liveImagesByRound = new Map<number, ChatImageAttachment[]>();
+  for (const item of live.items) {
+    if (item.kind === "user" && item.images && item.images.length > 0) {
+      liveImagesByRound.set(item.round, item.images);
+    }
+  }
+  if (liveImagesByRound.size === 0) {
+    return detail;
+  }
+  let changed = false;
+  const items = detail.items.map((item) => {
+    if (item.kind !== "user") {
+      return item;
+    }
+    const liveImages = liveImagesByRound.get(item.round);
+    if (!liveImages || liveImages.length === 0) {
+      return item;
+    }
+    if (!item.images || item.images.length === 0) {
+      changed = true;
+      return { ...item, images: liveImages };
+    }
+    if (item.images.length === liveImages.length) {
+      let mergedAny = false;
+      const merged = item.images.map((serverImage, index) => {
+        const liveImage = liveImages[index];
+        if (
+          liveImage
+          && liveImage.url.startsWith("data:")
+          && !serverImage.url.startsWith("data:")
+        ) {
+          mergedAny = true;
+          return {
+            ...serverImage,
+            replay_url: serverImage.replay_url ?? (serverImage.url.startsWith("/api/") ? serverImage.url : null),
+            url: liveImage.url
+          };
+        }
+        return serverImage;
+      });
+      if (mergedAny) {
+        changed = true;
+        return { ...item, images: merged };
+      }
+    }
+    return item;
+  });
+  return changed ? { ...detail, items } : detail;
 }
 
 // stream.reset reloads the detail of a run that keeps streaming without a

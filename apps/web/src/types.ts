@@ -141,11 +141,36 @@ export type ReverseGeocodeResponse = ClientLocationContext & {
 };
 
 export type ThinkingEffort = "none" | "medium";
+export type ImageMimeType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+
+export type ChatImageAttachment = {
+  id?: string | null;
+  url: string;
+  replay_url?: string | null;
+  name?: string | null;
+  mime_type?: ImageMimeType | null;
+  size_bytes?: number | null;
+  width?: number | null;
+  height?: number | null;
+};
+
+export type PendingChatImage = ChatImageAttachment & {
+  id: string;
+};
+
+export type ChatImageInputConfig = {
+  max_count: number;
+  max_bytes: number;
+  max_total_bytes: number;
+  allowed_mime_types: ImageMimeType[];
+  allow_url: boolean;
+};
 
 export type ChatRequest = {
   session_id?: string;
   client_id?: string;
   message: string;
+  images?: ChatImageAttachment[];
   intent?: IntentType;
   shop_id?: number;
   location?: ClientLocationContext;
@@ -160,6 +185,8 @@ export type ChatRequest = {
 
 export type ChatConfig = {
   web_fetch_enabled: boolean;
+  web_search_enabled?: boolean;
+  image_input?: ChatImageInputConfig;
 };
 
 export type MapEngine = "amap" | "maplibre";
@@ -222,6 +249,7 @@ export type ChatTurnStep =
 export type ChatHistoryTurn = {
   role: "user" | "assistant" | "tool";
   content: string;
+  images?: ChatImageAttachment[];
   name?: string | null;
   call_id?: string | null;
   map_artifacts?: ChatMapArtifacts | null;

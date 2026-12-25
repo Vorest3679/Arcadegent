@@ -1,16 +1,35 @@
 import {
   useEffect,
   useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { ArrowUp, Brain, BrainOff, Globe, Keyboard, Loader2, Mic } from "lucide-react";
+import {
+  ArrowUp,
+  Brain,
+  BrainOff,
+  Globe,
+  ImagePlus,
+  Keyboard,
+  Loader2,
+  Mic,
+  X
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useChatConfig } from "@/hooks/useChatConfig";
 import { useVoiceComposer } from "@/hooks/useVoiceComposer";
 import type { VoiceInput } from "@/hooks/useVoiceInput";
+import {
+  DEFAULT_IMAGE_LIMITS,
+  formatImageByteSize,
+  prepareImageFile
+} from "@/lib/chat/imageAttachments";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -98,6 +117,10 @@ export function ChatComposer({ busy, sending, onSubmit }: {
 }) {
   const inputValue = useAppStore((state) => state.inputValue);
   const setInputValue = useAppStore((state) => state.setInputValue);
+  const pendingImages = useAppStore((state) => state.pendingImages);
+  const pendingImagesGeneration = useAppStore((state) => state.pendingImagesGeneration);
+  const commitPendingImage = useAppStore((state) => state.commitPendingImage);
+  const removePendingImage = useAppStore((state) => state.removePendingImage);
   const reasoningEffort = useSessionStore((state) => state.reasoningEffort);
   const setReasoningEffort = useSessionStore((state) => state.setReasoningEffort);
   const webFetchEnabled = useSessionStore((state) => state.webFetchEnabled);
@@ -105,6 +128,7 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   const chatConfig = useChatConfig();
   const chatConfigLoaded = chatConfig !== null;
   const webToolsAvailable = chatConfig?.webToolsEnabled ?? false;
+  const imageLimits = chatConfig?.imageInput ?? DEFAULT_IMAGE_LIMITS;
   const webToolsLabel =
     chatConfig?.webSearchEnabled && chatConfig?.webFetchEnabled
       ? "联网搜索与抓取"
@@ -115,6 +139,12 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const voiceButtonRef = useRef<HTMLButtonElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [inFlightGenerations, setInFlightGenerations] = useState<number[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const processingImages = inFlightGenerations.includes(pendingImagesGeneration);
 
   const {
     voice,
@@ -145,6 +175,7 @@ export function ChatComposer({ busy, sending, onSubmit }: {
     }
   });
   const activeMode = voiceMode ? "voice" : "text";
+  const imageSlotsLeft = Math.max(0, imageLimits.max_count - pendingImages.length);
 
   // Grow with the text up to a few lines.
   useEffect(() => {
@@ -156,10 +187,143 @@ export function ChatComposer({ busy, sending, onSubmit }: {
     element.style.height = `${Math.min(element.scrollHeight, 168)}px`;
   }, [activeMode, inputValue]);
 
+  // Reset transient attachment UI state whenever the draft attachment scope resets.
+  useEffect(() => {
+    setImageError(null);
+    setDraggingFiles(false);
+  }, [pendingImagesGeneration]);
+
+  async function importImageFiles(rawFiles: FileList | File[]): Promise<void> {
+    const files = Array.from(rawFiles);
+    if (files.length === 0 || busy) {
+      return;
+    }
+    const generation = useAppStore.getState().pendingImagesGeneration;
+    setImageError(null);
+    const existing = useAppStore.getState().pendingImages;
+    const remaining = imageLimits.max_count - existing.length;
+    if (remaining <= 0) {
+      setImageError(`单次最多上传 ${imageLimits.max_count} 张图片。`);
+      return;
+    }
+
+    let firstError: string | null = null;
+    if (files.length > remaining) {
+      firstError = `单次最多上传 ${imageLimits.max_count} 张图片，已保留前 ${remaining} 张。`;
+    }
+
+    setInFlightGenerations((current) => [...current, generation]);
+    try {
+      for (const file of files.slice(0, remaining)) {
+        if (useAppStore.getState().pendingImagesGeneration !== generation) {
+          return;
+        }
+        try {
+          const prepared = await prepareImageFile(file, imageLimits);
+          const outcome = commitPendingImage(generation, prepared, {
+            maxCount: imageLimits.max_count,
+            maxTotalBytes: imageLimits.max_total_bytes
+          });
+          if (outcome === "stale") {
+            return;
+          }
+          if (outcome === "count_limit") {
+            firstError ??= `单次最多上传 ${imageLimits.max_count} 张图片。`;
+            break;
+          }
+          if (outcome === "total_bytes_limit") {
+            const totalLimitLabel = formatImageByteSize(imageLimits.max_total_bytes) ?? "上限";
+            firstError ??= `图片总大小不能超过 ${totalLimitLabel}，请减少图片或压缩后重试。`;
+          }
+        } catch (err) {
+          if (useAppStore.getState().pendingImagesGeneration !== generation) {
+            return;
+          }
+          firstError ??= err instanceof Error ? err.message : "图片处理失败，请重试。";
+        }
+      }
+      if (firstError && useAppStore.getState().pendingImagesGeneration === generation) {
+        setImageError(firstError);
+      }
+    } finally {
+      setInFlightGenerations((current) => {
+        const index = current.indexOf(generation);
+        if (index < 0) {
+          return current;
+        }
+        return [...current.slice(0, index), ...current.slice(index + 1)];
+      });
+    }
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    const { files } = event.target;
+    if (files && files.length > 0) {
+      void importImageFiles(files);
+    }
+    // Reset value so picking the same file again still triggers onChange.
+    event.target.value = "";
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+    const items = event.clipboardData?.items;
+    if (!items) {
+      return;
+    }
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          imageFiles.push(file);
+        }
+      }
+    }
+    if (imageFiles.length === 0) {
+      return;
+    }
+    const plainText = event.clipboardData.getData("text/plain");
+    if (!plainText) {
+      event.preventDefault();
+    }
+    void importImageFiles(imageFiles);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLFormElement>): void {
+    if (busy || activeMode === "voice") {
+      return;
+    }
+    if (Array.from(event.dataTransfer.types).includes("Files")) {
+      event.preventDefault();
+      if (!draggingFiles) {
+        setDraggingFiles(true);
+      }
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLFormElement>): void {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDraggingFiles(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLFormElement>): void {
+    setDraggingFiles(false);
+    if (busy || activeMode === "voice") {
+      return;
+    }
+    const files = event.dataTransfer.files;
+    if (!files || files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    void importImageFiles(files);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (voiceInProgress) {
+      if (voiceInProgress || processingImages) {
         return;
       }
       formRef.current?.requestSubmit();
@@ -167,10 +331,11 @@ export function ChatComposer({ busy, sending, onSubmit }: {
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    if (voiceMode || voiceInProgress) {
+    if (voiceMode || voiceInProgress || processingImages) {
       event.preventDefault();
       return;
     }
+    setImageError(null);
     void onSubmit(event);
   }
 
@@ -186,9 +351,26 @@ export function ChatComposer({ busy, sending, onSubmit }: {
     : voiceMode
       ? "切换到文字输入"
       : "切换到语音输入";
+  const canSubmit = inputValue.trim().length > 0 || pendingImages.length > 0;
+  const uploadButtonLabel =
+    imageSlotsLeft <= 0
+      ? `已达单次 ${imageLimits.max_count} 张图片上限`
+      : "添加图片（支持选择、粘贴或拖拽）";
+
   return (
     <div className="relative">
       <VoiceStatus voice={voice} />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={imageLimits.allowed_mime_types.join(",")}
+        multiple
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid="image-file-input"
+        onChange={handleFileChange}
+        className="hidden"
+      />
       <div
         data-testid="composer-options"
         className="mb-2 flex flex-wrap items-center justify-start gap-2"
@@ -226,116 +408,209 @@ export function ChatComposer({ busy, sending, onSubmit }: {
           </button>
         ) : null}
       </div>
+
+      {imageError ? (
+        <div
+          role="alert"
+          data-testid="image-error"
+          className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs text-destructive"
+        >
+          <span>{imageError}</span>
+          <button
+            type="button"
+            aria-label="关闭提示"
+            onClick={() => setImageError(null)}
+            className="rounded p-0.5 hover:bg-destructive/10"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       <form
         ref={formRef}
         data-testid="chat-composer"
         onSubmit={handleSubmit}
-        className="flex items-end gap-2 rounded-2xl border bg-card p-2 shadow-md focus-within:border-primary/50 focus-within:ring-[3px] focus-within:ring-ring/20"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={cn(
+          "flex flex-col gap-2 rounded-2xl border bg-card p-2 shadow-md transition-colors focus-within:border-primary/50 focus-within:ring-[3px] focus-within:ring-ring/20",
+          draggingFiles && "border-primary bg-accent/25 ring-[3px] ring-primary/20"
+        )}
       >
-        {activeMode === "voice" ? (
-          <button
-            ref={voiceButtonRef}
-            type="button"
-            data-testid="voice-button"
-            aria-label={voiceLabel}
-            title={`${voiceLabel}（电脑端也可按住空格）`}
-            disabled={busy || voice.phase === "transcribing"}
-            onPointerDown={onVoicePressStart}
-            onPointerUp={onVoicePressEnd}
-            onPointerCancel={() => voice.cancel()}
-            onKeyDown={(event) => {
-              if ((event.key !== "Enter" && event.code !== "Space") || event.repeat) {
-                return;
-              }
-              event.preventDefault();
-              if (busy || voice.phase === "transcribing") {
-                return;
-              }
-              void voice.start();
-            }}
-            onKeyUp={(event) => {
-              if (event.key !== "Enter" && event.code !== "Space") {
-                return;
-              }
-              event.preventDefault();
-              voice.stop();
-            }}
-            onContextMenu={(event) => event.preventDefault()}
-            className={[
-              "inline-flex h-11 min-h-11 flex-1 touch-none select-none items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors outline-none",
-              "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              "disabled:pointer-events-none disabled:opacity-50",
-              capturing
-                ? "border-destructive/30 bg-destructive/10 text-destructive"
-                : "border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
-            ].join(" ")}
+        {pendingImages.length > 0 || processingImages ? (
+          <div
+            data-testid="pending-images"
+            className="flex flex-wrap items-center gap-2 px-1 pt-1"
           >
-            {voice.phase === "transcribing" ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                <span>正在识别语音…</span>
-              </>
-            ) : capturing ? (
-              <>
-                <span className="voice-wave" aria-hidden="true">
-                  {VOICE_BARS.map((height, index) => (
-                    <span
-                      key={index}
-                      style={{ height: `${height * 100}%`, animationDelay: `${index * -0.12}s` }}
-                    />
-                  ))}
-                </span>
-                <span>松开结束</span>
-              </>
-            ) : (
-              <span>按住说话</span>
-            )}
-          </button>
-        ) : (
-          <Textarea
-            ref={textareaRef}
-            rows={1}
-            value={inputValue}
-            onChange={(event) => setInputValue(event.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={CHAT_PLACEHOLDER}
-            disabled={busy}
-            className="max-h-42 min-h-11 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base shadow-none focus-visible:ring-0 md:text-[0.95rem]"
-          />
-        )}
-        {!configLoaded || speechEnabled ? (
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-label={toggleLabel}
-            aria-pressed={voiceMode}
-            title={toggleLabel}
-            data-testid="voice-toggle"
-            className="size-11 shrink-0 rounded-xl"
-            disabled={toggleDisabled}
-            onClick={toggleMode}
-          >
-            {activeMode === "voice" ? (
-              <Keyboard className="size-5" aria-hidden="true" />
-            ) : (
-              <Mic className="size-5" aria-hidden="true" />
-            )}
-          </Button>
+            {pendingImages.map((image) => {
+              const sizeText = formatImageByteSize(image.size_bytes);
+              return (
+                <div
+                  key={image.id}
+                  data-testid="pending-image-item"
+                  className="group relative size-16 overflow-hidden rounded-xl border bg-muted shadow-xs"
+                  title={[image.name, sizeText].filter(Boolean).join(" · ") || "待发送图片"}
+                >
+                  <img
+                    src={image.url}
+                    alt={image.name || "待发送图片"}
+                    referrerPolicy="no-referrer"
+                    className="size-full object-cover"
+                  />
+                  {sizeText ? (
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 py-0.5 text-center text-[10px] leading-tight text-white">
+                      {sizeText}
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label={`移除图片 ${image.name || ""}`.trim()}
+                    data-testid="remove-pending-image"
+                    disabled={busy}
+                    onClick={() => {
+                      removePendingImage(image.id);
+                      setImageError(null);
+                    }}
+                    className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-black/65 text-white transition hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+            {processingImages ? (
+              <div className="inline-flex h-16 items-center gap-1.5 rounded-xl border border-dashed px-3 text-xs text-muted-foreground">
+                <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
+                <span>处理图片中…</span>
+              </div>
+            ) : null}
+          </div>
         ) : null}
-        {activeMode === "voice" ? null : (
-          <Button
-            type="submit"
-            size="icon"
-            variant="primaryIcon"
-            aria-label={label}
-            title={label}
-            disabled={busy || voiceInProgress || inputValue.trim().length === 0}
-            className="size-11 shrink-0"
-          >
-            {busy ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
-          </Button>
-        )}
+
+        <div className="flex items-end gap-2">
+          {activeMode === "voice" ? (
+            <button
+              ref={voiceButtonRef}
+              type="button"
+              data-testid="voice-button"
+              aria-label={voiceLabel}
+              title={`${voiceLabel}（电脑端也可按住空格）`}
+              disabled={busy || voice.phase === "transcribing"}
+              onPointerDown={onVoicePressStart}
+              onPointerUp={onVoicePressEnd}
+              onPointerCancel={() => voice.cancel()}
+              onKeyDown={(event) => {
+                if ((event.key !== "Enter" && event.code !== "Space") || event.repeat) {
+                  return;
+                }
+                event.preventDefault();
+                if (busy || voice.phase === "transcribing") {
+                  return;
+                }
+                void voice.start();
+              }}
+              onKeyUp={(event) => {
+                if (event.key !== "Enter" && event.code !== "Space") {
+                  return;
+                }
+                event.preventDefault();
+                voice.stop();
+              }}
+              onContextMenu={(event) => event.preventDefault()}
+              className={[
+                "inline-flex h-11 min-h-11 flex-1 touch-none select-none items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors outline-none",
+                "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "disabled:pointer-events-none disabled:opacity-50",
+                capturing
+                  ? "border-destructive/30 bg-destructive/10 text-destructive"
+                  : "border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
+              ].join(" ")}
+            >
+              {voice.phase === "transcribing" ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  <span>正在识别语音…</span>
+                </>
+              ) : capturing ? (
+                <>
+                  <span className="voice-wave" aria-hidden="true">
+                    {VOICE_BARS.map((height, index) => (
+                      <span
+                        key={index}
+                        style={{ height: `${height * 100}%`, animationDelay: `${index * -0.12}s` }}
+                      />
+                    ))}
+                  </span>
+                  <span>松开结束</span>
+                </>
+              ) : (
+                <span>按住说话</span>
+              )}
+            </button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="添加图片"
+                title={uploadButtonLabel}
+                data-testid="image-upload-button"
+                className="size-11 shrink-0 rounded-xl"
+                disabled={busy || processingImages || imageSlotsLeft <= 0}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImagePlus className="size-5" aria-hidden="true" />
+              </Button>
+              <Textarea
+                ref={textareaRef}
+                rows={1}
+                value={inputValue}
+                onChange={(event) => setInputValue(event.target.value)}
+                onKeyDown={onKeyDown}
+                onPaste={handlePaste}
+                placeholder={pendingImages.length > 0 ? "可补充问题，或直接发送图片" : CHAT_PLACEHOLDER}
+                disabled={busy}
+                className="max-h-42 min-h-11 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-base shadow-none focus-visible:ring-0 md:text-[0.95rem]"
+              />
+            </>
+          )}
+          {!configLoaded || speechEnabled ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={toggleLabel}
+              aria-pressed={voiceMode}
+              title={toggleLabel}
+              data-testid="voice-toggle"
+              className="size-11 shrink-0 rounded-xl"
+              disabled={toggleDisabled}
+              onClick={toggleMode}
+            >
+              {activeMode === "voice" ? (
+                <Keyboard className="size-5" aria-hidden="true" />
+              ) : (
+                <Mic className="size-5" aria-hidden="true" />
+              )}
+            </Button>
+          ) : null}
+          {activeMode === "voice" ? null : (
+            <Button
+              type="submit"
+              size="icon"
+              variant="primaryIcon"
+              aria-label={label}
+              title={label}
+              disabled={busy || voiceInProgress || processingImages || !canSubmit}
+              className="size-11 shrink-0"
+            >
+              {busy ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
+            </Button>
+          )}
+        </div>
       </form>
     </div>
   );

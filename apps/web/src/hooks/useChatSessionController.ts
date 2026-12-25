@@ -16,7 +16,15 @@ import {
   readStoredActiveSessionId,
   writeStoredActiveSessionId
 } from "../lib/session/storage";
-import { appendError, appendUser, feedFromDetail, mergeOpenRound, withoutOpenRound } from "../lib/session/feed";
+import {
+  appendError,
+  appendUser,
+  feedFromDetail,
+  mergeOpenRound,
+  preserveLiveImages,
+  withoutOpenRound
+} from "../lib/session/feed";
+import { imageSummaryLabel, toWireImages } from "../lib/chat/imageAttachments";
 import { toUserErrorText } from "../lib/errorText";
 import { isRunActive, makeSessionId } from "../lib/session/detail";
 import { useAppStore } from "../stores/appStore";
@@ -162,6 +170,8 @@ export function useChatSessionController() {
     const preserveStreamState = options?.preserveStreamState ?? false;
     const reconnectStream = options?.reconnectStream ?? true;
     const store = sessionState();
+    const sameSession = store.activeSessionId === sessionId;
+    const liveFeed = sameSession ? feedState() : null;
 
     store.setActiveSessionId(sessionId);
     writeStoredActiveSessionId(sessionId);
@@ -176,7 +186,8 @@ export function useChatSessionController() {
     store.setActiveSessionStatus(detail.status);
     store.setReasoningEffort(detail.reasoning_effort ?? "medium");
 
-    const feed = feedFromDetail(detail);
+    const rawFeed = feedFromDetail(detail);
+    const feed = liveFeed ? preserveLiveImages(rawFeed, liveFeed) : rawFeed;
     if (run && runActive) {
       runState().setAwaitingAssistant(true);
       if (reconnectStream) {
@@ -335,6 +346,7 @@ export function useChatSessionController() {
       { replace: options.replace, syncUrl: options.syncUrl }
     );
     app.setInputValue("");
+    app.clearPendingImages();
     app.setSidebarOpen(false);
     const store = sessionState();
     store.resetActiveSessionState();
@@ -347,11 +359,15 @@ export function useChatSessionController() {
     event.preventDefault();
     const currentState = sessionState();
     const rawInput = appState().inputValue;
+    const rawImages = appState().pendingImages;
+    const rawImagesGeneration = appState().pendingImagesGeneration;
     const message = rawInput.trim();
-    if (!message || currentState.sending || runState().awaitingAssistant) {
+    if ((!message && rawImages.length === 0) || currentState.sending || runState().awaitingAssistant) {
       return;
     }
 
+    const wireImages = toWireImages(rawImages);
+    const summaryText = message || imageSummaryLabel(wireImages.length);
     const isNewSession = !currentState.activeSessionId;
     const previousSessionId = currentState.activeSessionId;
     const previousSessionStatus = currentState.activeSessionStatus;
@@ -364,7 +380,7 @@ export function useChatSessionController() {
     const sendGeneration = ++sessionGenerationRef.current;
     // No run id until dispatch answers; awaitingAssistant shows the run indicator.
     resetRunView();
-    feedState().setFeed((feed) => appendUser(feed, message, optimisticCreatedAt));
+    feedState().setFeed((feed) => appendUser(feed, message, optimisticCreatedAt, wireImages));
     runState().setAwaitingAssistant(true);
     currentState.setTurnsLoading(false);
     currentState.setSending(true);
@@ -372,8 +388,8 @@ export function useChatSessionController() {
       const existing = previous.find((item) => item.session_id === sessionId);
       const optimistic = {
         session_id: sessionId,
-        title: existing?.title ?? message.replace(/\s+/g, " ").slice(0, 32),
-        preview: message.replace(/\s+/g, " ").slice(0, 72),
+        title: existing?.title ?? summaryText.replace(/\s+/g, " ").slice(0, 32),
+        preview: summaryText.replace(/\s+/g, " ").slice(0, 72),
         intent: existing?.intent ?? "search" as const,
         status: "running" as const,
         turn_count: (existing?.turn_count ?? 0) + 1,
@@ -393,6 +409,12 @@ export function useChatSessionController() {
       if (sendGeneration === sessionGenerationRef.current && appState().inputValue === rawInput) {
         appState().setInputValue("");
       }
+      if (
+        sendGeneration === sessionGenerationRef.current
+        && appState().pendingImagesGeneration === rawImagesGeneration
+      ) {
+        appState().clearPendingImages();
+      }
       if (sendGeneration === sessionGenerationRef.current) {
         const store = sessionState();
         store.setActiveSessionId(sessionId);
@@ -404,6 +426,7 @@ export function useChatSessionController() {
       const dispatched = await dispatchChatSession({
         session_id: sessionId,
         message,
+        images: wireImages.length > 0 ? wireImages : undefined,
         location: location ?? undefined,
         page_size: 5,
         reasoning_effort: currentState.reasoningEffort,
@@ -436,6 +459,7 @@ export function useChatSessionController() {
       }
       const store = sessionState();
       appState().setInputValue(message);
+      appState().setPendingImages(rawImages);
       store.setActiveSessionId(previousSessionId);
       writeStoredActiveSessionId(previousSessionId);
       syncChatUrl(previousSessionId, { replace: true });
@@ -532,6 +556,7 @@ export function useChatSessionController() {
   function selectSession(sessionId: string, options: { syncUrl?: boolean } = {}): void {
     sessionGenerationRef.current += 1;
     const app = appState();
+    app.clearPendingImages();
     app.navigate({ view: "chat", sessionId }, { syncUrl: options.syncUrl });
     app.setSidebarOpen(false);
     const store = sessionState();

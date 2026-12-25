@@ -2,6 +2,7 @@ import {
   CONTROL_EVENT_NAMES,
   RUN_EVENT_NAMES,
   type ChatHistoryTurn,
+  type ChatImageAttachment,
   type ChatRunStatus,
   type ChatSessionDetail,
   type ChatSessionStatus,
@@ -62,6 +63,24 @@ export function isChatTurnStep(value: unknown): value is ChatTurnStep {
   return false;
 }
 
+export function isChatImageAttachment(value: unknown): value is ChatImageAttachment {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const hasUrl = typeof value.url === "string" && value.url.trim().length > 0;
+  const hasReplayUrl = typeof value.replay_url === "string" && value.replay_url.trim().length > 0;
+  if (!hasUrl && !hasReplayUrl) {
+    return false;
+  }
+  if (!isOptionalString(value.id) || !isOptionalString(value.replay_url)) {
+    return false;
+  }
+  if (!isOptionalString(value.name) || !isOptionalString(value.mime_type)) {
+    return false;
+  }
+  return true;
+}
+
 export function isChatHistoryTurn(value: unknown): value is ChatHistoryTurn {
   if (!isRecord(value)) {
     return false;
@@ -71,6 +90,11 @@ export function isChatHistoryTurn(value: unknown): value is ChatHistoryTurn {
   }
   if (typeof value.content !== "string" || typeof value.created_at !== "string") {
     return false;
+  }
+  if (value.images !== undefined && value.images !== null) {
+    if (!Array.isArray(value.images) || !value.images.every(isChatImageAttachment)) {
+      return false;
+    }
   }
   if (value.map_artifacts !== undefined && value.map_artifacts !== null) {
     if (!isRecord(value.map_artifacts) || !Array.isArray(value.map_artifacts.shops)) {

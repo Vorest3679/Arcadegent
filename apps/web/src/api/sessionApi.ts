@@ -1,4 +1,5 @@
 import type {
+  ChatConfig,
   ChatRequest,
   ChatSessionDetail,
   ChatSessionDispatch,
@@ -7,10 +8,7 @@ import type {
 import { assertChatSessionDetail } from "../lib/session/schema";
 import { HttpStatusError, buildUrl, deleteJson, fetchJson, postJson, putJson } from "./http";
 
-export type ChatConfig = {
-  web_fetch_enabled: boolean;
-  web_search_enabled?: boolean;
-};
+export type { ChatConfig };
 
 let chatConfigRequest: Promise<ChatConfig> | null = null;
 
