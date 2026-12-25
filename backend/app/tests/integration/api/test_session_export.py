@@ -63,6 +63,14 @@ def _seeded_store() -> InMemorySessionStateRepository:
                 "reply": "找到了 Gamma Arcade。",
                 "reply_secret": "WORKING_MEMORY_MARKER",
                 "worker_runs": [{"note": "WORKER_RUN_MARKER"}],
+                "usage_totals": {
+                    "calls": 3,
+                    "input_tokens": 10000,
+                    "output_tokens": 2345,
+                    "cached_input_tokens": 6250,
+                    "reasoning_tokens": 800,
+                    "usage_missing": 0,
+                },
             },
         )
     )
@@ -109,6 +117,15 @@ def test_export_json_returns_attachment_with_projected_session(tmp_path: Path) -
     assert payload["format_version"] == 1
     assert isinstance(payload["exported_at"], str) and payload["exported_at"]
     assert payload["title"] == "帮我找北京的机厅"
+    assert payload["usage"] == {
+        "calls": 3,
+        "input_tokens": 10000,
+        "output_tokens": 2345,
+        "cached_input_tokens": 6250,
+        "reasoning_tokens": 800,
+        "total_tokens": 12345,
+        "cache_hit_rate": 0.625,
+    }
     session = payload["session"]
     assert session["session_id"] == "s_export000001"
     assert session["status"] == "completed"
@@ -156,6 +173,9 @@ def test_export_markdown_includes_roles_steps_and_filename(tmp_path: Path) -> No
     text = response.text
     assert text.startswith("# 帮我找北京的机厅")
     assert "s_export000001" in text
+    assert "- LLM calls: 3" in text
+    assert "- Tokens: 12,345 total (10,000 input / 2,345 output / 800 reasoning)" in text
+    assert "- Cache hit rate: 62.5% (6,250 / 10,000 cached input tokens)" in text
     assert "completed" in text
     assert "search" in text
     assert "main_agent" in text

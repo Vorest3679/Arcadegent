@@ -459,10 +459,23 @@ class ChatSessionDetailDto(BaseModel):
     turns: list[ChatHistoryTurnDto] = Field(default_factory=list)
 
 
+class ChatSessionUsageDto(BaseModel):
+    """Cumulative token and cache statistics recorded across a session."""
+
+    calls: int = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    cached_input_tokens: int = Field(default=0, ge=0)
+    reasoning_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    cache_hit_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
 class ChatSessionExportDto(BaseModel):
     """Portable JSON snapshot of one owned session's visible history."""
 
     format_version: Literal[1] = 1
     exported_at: str
     title: str
+    usage: ChatSessionUsageDto | None = None
     session: ChatSessionDetailDto
