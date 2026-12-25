@@ -45,6 +45,7 @@ class RunManager:
         self._active: set[str] = set()
         self._draining = False
         self._drain_task: asyncio.Task[int] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     # -- queries ----------------------------------------------------------
     def current(self, session_id: str) -> RunRecord | None:
@@ -197,6 +198,33 @@ class RunManager:
             logger.warning("run.drain.timeout unfinished=%s", len(pending))
         return len(pending)
 
+    def forget_run(self, session_id: str, run_id: str) -> bool:
+        """Drop one finished run's log and registry entry without affecting newer runs."""
+        record = self._runs.get(run_id)
+        if record is not None and record.session_id == session_id:
+            if not record.is_terminal:
+                return False
+            self._runs.pop(run_id, None)
+            self._done.pop(run_id, None)
+            current = self._current.get(session_id)
+            if current is not None and current.run_id == run_id:
+                self._current.pop(session_id, None)
+        return self._log.drop_run(session_id, run_id)
+
+    def schedule_forget_run(self, session_id: str, run_id: str) -> None:
+        """Thread-safe wrapper around ``forget_run`` for repository eviction callbacks."""
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is not None and (self._loop is None or running is self._loop):
+            self.forget_run(session_id, run_id)
+            return
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(self.forget_run, session_id, run_id)
+            return
+        self.forget_run(session_id, run_id)
+
     def forget(self, session_id: str) -> None:
         """Drop a deleted session's run record and log."""
         if self.is_active(session_id):
@@ -222,7 +250,9 @@ class RunManager:
         self._current[session_id] = record
         self._runs[run_id] = record
         self._active.add(session_id)
-        self._done[run_id] = asyncio.get_running_loop().create_future()
+        loop = asyncio.get_running_loop()
+        self._loop = loop
+        self._done[run_id] = loop.create_future()
         if on_terminal is not None:
             self._hooks[run_id] = on_terminal
         self._log.open(session_id, run_id)

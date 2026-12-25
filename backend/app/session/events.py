@@ -47,6 +47,9 @@ Payloads read by the web client:
   `model_error`, `error`; terminal reply of the run.
 - `session.failed`: `error`, `active_subagent`, and `reply` when a
   fallback reply was stored.
+- `session.checkpoint_ready`: emitted in `SESSION_STORAGE=client` mode right
+  before the terminal `run.state` event once the run's checkpoint is stored for
+  retrieval; carries `session_id`, `run_id`, `revision`, and `status`.
 
 Control events (`kind="control"`) are published by the run machinery:
 
@@ -70,6 +73,7 @@ __all__ = ["AppEvent", "ControlEvent", "RunEvent", "is_known_event"]
 
 class AppEvent(StrEnum):
     NAVIGATION_ROUTE_READY = "navigation.route_ready"
+    SESSION_CHECKPOINT_READY = "session.checkpoint_ready"
 
 
 class ControlEvent(StrEnum):

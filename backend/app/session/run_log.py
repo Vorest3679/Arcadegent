@@ -311,11 +311,25 @@ class RunLog:
             _apply_output_snapshot(outputs, item)
         return outputs
 
+    def drop_run(self, session_id: str, run_id: str) -> bool:
+        """Forget one specific run's book without touching a newer run of the same session."""
+        book = self._books.get(session_id)
+        if book is None or book.run_id != run_id:
+            return False
+        self._books.pop(session_id, None)
+        book.sealed = True
+        book.events.clear()
+        book.output_base.clear()
+        book.wake()
+        return True
+
     def drop_session(self, session_id: str) -> None:
         """Forget a deleted session's book."""
         book = self._books.pop(session_id, None)
         if book is not None:
             book.sealed = True
+            book.events.clear()
+            book.output_base.clear()
             book.wake()
 
     def _evict_idle_sessions(self) -> None:
