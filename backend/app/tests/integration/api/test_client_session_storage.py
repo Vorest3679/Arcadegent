@@ -47,6 +47,7 @@ def test_client_mode_capabilities_health_and_404_endpoints(tmp_path: Path) -> No
         "session_storage": "client",
         "llm_configured": False,
         "amap_configured": True,
+        "legacy_import_available": False,
     }
 
     internal = client.get("/internal/health")
@@ -374,4 +375,181 @@ def test_client_mode_cross_client_same_session_id_run_isolation_and_ack_preserve
         client.delete(f"/api/chat/sessions/s_shared/runs/{run_b}/checkpoint").status_code == 204
     )
     assert client.app.state.container.run_log.has_run("s_shared", run_b) is False
+
+
+def test_client_mode_legacy_import_and_forward_compatible_snapshot(tmp_path: Path) -> None:
+    """Client mode exposes read-only legacy import scoped by cookie and ignores unknown snapshot fields."""
+    from app.agent.runtime.session_state import AgentSessionState, AgentTurn
+    from app.infra.db.local.session_store import InMemorySessionStateRepository
+
+    store = RunScopedSessionStore()
+    legacy = InMemorySessionStateRepository()
+    tiny_png = (
+        "data:image/png;base64,"
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    legacy.seed(
+        AgentSessionState(
+            session_id="s_legacy_1",
+            client_id="owner-a",
+            status="completed",
+            intent="search",
+            turns=[
+                AgentTurn(
+                    role="user",
+                    content="这是一份成绩图",
+                    payload={"images": [{"id": "img_1", "url": tiny_png, "name": "score.png"}]},
+                ),
+                AgentTurn(role="assistant", content="已识别成绩。"),
+            ],
+            working_memory={"reply": "已识别成绩。"},
+        )
+    )
+    legacy.set_session_pinned("s_legacy_1", pinned=True, client_id="owner-a")
+
+    client = _build_client(tmp_path, session_store=store)
+    client.app.state.container.legacy_session_store = legacy
+    _stub_provider_adapter(client, reply="继续回答")
+
+    cap = client.get("/api/capabilities")
+    assert cap.status_code == 200
+    assert cap.json()["legacy_import_available"] is True
+
+    # Foreign client sees empty list and 404 on detail.
+    _authenticate_client(client, "owner-b")
+    assert client.get("/api/chat/legacy-sessions").json() == []
+    assert client.get("/api/chat/legacy-sessions/s_legacy_1").status_code == 404
+
+    # Owner imports full snapshot including inline base64 image and pin metadata.
+    _authenticate_client(client, "owner-a")
+    listing = client.get("/api/chat/legacy-sessions")
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+    assert listing.json()[0]["session_id"] == "s_legacy_1"
+    assert listing.json()[0]["pinned_at"] is not None
+
+    imported = client.get("/api/chat/legacy-sessions/s_legacy_1")
+    assert imported.status_code == 200
+    payload = imported.json()
+    assert payload["state"]["client_id"] is None
+    assert payload["state"]["turns"][0]["payload"]["images"][0]["url"] == tiny_png
+
+    # Snapshot with unknown future fields is accepted (forward-compatible across deploys).
+    future_snapshot = {
+        **payload["state"],
+        "future_schema_field": "v99",
+        "turns": [
+            {**t, "future_turn_meta": {"ok": True}} for t in payload["state"]["turns"]
+        ],
+    }
+    disp = client.post(
+        "/api/chat/sessions",
+        json={
+            "session_id": "s_legacy_1",
+            "message": "继续追问",
+            "session_snapshot": future_snapshot,
+            "base_revision": 1,
+        },
+    )
+    assert disp.status_code == 202
+    cp = _wait_for_checkpoint(client, "s_legacy_1", disp.json()["run_id"])
+    assert cp["revision"] == 2
+    assert len(cp["detail"]["turns"]) == 4
+
+
+def test_client_mode_survives_deploy_secret_rotation_and_ttl_expiry(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Rotating SESSION_TOKEN_SECRET and restarting the backend (empty store + expired TTL)
+    never loses client-stored history: browser re-mints a cookie and continues seamlessly."""
+    # Deploy v1 with secret-v1.
+    v1_dir = tmp_path / "v1"
+    v1_dir.mkdir()
+    monkeypatch.setenv("SESSION_TOKEN_SECRET", "v1-secret-key-0123456789abcdef0123456789")
+    store_v1 = RunScopedSessionStore()
+    client_v1 = _build_client(v1_dir, session_store=store_v1, authenticate_as=None)
+    _stub_provider_adapter(client_v1, reply="v1 的历史回复")
+
+    assert client_v1.post("/api/chat/identity").status_code == 200
+    old_cookie = client_v1.cookies.get("arcadegent_cid")
+    assert old_cookie
+
+    disp1 = client_v1.post(
+        "/api/chat/sessions",
+        json={"session_id": "s_survive_deploy", "message": "60 天前的问题"},
+    )
+    assert disp1.status_code == 202
+    run1 = disp1.json()["run_id"]
+    cp1 = _wait_for_checkpoint(client_v1, "s_survive_deploy", run1)
+    assert cp1["revision"] == 1
+    assert (
+        client_v1.delete(
+            f"/api/chat/sessions/s_survive_deploy/runs/{run1}/checkpoint"
+        ).status_code
+        == 204
+    )
+    saved_snapshot = cp1["state"]
+    saved_revision = cp1["revision"]
+
+    # Deploy v2: brand-new process, empty store, rotated SESSION_TOKEN_SECRET.
+    v2_dir = tmp_path / "v2"
+    v2_dir.mkdir()
+    monkeypatch.setenv("SESSION_TOKEN_SECRET", "v2-rotated-secret-fedcba9876543210fedcba")
+    store_v2 = RunScopedSessionStore()
+    client_v2 = _build_client(v2_dir, session_store=store_v2, authenticate_as=None)
+
+    seen_messages: list[list[dict]] = []
+    adapter_v2 = client_v2.app.state.container.react_runtime._provider_adapter
+
+    async def recording_v2(*, instructions, messages, tools, runtime_hints=None, **kwargs):
+        seen_messages.append(list(messages))
+        return ModelResponse(
+            text="v2 续聊回复",
+            status="completed",
+            protocol="responses",
+            reported_model="stub-model",
+        )
+
+    adapter_v2.complete = recording_v2  # type: ignore[method-assign]
+
+    # Attach the stale v1 cookie -> v2 rejects it with 401.
+    client_v2.cookies.set("arcadegent_cid", old_cookie, domain="testserver.local")
+    stale_attempt = client_v2.post(
+        "/api/chat/sessions",
+        json={
+            "session_id": "s_survive_deploy",
+            "message": "60 天后继续问",
+            "session_snapshot": saved_snapshot,
+            "base_revision": saved_revision,
+        },
+    )
+    assert stale_attempt.status_code == 401
+
+    # Browser's withIdentityRetry calls /api/chat/identity -> v2 mints a new cookie.
+    reauth = client_v2.post("/api/chat/identity")
+    assert reauth.status_code == 200
+    assert reauth.cookies.get("arcadegent_cid") not in (None, old_cookie)
+
+    # Retry with the IndexedDB snapshot -> full context preserved, revision advances to 2.
+    disp2 = client_v2.post(
+        "/api/chat/sessions",
+        json={
+            "session_id": "s_survive_deploy",
+            "message": "60 天后继续问",
+            "session_snapshot": saved_snapshot,
+            "base_revision": saved_revision,
+        },
+    )
+    assert disp2.status_code == 202
+    cp2 = _wait_for_checkpoint(client_v2, "s_survive_deploy", disp2.json()["run_id"])
+    assert cp2["revision"] == 2
+    assert [t["content"] for t in cp2["detail"]["turns"]] == [
+        "60 天前的问题",
+        "v1 的历史回复",
+        "60 天后继续问",
+        "v2 续聊回复",
+    ]
+    prompt_text = "\n".join(str(m.get("content", "")) for m in seen_messages[0])
+    assert "60 天前的问题" in prompt_text
+    assert "v1 的历史回复" in prompt_text
 

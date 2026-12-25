@@ -322,6 +322,7 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
             "session_storage": "client",
             "llm_configured": False,
             "amap_configured": False,
+            "legacy_import_available": False,
         }
 
         listing = client.get(
