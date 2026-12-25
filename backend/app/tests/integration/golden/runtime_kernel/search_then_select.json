@@ -68,6 +68,7 @@
         "call_id": null,
         "content": "find Gamma",
         "created_at": "<volatile>",
+        "images": [],
         "map_artifacts": null,
         "name": null,
         "role": "user",
@@ -94,6 +95,7 @@
         "call_id": null,
         "content": "找到 Gamma Arcade。",
         "created_at": "<volatile>",
+        "images": [],
         "map_artifacts": {
           "client_location": null,
           "destination": null,

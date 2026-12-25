@@ -164,6 +164,7 @@
         "call_id": null,
         "content": "从起点走到 Gamma Arcade",
         "created_at": "<volatile>",
+        "images": [],
         "map_artifacts": null,
         "name": null,
         "role": "user",
@@ -206,6 +207,7 @@
         "call_id": null,
         "content": "步行路线已经规划完成。",
         "created_at": "<volatile>",
+        "images": [],
         "map_artifacts": {
           "client_location": null,
           "destination": {

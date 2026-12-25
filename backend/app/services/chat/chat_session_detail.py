@@ -16,6 +16,7 @@ from typing import Protocol
 from app.agent.context.renderer import compaction_metadata, is_compaction_turn
 from app.agent.runtime.session_state import (
     DEFAULT_REASONING_EFFORT,
+    IMAGE_REPLAY_MEMORY_KEY,
     AgentSessionState,
     AgentTurn,
     reasoning_effort_from_memory,
@@ -23,6 +24,7 @@ from app.agent.runtime.session_state import (
 from app.protocol.messages import (
     ChatCompactionStepDto,
     ChatHistoryTurnDto,
+    ChatImageAttachmentDto,
     ChatRunDto,
     ChatSessionDetailDto,
     ChatSessionStatusType,
@@ -121,10 +123,93 @@ class ChatSessionDetailService:
             return None
         return artifacts
 
-    def _to_turn(self, turn: AgentTurn, *, steps: list[ChatTurnStepDto] | None = None) -> ChatHistoryTurnDto:
+    @staticmethod
+    def _build_image_dto(
+        item: dict[str, object],
+        *,
+        session_id: str,
+    ) -> ChatImageAttachmentDto | None:
+        raw_id = item.get("id")
+        image_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else None
+        raw_url = item.get("url")
+        url = raw_url.strip() if isinstance(raw_url, str) and raw_url.strip() else ""
+        raw_external = item.get("external_url")
+        external_url = raw_external.strip() if isinstance(raw_external, str) and raw_external.strip() else None
+
+        replay_url: str | None = None
+        if external_url:
+            resolved_url = external_url
+        elif url and not url.lower().startswith("data:"):
+            resolved_url = url
+        elif image_id:
+            replay_url = f"/api/chat/sessions/{session_id}/images/{image_id}"
+            resolved_url = replay_url
+        elif url:
+            resolved_url = url
+        else:
+            return None
+
+        mime_raw = item.get("mime_type")
+        size_raw = item.get("size_bytes")
+        width_raw = item.get("width")
+        height_raw = item.get("height")
+        name_raw = item.get("name")
+        return ChatImageAttachmentDto(
+            id=image_id,
+            url=resolved_url,
+            replay_url=replay_url,
+            name=name_raw if isinstance(name_raw, str) else None,
+            mime_type=mime_raw
+            if mime_raw in {"image/png", "image/jpeg", "image/webp", "image/gif"}
+            else None,
+            size_bytes=size_raw
+            if isinstance(size_raw, int) and not isinstance(size_raw, bool)
+            else None,
+            width=width_raw
+            if isinstance(width_raw, int) and not isinstance(width_raw, bool)
+            else None,
+            height=height_raw
+            if isinstance(height_raw, int) and not isinstance(height_raw, bool)
+            else None,
+        )
+
+    @classmethod
+    def _turn_images(
+        cls,
+        turn: AgentTurn,
+        *,
+        session_id: str,
+        replay_entries: list[object] | None = None,
+    ) -> list[ChatImageAttachmentDto]:
+        raw = turn.payload.get("images") if isinstance(turn.payload, dict) else None
+        source = raw if isinstance(raw, list) and raw else replay_entries
+        if not isinstance(source, list):
+            return []
+        attachments: list[ChatImageAttachmentDto] = []
+        for item in source:
+            if not isinstance(item, dict):
+                continue
+            dto = cls._build_image_dto(item, session_id=session_id)
+            if dto is not None:
+                attachments.append(dto)
+        return attachments
+
+    def _to_turn(
+        self,
+        turn: AgentTurn,
+        *,
+        session_id: str,
+        replay_entries: list[object] | None = None,
+        steps: list[ChatTurnStepDto] | None = None,
+    ) -> ChatHistoryTurnDto:
         return ChatHistoryTurnDto(
             role=turn.role,
             content=turn.content,
+            images=self._turn_images(
+                turn,
+                session_id=session_id,
+                replay_entries=replay_entries,
+            ),
             name=turn.name,
             call_id=turn.call_id,
             map_artifacts=self._turn_map_artifacts(turn),
@@ -138,10 +223,30 @@ class ChatSessionDetailService:
         visible_turns: list[AgentTurn],
     ) -> list[ChatHistoryTurnDto]:
         steps_by_visible = _steps_by_visible_turn(state.turns)
-        return [
-            self._to_turn(turn, steps=steps_by_visible.get(id(turn), []))
-            for turn in visible_turns
-        ]
+        raw_replay = (
+            state.working_memory.get(IMAGE_REPLAY_MEMORY_KEY)
+            if isinstance(state.working_memory, dict)
+            else None
+        )
+        replay_index = raw_replay if isinstance(raw_replay, dict) else {}
+        projected: list[ChatHistoryTurnDto] = []
+        user_turn_index = 0
+        for turn in visible_turns:
+            replay_entries: list[object] | None = None
+            if turn.role == "user":
+                candidate = replay_index.get(str(user_turn_index))
+                if isinstance(candidate, list):
+                    replay_entries = candidate
+                user_turn_index += 1
+            projected.append(
+                self._to_turn(
+                    turn,
+                    session_id=state.session_id,
+                    replay_entries=replay_entries,
+                    steps=steps_by_visible.get(id(turn), []),
+                )
+            )
+        return projected
 
 
 def _is_visible_turn(turn: AgentTurn) -> bool:

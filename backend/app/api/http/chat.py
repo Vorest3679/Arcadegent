@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
@@ -16,6 +19,15 @@ from app.api.request_ip import extract_source_ip
 from app.api.web_tools_scope import chat_tool_scope as _chat_tool_scope
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_ref
+from app.protocol.image_validation import (
+    ALLOWED_IMAGE_MIME_TYPES,
+    DEFAULT_IMAGE_MAX_BYTES,
+    DEFAULT_IMAGE_MAX_COUNT,
+    DEFAULT_IMAGE_MAX_TOTAL_BYTES,
+    ImageMimeType,
+    ImageValidationError,
+    validate_image_limits,
+)
 from app.protocol.messages import (
     ChatRequest,
     ChatRunDto,
@@ -68,11 +80,24 @@ class ChatIdentityResponse(BaseModel):
     authenticated: bool = True
 
 
+class ChatImageConfigResponse(BaseModel):
+    """Image upload constraints shared with the browser composer."""
+
+    max_count: int = DEFAULT_IMAGE_MAX_COUNT
+    max_bytes: int = DEFAULT_IMAGE_MAX_BYTES
+    max_total_bytes: int = DEFAULT_IMAGE_MAX_TOTAL_BYTES
+    allowed_mime_types: list[ImageMimeType] = Field(
+        default_factory=lambda: list(ALLOWED_IMAGE_MIME_TYPES)
+    )
+    allow_url: bool = True
+
+
 class ChatConfigResponse(BaseModel):
     """Server-side optional chat capabilities exposed to the browser."""
 
     web_fetch_enabled: bool = False
     web_search_enabled: bool = False
+    image_input: ChatImageConfigResponse = Field(default_factory=ChatImageConfigResponse)
 
 
 class ChatSessionPinRequest(BaseModel):
@@ -85,6 +110,19 @@ def _to_chat_request(request: ChatSubmissionRequest, *, client_id: str) -> ChatR
     payload = request.model_dump(exclude={"disabled_tools"})
     payload["client_id"] = client_id
     return ChatRequest.model_validate(payload)
+
+
+def _enforce_image_limits(request: ChatRequest, *, container: AppContainer) -> None:
+    settings = container.settings
+    try:
+        validate_image_limits(
+            request.images,
+            max_count=settings.image_max_count,
+            max_bytes=settings.image_max_bytes,
+            max_total_bytes=settings.image_max_total_bytes,
+        )
+    except ImageValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 def _limit_chat(client_id: str, http_request: Request, container: AppContainer) -> None:
@@ -162,9 +200,17 @@ async def get_chat_config(container: AppContainer = Depends(get_container)) -> C
     """Tell the browser which optional chat tools are configured server-side."""
     fetch_client = container.web_fetch_client
     search_client = container.web_search_client
+    settings = container.settings
     return ChatConfigResponse(
         web_fetch_enabled=bool(fetch_client is not None and fetch_client.enabled),
         web_search_enabled=bool(search_client is not None and search_client.enabled),
+        image_input=ChatImageConfigResponse(
+            max_count=settings.image_max_count,
+            max_bytes=settings.image_max_bytes,
+            max_total_bytes=settings.image_max_total_bytes,
+            allowed_mime_types=list(ALLOWED_IMAGE_MIME_TYPES),
+            allow_url=True,
+        ),
     )
 
 
@@ -191,13 +237,15 @@ async def chat(
 ) -> ChatResponse:
     client_id = container.client_identity.require_client_id(http_request)
     scoped_request = _to_chat_request(request, client_id=client_id)
+    _enforce_image_limits(scoped_request, container=container)
     _limit_chat(client_id, http_request, container)
     logger.info(
-        "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s",
+        "api.chat.request session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s",
         log_ref(scoped_request.session_id),
         scoped_request.intent or "auto",
         scoped_request.page_size,
         len(scoped_request.message),
+        len(scoped_request.images),
     )
     try:
         with _chat_tool_scope(
@@ -230,13 +278,15 @@ async def dispatch_chat_session(
 ) -> ChatSessionDispatchDto:
     client_id = container.client_identity.require_client_id(http_request)
     scoped_request = _to_chat_request(request, client_id=client_id)
+    _enforce_image_limits(scoped_request, container=container)
     _limit_chat(client_id, http_request, container)
     logger.info(
-        "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s",
+        "api.chat.dispatch session_ref=%s intent=%s page_size=%s message_chars=%s image_count=%s",
         log_ref(scoped_request.session_id),
         scoped_request.intent or "auto",
         scoped_request.page_size,
         len(scoped_request.message),
+        len(scoped_request.images),
     )
     try:
         with _chat_tool_scope(
@@ -330,6 +380,76 @@ async def get_chat_session(
     if container.arcade_geo_resolver.enabled:
         return await asyncio.to_thread(_to_detail, session, container=container)
     return _to_detail(session, container=container)
+
+
+_REPLAY_DATA_URL_RE = re.compile(
+    r"^data:(image/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$",
+    re.IGNORECASE,
+)
+
+
+def _find_session_image_bytes(
+    session: AgentSessionState,
+    *,
+    image_id: str,
+) -> tuple[bytes, str] | None:
+    """Locate one owned Base64 image by its replay id and decode its binary payload."""
+    for turn in session.turns:
+        if turn.role != "user" or not isinstance(turn.payload, dict):
+            continue
+        raw_images = turn.payload.get("images")
+        if not isinstance(raw_images, list):
+            continue
+        for item in raw_images:
+            if not isinstance(item, dict) or item.get("id") != image_id:
+                continue
+            raw_url = item.get("url")
+            if not isinstance(raw_url, str):
+                return None
+            match = _REPLAY_DATA_URL_RE.match(raw_url.strip())
+            if match is None:
+                return None
+            mime = match.group(1).lower()
+            try:
+                payload = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
+            except (binascii.Error, ValueError):
+                return None
+            return (payload, mime) if payload else None
+    return None
+
+
+@router.get("/chat/sessions/{session_id}/images/{image_id}")
+async def get_chat_session_image(
+    http_request: Request,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    image_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    container: AppContainer = Depends(get_container),
+) -> Response:
+    """Serve one persisted user image attachment by replay id for the session owner."""
+    client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    aget_session = getattr(container.session_store, "aget_session", None)
+    if callable(aget_session):
+        session = await aget_session(session_id, client_id=client_id)
+    else:
+        session = await asyncio.to_thread(
+            container.session_store.get_session, session_id, client_id=client_id
+        )
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"image '{image_id}' not found")
+    decoded = _find_session_image_bytes(session, image_id=image_id)
+    if decoded is None:
+        raise HTTPException(status_code=404, detail=f"image '{image_id}' not found")
+    payload, mime_type = decoded
+    return Response(
+        content=payload,
+        media_type=mime_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 @router.get("/chat/sessions/{session_id}/export")

@@ -345,6 +345,7 @@ class PublicChatService:
             session_id=request.session_id,
             client_id=principal,
             message=request.message,
+            images=list(request.images),
             intent=request.intent,
             shop_id=request.shop_id,
             location=request.location,

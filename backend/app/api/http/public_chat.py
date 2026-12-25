@@ -21,6 +21,7 @@ from app.api.request_ip import extract_source_ip
 from app.api.web_tools_scope import public_tool_scope as _public_tool_scope
 from app.core.container import AppContainer
 from app.infra.observability.logger import get_logger, log_exception_frames
+from app.protocol.image_validation import ImageValidationError, validate_image_limits
 from app.protocol.public_api import (
     PUBLIC_PROTOCOL_VERSION,
     PublicChatRequest,
@@ -162,6 +163,13 @@ def _map_known_exception(exc: Exception) -> JSONResponse | None:
         return _error_response(409, "request_id_conflict")
     if isinstance(exc, ServiceDrainingError):
         return _error_response(503, "service_draining")
+    if isinstance(exc, ImageValidationError):
+        code = "payload_too_large" if exc.status_code == 413 else "invalid_request"
+        return _error_response(
+            exc.status_code,
+            code,
+            detail=PublicErrorDetail(code=code, message=exc.message),
+        )
     return None
 
 
@@ -177,6 +185,12 @@ async def create_public_chat(
     try:
         principal, lease = container.public_api_auth.authenticate_for_chat(authorization)
         _enforce_rate_limits(container, principal=principal, source_ip=source_ip)
+        validate_image_limits(
+            payload.images,
+            max_count=container.settings.image_max_count,
+            max_bytes=container.settings.image_max_bytes,
+            max_total_bytes=container.settings.image_max_total_bytes,
+        )
         await container.public_api_auth.verify_lease(principal, lease)
 
         if payload.stream:

@@ -1188,10 +1188,18 @@ def test_chat_config_endpoint_reflects_web_tools_availability(
         "WEB_SEARCH_API_KEY": "ds-key",
     }.items():
         monkeypatch.setenv(key, value)
+    expected_image_input = {
+        "max_count": 4,
+        "max_bytes": 4 * 1024 * 1024,
+        "max_total_bytes": 12 * 1024 * 1024,
+        "allowed_mime_types": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+        "allow_url": True,
+    }
     with TestClient(create_app()) as client:
         assert client.get("/api/chat/config").json() == {
             "web_fetch_enabled": True,
             "web_search_enabled": True,
+            "image_input": expected_image_input,
         }
 
     monkeypatch.setenv("WEB_FETCH_ENABLED", "false")
@@ -1199,6 +1207,7 @@ def test_chat_config_endpoint_reflects_web_tools_availability(
         assert client.get("/api/chat/config").json() == {
             "web_fetch_enabled": False,
             "web_search_enabled": True,
+            "image_input": expected_image_input,
         }
 
     monkeypatch.setenv("WEB_SEARCH_API_KEY", "")
@@ -1207,4 +1216,5 @@ def test_chat_config_endpoint_reflects_web_tools_availability(
         assert client.get("/api/chat/config").json() == {
             "web_fetch_enabled": False,
             "web_search_enabled": False,
+            "image_input": expected_image_input,
         }

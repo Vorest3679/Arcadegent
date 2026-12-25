@@ -36,6 +36,8 @@ PUBLIC_ERROR_MESSAGES: dict[str, str] = {
     "llm_insufficient_balance": "DeepSeek 账户余额不足，请充值后重试。",
     "llm_rate_limited": "上游模型服务请求过于频繁，请稍后重试。",
     "provider_not_configured": "模型服务未就绪，请检查 API Key 后重试。",
+    "image_not_supported": "当前配置的模型不支持图片输入，请改用文字提问或更换支持视觉的模型。",
+    "image_invalid": "图片链接无法访问或图片格式不被上游模型接受，请检查链接或更换图片后重试。",
     "model_error": "上游模型服务调用失败，请稍后重试。",
     "step_limit": "本轮任务步骤已达到上限，请简化问题后重试。",
     "tool_error": "工具调用失败，请稍后重试。",
@@ -99,6 +101,10 @@ def classify_model_error(
         return public_error("llm_rate_limited")
     if err_type == "provider_not_configured":
         return public_error("provider_not_configured")
+    if err_type == "image_not_supported":
+        return public_error("image_not_supported")
+    if err_type == "image_invalid":
+        return public_error("image_invalid")
     if err_type in {"step_limit", "max_steps"}:
         return public_error("step_limit")
     if err_type == "tool_error":

@@ -53,6 +53,19 @@ def visible_turns(turns: list[AgentTurn]) -> list[AgentTurn]:
     ]
 
 
+def _turn_image_count(turn: AgentTurn) -> int:
+    if not isinstance(turn.payload, dict):
+        return 0
+    raw = turn.payload.get("images")
+    if not isinstance(raw, list):
+        return 0
+    return sum(1 for item in raw if isinstance(item, dict) and isinstance(item.get("url"), str) and item["url"].strip())
+
+
+def _image_fallback_label(count: int) -> str:
+    return "[图片]" if count == 1 else f"[{count} 张图片]"
+
+
 def build_title(turns: list[AgentTurn]) -> str:
     for turn in turns:
         if turn.role != "user" or is_compaction_turn(turn):
@@ -60,6 +73,9 @@ def build_title(turns: list[AgentTurn]) -> str:
         title = single_line(turn.content, limit=TITLE_LIMIT)
         if title:
             return title
+        image_count = _turn_image_count(turn)
+        if image_count > 0:
+            return _image_fallback_label(image_count)
     return DEFAULT_TITLE
 
 
@@ -68,6 +84,9 @@ def build_preview(turns: list[AgentTurn]) -> str | None:
         preview = single_line(turn.content, limit=PREVIEW_LIMIT)
         if preview:
             return preview
+        image_count = _turn_image_count(turn)
+        if image_count > 0:
+            return _image_fallback_label(image_count)
     return None
 
 

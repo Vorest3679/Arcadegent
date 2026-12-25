@@ -16,6 +16,7 @@ from app.agent.runtime.session_state import AgentSessionState
 from app.protocol.messages import (
     ChatCompactionStepDto,
     ChatHistoryTurnDto,
+    ChatImageAttachmentDto,
     ChatSessionDetailDto,
     ChatSessionExportDto,
     ChatTextStepDto,
@@ -126,6 +127,27 @@ def _exportable_turns(
     ]
 
 
+def _format_image_size(size_bytes: int | None) -> str | None:
+    if size_bytes is None or size_bytes <= 0:
+        return None
+    if size_bytes >= 1024 * 1024:
+        return f"{size_bytes / (1024 * 1024):.1f} MB"
+    return f"{max(1, round(size_bytes / 1024))} KB"
+
+
+def _render_images(images: list[ChatImageAttachmentDto]) -> list[str]:
+    rendered: list[str] = []
+    for index, image in enumerate(images, start=1):
+        label = image.name or f"image-{index}"
+        if image.url.lower().startswith("https://"):
+            rendered.append(f"- Image: [{label}]({image.url})")
+            continue
+        details = [part for part in (image.mime_type, _format_image_size(image.size_bytes)) if part]
+        suffix = f" ({', '.join(details)})" if details else ""
+        rendered.append(f"- Image attachment: `{label}`{suffix}")
+    return rendered
+
+
 def _render_turn(turn: ChatHistoryTurnDto) -> list[str]:
     if turn.role == "tool":
         tool_name = turn.name or "unknown"
@@ -137,6 +159,9 @@ def _render_turn(turn: ChatHistoryTurnDto) -> list[str]:
     content = turn.content.strip("\n")
     if content:
         lines.extend(["", content])
+    image_lines = _render_images(turn.images)
+    if image_lines:
+        lines.extend(["", *image_lines])
     step_lines = _render_steps(turn.steps)
     if step_lines:
         lines.extend(["", "### Steps", "", *step_lines])
