@@ -121,6 +121,7 @@ export type AppCapabilities = {
   session_storage: SessionStorageMode;
   llm_configured: boolean;
   amap_configured: boolean;
+  legacy_import_available?: boolean;
 };
 
 export type ClientSessionTurnSnapshot = {

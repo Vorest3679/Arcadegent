@@ -60,6 +60,10 @@ async function fetchCapabilitiesWithRetry(): Promise<AppCapabilities> {
   throw new Error(`无法确认服务端会话存储模式${suffix}，请检查网络或刷新页面重试。`);
 }
 
+export function resetCapabilitiesCache(): void {
+  capabilitiesRequest = null;
+}
+
 // Cached once succeeded; retries transient failures and fails explicitly rather
 // than silently falling back to an incompatible storage mode.
 export function getCapabilities(): Promise<AppCapabilities> {
@@ -171,6 +175,22 @@ export async function listChatSessions(limit = 40): Promise<ChatSessionSummary[]
   return withIdentityRetry(() =>
     fetchJson<ChatSessionSummary[]>(buildUrl("/api/chat/sessions", { limit }))
   );
+}
+
+export async function listLegacySessions(limit = 60): Promise<ChatSessionSummary[]> {
+  return withIdentityRetry(() =>
+    fetchJson<ChatSessionSummary[]>(buildUrl("/api/chat/legacy-sessions", { limit }))
+  );
+}
+
+export async function getLegacySession(sessionId: string): Promise<ClientSessionCheckpoint> {
+  const checkpoint = await withIdentityRetry(() =>
+    fetchJson<ClientSessionCheckpoint>(
+      buildUrl(`/api/chat/legacy-sessions/${encodeURIComponent(sessionId)}`)
+    )
+  );
+  assertChatSessionDetail(checkpoint.detail);
+  return checkpoint;
 }
 
 export async function getChatSession(sessionId: string): Promise<ChatSessionDetail> {

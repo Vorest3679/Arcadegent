@@ -1,5 +1,11 @@
 import { HttpStatusError } from "../../api/http";
-import { ackRunCheckpoint, cancelChatSession, getRunCheckpoint } from "../../api/sessionApi";
+import {
+  ackRunCheckpoint,
+  cancelChatSession,
+  getLegacySession,
+  getRunCheckpoint,
+  listLegacySessions
+} from "../../api/sessionApi";
 import type {
   ChatSessionDetail,
   ChatSessionSummary,
@@ -7,6 +13,7 @@ import type {
   ClientSessionStateSnapshot
 } from "../../types";
 import {
+  STORE_META,
   STORE_PENDING,
   STORE_SESSIONS,
   STORE_SUMMARIES,
@@ -30,6 +37,7 @@ import type {
 } from "./types";
 
 const BROADCAST_CHANNEL_NAME = "arcadegent.sessions.v1";
+const LEGACY_IMPORT_META_KEY = "legacy_import_done";
 const INTERRUPTED_DEFAULT_REASON = "上次请求已中断或服务端已重启，已保留原有对话上下文，请重新发送。";
 
 function isReplayImageUrl(url: string): boolean {
@@ -83,9 +91,9 @@ function hydrateDetailImages(
     let turnChanged = false;
     const images = turn.images.map((image) => {
       const localUrl = image.id ? byId.get(image.id) : undefined;
-      if (localUrl && (!image.url || isReplayImageUrl(image.url))) {
+      if (localUrl && (!image.url || isReplayImageUrl(image.url) || image.replay_url)) {
         turnChanged = true;
-        return { ...image, url: localUrl };
+        return { ...image, url: localUrl, replay_url: null };
       }
       return image;
     });
@@ -148,10 +156,14 @@ function withOptimisticUserTurn(
 export class IndexedDbSessionRepository implements SessionRepository {
   readonly mode = "client" as const;
 
+  private readonly legacyImportAvailable: boolean;
+  private legacyImportPromise: Promise<void> | null = null;
+  private legacyImportDone = false;
   private channel: BroadcastChannel | null = null;
   private listeners = new Set<(event: SessionRepoChangeEvent) => void>();
 
-  constructor() {
+  constructor(options?: { legacyImportAvailable?: boolean }) {
+    this.legacyImportAvailable = Boolean(options?.legacyImportAvailable);
     if (typeof BroadcastChannel !== "undefined") {
       try {
         this.channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
@@ -185,7 +197,96 @@ export class IndexedDbSessionRepository implements SessionRepository {
     };
   }
 
+  private async ensureLegacyImported(): Promise<void> {
+    if (!this.legacyImportAvailable || this.legacyImportDone) {
+      return;
+    }
+    if (!this.legacyImportPromise) {
+      this.legacyImportPromise = this.runLegacyImport().finally(() => {
+        this.legacyImportPromise = null;
+      });
+    }
+    await this.legacyImportPromise;
+  }
+
+  // One-time read-only migration of legacy Supabase sessions owned by this
+  // browser's signed cookie into IndexedDB. Never overwrites existing local
+  // sessions and only marks completion after the import succeeds cleanly.
+  private async runLegacyImport(): Promise<void> {
+    try {
+      const db = await openSessionDb();
+      const checkTx = db.transaction([STORE_META, STORE_SESSIONS], "readonly");
+      const [metaRow, existingKeys] = await Promise.all([
+        idbRequest<{ key: string; value: unknown } | undefined>(
+          checkTx.objectStore(STORE_META).get(LEGACY_IMPORT_META_KEY)
+        ),
+        idbRequest<IDBValidKey[]>(checkTx.objectStore(STORE_SESSIONS).getAllKeys())
+      ]);
+      if (metaRow?.value === "1") {
+        this.legacyImportDone = true;
+        return;
+      }
+
+      const existingIds = new Set(existingKeys.map((key) => String(key)));
+      const legacySummaries = await listLegacySessions(60);
+      let importedCount = 0;
+      let hadTransientFailure = false;
+
+      for (const legacySummary of legacySummaries) {
+        if (existingIds.has(legacySummary.session_id)) {
+          continue;
+        }
+        try {
+          const snapshot = await getLegacySession(legacySummary.session_id);
+          requestPersistentStorageOnce();
+          const writeTx = db.transaction([STORE_SUMMARIES, STORE_SESSIONS], "readwrite");
+          const summariesStore = writeTx.objectStore(STORE_SUMMARIES);
+          const sessionsStore = writeTx.objectStore(STORE_SESSIONS);
+          const alreadyLocal = await idbRequest<StoredSessionRecord | undefined>(
+            sessionsStore.get(snapshot.session_id)
+          );
+          if (!alreadyLocal) {
+            summariesStore.put({
+              ...snapshot.summary,
+              pinned_at: legacySummary.pinned_at ?? snapshot.summary.pinned_at ?? null,
+              revision: snapshot.revision
+            } satisfies StoredSessionSummary);
+            sessionsStore.put({
+              session_id: snapshot.session_id,
+              revision: snapshot.revision,
+              state: snapshot.state,
+              detail: snapshot.detail,
+              updated_at: snapshot.detail.updated_at
+            } satisfies StoredSessionRecord);
+            importedCount += 1;
+          }
+          await txComplete(writeTx);
+        } catch (err) {
+          if (err instanceof HttpStatusError && err.status === 404) {
+            continue;
+          }
+          hadTransientFailure = true;
+        }
+      }
+
+      if (!hadTransientFailure) {
+        const doneTx = db.transaction([STORE_META], "readwrite");
+        doneTx.objectStore(STORE_META).put({ key: LEGACY_IMPORT_META_KEY, value: "1" });
+        await txComplete(doneTx);
+        this.legacyImportDone = true;
+      }
+
+      if (importedCount > 0) {
+        void appendDiagnostic({ event: "legacy_sessions_imported", code: String(importedCount) });
+        this.broadcast({ kind: "sessions_changed" });
+      }
+    } catch {
+      // Best-effort migration: never block local usage if legacy storage is unreachable.
+    }
+  }
+
   async listSessions(limit = 60): Promise<ChatSessionSummary[]> {
+    await this.ensureLegacyImported();
     const db = await openSessionDb();
     const tx = db.transaction([STORE_SUMMARIES], "readonly");
     const rows = await idbRequest<StoredSessionSummary[]>(
@@ -200,11 +301,18 @@ export class IndexedDbSessionRepository implements SessionRepository {
 
   async getSession(sessionId: string): Promise<ChatSessionDetail | null> {
     const db = await openSessionDb();
-    const tx = db.transaction([STORE_SESSIONS, STORE_PENDING], "readonly");
-    const [record, pending] = await Promise.all([
-      idbRequest<StoredSessionRecord | undefined>(tx.objectStore(STORE_SESSIONS).get(sessionId)),
-      idbRequest<PendingRunRecord | undefined>(tx.objectStore(STORE_PENDING).get(sessionId))
-    ]);
+    const readLocal = async () => {
+      const tx = db.transaction([STORE_SESSIONS, STORE_PENDING], "readonly");
+      return Promise.all([
+        idbRequest<StoredSessionRecord | undefined>(tx.objectStore(STORE_SESSIONS).get(sessionId)),
+        idbRequest<PendingRunRecord | undefined>(tx.objectStore(STORE_PENDING).get(sessionId))
+      ]);
+    };
+    let [record, pending] = await readLocal();
+    if (!record && this.legacyImportAvailable && !this.legacyImportDone) {
+      await this.ensureLegacyImported();
+      [record, pending] = await readLocal();
+    }
     if (!record) {
       return null;
     }

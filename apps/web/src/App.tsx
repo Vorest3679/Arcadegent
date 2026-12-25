@@ -3,6 +3,7 @@ import { AppSidebar } from "./components/AppSidebar";
 import { AppTopbar } from "./components/AppTopbar";
 import { ArcadeBrowser } from "./components/ArcadeBrowser";
 import { ArcadeDetailPage } from "./components/arcadedetail/ArcadeDetailPage";
+import { StorageNoticeToast } from "./components/StorageNoticeToast";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { ChatActionsProvider } from "./contexts/ChatActionsContext";
 import { useChatSessionController } from "./hooks/useChatSessionController";
@@ -39,6 +40,7 @@ export function App() {
 
         <main className="flex min-w-0 flex-1 flex-col">
           <AppTopbar />
+          <StorageNoticeToast />
 
           {route.view === "chat" ? (
             <ChatPanel city={chat.currentCity} onSubmit={chat.submitChat} onQuickAsk={chat.quickAsk} />

@@ -2,11 +2,13 @@ export type QueryParams = Record<string, string | number | boolean | undefined |
 
 export class HttpStatusError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = "HttpStatusError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -107,6 +109,25 @@ function readDetail(text: string): string | null {
   return describeDetail(trimmed);
 }
 
+function readErrorCode(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) {
+    return undefined;
+  }
+  try {
+    const body = JSON.parse(trimmed) as unknown;
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const code = (body as { code?: unknown }).code;
+      if (typeof code === "string" && code.trim()) {
+        return code.trim();
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 function httpFailureMessage(status: number, text: string): string {
   return readDetail(text) ?? HTTP_STATUS_COPY[status] ?? "请求失败，请稍后重试。";
 }
@@ -158,7 +179,7 @@ export async function parseJsonResponse<T>(resp: Response, requestLabel: string)
 
   if (!resp.ok) {
     logFailure(resp.status, requestLabel);
-    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text), readErrorCode(text));
   }
 
   if (!contentType.includes("application/json")) {
@@ -184,7 +205,7 @@ export async function fetchTextResponse(url: string): Promise<{ text: string; he
   const text = await resp.text();
   if (!resp.ok) {
     logFailure(resp.status, url);
-    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text), readErrorCode(text));
   }
   return { text, headers: resp.headers };
 }
@@ -240,6 +261,6 @@ export async function deleteJson(
   if (!resp.ok) {
     logFailure(resp.status, path);
     const text = await resp.text().catch(() => "");
-    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text), readErrorCode(text));
   }
 }

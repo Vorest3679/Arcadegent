@@ -1,4 +1,4 @@
-import { getCapabilities } from "../../api/sessionApi";
+import { getCapabilities, resetCapabilitiesCache } from "../../api/sessionApi";
 import { IndexedDbSessionRepository } from "./indexedDbRepo";
 import { RemoteSessionRepository } from "./remoteRepo";
 import type { SessionRepository } from "./types";
@@ -17,12 +17,19 @@ export { renderSessionDetailMarkdown, triggerMarkdownDownload } from "./markdown
 
 let repoPromise: Promise<SessionRepository> | null = null;
 
+export function resetSessionRepository(): void {
+  repoPromise = null;
+  resetCapabilitiesCache();
+}
+
 export function resolveSessionRepository(): Promise<SessionRepository> {
   if (!repoPromise) {
     repoPromise = getCapabilities()
       .then((capabilities) => {
-        if (capabilities.session_storage === "client" && typeof indexedDB !== "undefined") {
-          return new IndexedDbSessionRepository();
+        if (capabilities.session_storage === "client") {
+          return new IndexedDbSessionRepository({
+            legacyImportAvailable: Boolean(capabilities.legacy_import_available)
+          });
         }
         const remoteMode = capabilities.session_storage === "supabase" ? "supabase" : "memory";
         return new RemoteSessionRepository(remoteMode);

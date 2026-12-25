@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { HttpStatusError } from "../api/http";
 import { dispatchChatSession } from "../api/sessionApi";
 import {
   loadCachedClientLocation,
@@ -21,6 +22,7 @@ import { imageSummaryLabel, toWireImages } from "../lib/chat/imageAttachments";
 import { toUserErrorText } from "../lib/errorText";
 import { isRunActive, makeSessionId } from "../lib/session/detail";
 import {
+  resetSessionRepository,
   resolveSessionRepository,
   triggerMarkdownDownload,
   type SessionRepository
@@ -58,6 +60,10 @@ function pushError(message: string): void {
   feedState().setFeed((feed) => appendError(feed, message, new Date().toISOString()));
 }
 
+function isClientStorageMismatchError(error: unknown): boolean {
+  return error instanceof HttpStatusError && error.code === "session_storage_client";
+}
+
 // Orchestrates the chat view: session list and detail, send, delete, switch,
 // export and refresh-recovery via the resolved SessionRepository.
 export function useChatSessionController() {
@@ -79,9 +85,16 @@ export function useChatSessionController() {
 
   async function getRepo(): Promise<SessionRepository> {
     if (!repoRef.current) {
-      repoRef.current = await resolveSessionRepository();
+      const repo = await resolveSessionRepository();
+      repoRef.current = repo;
+      sessionState().setStorageMode(repo.mode);
     }
     return repoRef.current;
+  }
+
+  function handleClientStorageMismatch(): void {
+    repoRef.current = null;
+    resetSessionRepository();
   }
 
   const { startStream, commitRunLocally, resetRunView } =
@@ -185,6 +198,11 @@ export function useChatSessionController() {
       void loadSessionList(sessionId, { preserveStreamState: true });
     } catch (err) {
       if (!isLatest()) {
+        return;
+      }
+      if (isClientStorageMismatchError(err)) {
+        handleClientStorageMismatch();
+        commitRunLocally(runId);
         return;
       }
       pushError(toUserErrorText(err, "加载会话失败，请稍后重试。"));
@@ -377,6 +395,10 @@ export function useChatSessionController() {
         await loadSession(targetId, { preserveStreamState, reconnectStream: true });
       }
     } catch (err) {
+      if (isClientStorageMismatchError(err)) {
+        handleClientStorageMismatch();
+        return;
+      }
       if (generation === sessionGenerationRef.current) {
         pushError(toUserErrorText(err, "加载会话列表失败，请稍后重试。"));
       }
@@ -457,6 +479,11 @@ export function useChatSessionController() {
       return detail;
     } catch (err) {
       if (!isLatest()) {
+        return null;
+      }
+      if (isClientStorageMismatchError(err)) {
+        handleClientStorageMismatch();
+        options?.onFailure?.();
         return null;
       }
       pushError(toUserErrorText(err, "加载会话失败，请稍后重试。"));
