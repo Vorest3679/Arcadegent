@@ -179,6 +179,16 @@ export async function fetchJson<T>(url: string): Promise<T> {
   return parseJsonResponse<T>(resp, url);
 }
 
+export async function fetchTextResponse(url: string): Promise<{ text: string; headers: Headers }> {
+  const resp = await sendRequest(url);
+  const text = await resp.text();
+  if (!resp.ok) {
+    logFailure(resp.status, url);
+    throw new HttpStatusError(resp.status, httpFailureMessage(resp.status, text));
+  }
+  return { text, headers: resp.headers };
+}
+
 export async function postJson<T>(
   path: string,
   payload: unknown,

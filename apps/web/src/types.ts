@@ -115,6 +115,59 @@ export type PagedArcades = {
 
 export type IntentType = "search" | "search_nearby" | "navigate";
 export type ChatSessionStatus = "idle" | "running" | "completed" | "failed";
+export type SessionStorageMode = "client" | "memory" | "supabase";
+
+export type AppCapabilities = {
+  session_storage: SessionStorageMode;
+  llm_configured: boolean;
+  amap_configured: boolean;
+};
+
+export type ClientSessionTurnSnapshot = {
+  role: "user" | "assistant" | "tool";
+  content: string;
+  agent?: string | null;
+  name?: string | null;
+  call_id?: string | null;
+  worker_run_id?: string | null;
+  scope?: "conversation" | "worker";
+  payload?: Record<string, unknown>;
+  created_at: string;
+};
+
+export type ClientSessionStateSnapshot = {
+  session_id: string;
+  client_id?: string | null;
+  turn_index: number;
+  active_subagent: string;
+  intent: string;
+  status: ChatSessionStatus;
+  last_error?: string | null;
+  turns: ClientSessionTurnSnapshot[];
+  working_memory: Record<string, unknown>;
+  previous_response_id?: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChatSessionUsage = {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cached_input_tokens: number;
+  reasoning_tokens: number;
+  total_tokens: number;
+  cache_hit_rate: number | null;
+};
+
+export type ClientSessionCheckpoint = {
+  session_id: string;
+  run_id: string;
+  revision: number;
+  state: ClientSessionStateSnapshot;
+  detail: ChatSessionDetail;
+  summary: ChatSessionSummary;
+};
 
 export type ClientLocationContext = {
   lng: number;
@@ -181,6 +234,8 @@ export type ChatRequest = {
   page_size?: number;
   reasoning_effort?: ThinkingEffort;
   disabled_tools?: string[];
+  session_snapshot?: ClientSessionStateSnapshot;
+  base_revision?: number;
 };
 
 export type ChatConfig = {
@@ -318,7 +373,8 @@ export const RUN_EVENT_NAMES = [
   "domain.arcade.results_ready",
   "assistant.token",
   "assistant.completed",
-  "session.failed"
+  "session.failed",
+  "session.checkpoint_ready"
 ] as const;
 export const CONTROL_EVENT_NAMES = ["run.state", "stream.reset"] as const;
 
