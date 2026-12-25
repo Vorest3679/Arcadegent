@@ -1,5 +1,7 @@
--- Extend the slim `chat_session_details` view so user turn `images` attachments
--- are projected alongside `status`, `map_artifacts`, and `model.tool_calls`.
+-- Extend the slim `chat_session_details` view so user turn `images` metadata
+-- is projected alongside `status`, `map_artifacts`, and `model.tool_calls`
+-- without pulling multi-megabyte inline Base64 data URLs across PostgREST
+-- (Base64 bytes are served on demand by `/api/chat/sessions/{id}/images/{image_id}`).
 -- Runtime reads/writes still target the `chat_sessions` table directly.
 
 drop view if exists chat_session_details;
@@ -35,7 +37,31 @@ select
           'payload', jsonb_strip_nulls(jsonb_build_object(
             'status', e.t -> 'payload' -> 'status',
             'images', case
-              when e.t ->> 'role' = 'user' then e.t -> 'payload' -> 'images'
+              when e.t ->> 'role' = 'user'
+                and jsonb_typeof(e.t -> 'payload' -> 'images') = 'array'
+              then (
+                select coalesce(
+                  jsonb_agg(
+                    jsonb_strip_nulls(jsonb_build_object(
+                      'id', item.val -> 'id',
+                      'name', item.val -> 'name',
+                      'mime_type', item.val -> 'mime_type',
+                      'size_bytes', item.val -> 'size_bytes',
+                      'width', item.val -> 'width',
+                      'height', item.val -> 'height',
+                      'url', case
+                        when coalesce(item.val ->> 'url', '') ilike 'data:%'
+                          and coalesce(item.val ->> 'id', '') <> ''
+                        then null
+                        else item.val -> 'url'
+                      end
+                    ))
+                    order by item.idx
+                  ),
+                  '[]'::jsonb
+                )
+                from jsonb_array_elements(e.t -> 'payload' -> 'images') with ordinality as item(val, idx)
+              )
               else null
             end,
             'map_artifacts', e.t -> 'payload' -> 'map_artifacts',
