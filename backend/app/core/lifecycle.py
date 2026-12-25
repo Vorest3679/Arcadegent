@@ -83,7 +83,11 @@ async def on_shutdown(container: AppContainer) -> None:
         await container.web_fetch_client.aclose()
     if container.web_search_client is not None:
         await container.web_search_client.aclose()
-    for resource in (container.store, container.session_store):
+    for resource in (
+        container.store,
+        container.session_store,
+        container.legacy_session_store,
+    ):
         aclose = getattr(resource, "aclose", None)
         if callable(aclose):
             await aclose()

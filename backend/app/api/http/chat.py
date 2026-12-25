@@ -12,7 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.agent.runtime.session_state import AgentSessionState, SessionOwnershipError
+from app.agent.runtime.session_state import (
+    AgentSessionState,
+    SessionOwnershipError,
+    state_to_dict,
+)
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
 from app.api.request_ip import extract_source_ip
@@ -51,6 +55,7 @@ from app.services.chat.chat_session_export import (
     render_json_payload,
     render_session_markdown,
 )
+from app.services.chat.chat_session_summary import summary_record_from_state
 from app.services.security.rate_limit import RateLimitExceeded
 from app.session.models import (
     RunConflictError,
@@ -128,10 +133,7 @@ def _to_chat_request(request: ChatSubmissionRequest, *, client_id: str) -> ChatR
 def _client_storage_404() -> JSONResponse:
     return JSONResponse(
         status_code=404,
-        content={
-            "code": "session_storage_client",
-            "detail": "当前部署使用浏览器本地会话存储，服务端不保存历史会话。",
-        },
+        content={"code": "session_storage_client"},
     )
 
 
@@ -262,6 +264,103 @@ async def get_capabilities(
         session_storage=storage_mode,  # type: ignore[arg-type]
         llm_configured=bool(settings.llm_api_key.strip()),
         amap_configured=bool(settings.amap_api_key.strip()),
+        legacy_import_available=bool(
+            _is_client_storage(container) and container.legacy_session_store is not None
+        ),
+    )
+
+
+@router.get("/chat/legacy-sessions", response_model=list[ChatSessionSummaryDto])
+async def list_legacy_chat_sessions(
+    http_request: Request,
+    response: Response,
+    limit: int = Query(default=60, ge=1, le=200),
+    container: AppContainer = Depends(get_container),
+) -> list[ChatSessionSummaryDto]:
+    """Read-only list of legacy server-stored sessions owned by this cookie for one-time IndexedDB migration."""
+    if not _is_client_storage(container) or container.legacy_session_store is None:
+        raise HTTPException(status_code=404, detail="legacy session import is not enabled")
+    client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    legacy_store = container.legacy_session_store
+    alist_summaries = getattr(legacy_store, "alist_session_summaries", None)
+    if callable(alist_summaries):
+        records = await alist_summaries(limit=limit, client_id=client_id)
+    else:
+        records = await asyncio.to_thread(
+            legacy_store.list_session_summaries, limit=limit, client_id=client_id
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        ChatSessionSummaryDto.model_validate(
+            {
+                **record.model_dump(),
+                "intent": normalize_intent(record.intent),
+                "status": "completed" if record.status == "running" else record.status,
+            }
+        )
+        for record in records
+        if record.turn_count > 0
+    ]
+
+
+@router.get(
+    "/chat/legacy-sessions/{session_id}",
+    response_model=ClientSessionCheckpointDto,
+)
+async def get_legacy_chat_session(
+    http_request: Request,
+    response: Response,
+    session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
+    container: AppContainer = Depends(get_container),
+) -> ClientSessionCheckpointDto:
+    """Read-only full snapshot (including inline images) of one legacy session for one-time IndexedDB import."""
+    if not _is_client_storage(container) or container.legacy_session_store is None:
+        raise HTTPException(status_code=404, detail="legacy session import is not enabled")
+    client_id = container.client_identity.require_client_id(http_request)
+    _limit_sliding(container.session_api_rate_limiter, http_request, client_id=client_id)
+    legacy_store = container.legacy_session_store
+    aget_session = getattr(legacy_store, "aget_session", None)
+    if callable(aget_session):
+        state = await aget_session(session_id, client_id=client_id)
+    else:
+        state = await asyncio.to_thread(
+            legacy_store.get_session, session_id, client_id=client_id
+        )
+    if state is None:
+        raise HTTPException(status_code=404, detail=f"session '{session_id}' not found")
+    status_label = "completed" if state.status == "running" else state.status
+    if container.arcade_geo_resolver.enabled:
+        detail = await asyncio.to_thread(
+            container.chat_session_detail.project,
+            state,
+            status=status_label,
+            current_run=None,
+        )
+    else:
+        detail = container.chat_session_detail.project(
+            state,
+            status=status_label,
+            current_run=None,
+        )
+    summary_record = summary_record_from_state(state)
+    summary = ChatSessionSummaryDto.model_validate(
+        {
+            **summary_record.model_dump(),
+            "intent": detail.intent or normalize_intent(summary_record.intent),
+            "status": status_label,
+        }
+    )
+    state_payload = state_to_dict(state)
+    state_payload["client_id"] = None
+    response.headers["Cache-Control"] = "no-store"
+    return ClientSessionCheckpointDto(
+        session_id=state.session_id,
+        run_id="legacy_import",
+        revision=1,
+        state=state_payload,
+        detail=detail,
+        summary=summary,
     )
 
 

@@ -106,6 +106,7 @@ class AppContainer:
     web_tools_config: WebToolsPluginConfig = field(default_factory=WebToolsPluginConfig)
     client_identity: ClientIdentityManager = field(default_factory=ClientIdentityManager)
     session_storage_backend: str = "supabase"
+    legacy_session_store: SessionStateRepository | None = None
     chat_rate_limiter: ChatRateLimiter = field(default_factory=ChatRateLimiter)
     speech_rate_limiter: SpeechRateLimiter = field(default_factory=SpeechRateLimiter)
     reverse_geocode_rate_limiter: SlidingWindowRateLimiter = field(
@@ -157,6 +158,7 @@ def build_container(
     *,
     plugin_configs: Mapping[str, PluginConfig] | None = None,
     session_store: SessionStateRepository | None = None,
+    legacy_session_store: SessionStateRepository | None = None,
     provider_adapter: ProviderAdapter | None = None,
     mcp_tool_gateway: MCPToolGateway | None = None,
     arcade_payload_mapper: ArcadePayloadMapper | None = None,
@@ -220,6 +222,19 @@ def build_container(
         session_store.set_on_checkpoint_removed(run_manager.schedule_forget_run)
     else:
         session_storage_backend = "memory"
+    if (
+        legacy_session_store is None
+        and session_storage_backend == "client"
+        and settings.supabase_url
+        and settings.supabase_service_role_key
+    ):
+        legacy_session_store = build_supabase_session_repository(
+            SupabaseRepositoryConfig(
+                url=settings.supabase_url,
+                key=settings.supabase_service_role_key,
+                timeout_seconds=settings.supabase_timeout_seconds,
+            )
+        )
     artifact_sink = ArtifactSink()
     web_fetch_client: WebFetchClient | None = None
     web_search_client: WebSearchClient | None = None
@@ -353,13 +368,18 @@ def build_container(
             "when PUBLIC_API_ENABLED=true outside dev/test"
         )
     session_token_secret = settings.session_token_secret.strip()
-    if session_storage_backend == "supabase" and not session_token_secret:
-        if not is_local_env:
+    if not session_token_secret:
+        if session_storage_backend == "supabase" and not is_local_env:
             raise ValueError(
                 "session_token_secret_required: set SESSION_TOKEN_SECRET "
                 "when session storage is persistent outside dev/test"
             )
-        if env_name in {"dev", "development", "local"}:
+        if env_name in {"dev", "development", "local"} and (
+            session_storage_backend == "supabase" or legacy_session_store is not None
+        ):
+            # Persist the local dev signing secret whenever Supabase sessions
+            # are active or available for one-time legacy import, while keeping
+            # pure memory/ephemeral mode free of local secret files.
             session_token_secret = load_or_create_local_secret(
                 settings.arcade_geo_cache_path.parent / ".session_token_secret"
             )
@@ -410,6 +430,7 @@ def build_container(
         web_tools_config=web_tools_config,
         client_identity=client_identity,
         session_storage_backend=session_storage_backend,
+        legacy_session_store=legacy_session_store,
         speech_rate_limiter=SpeechRateLimiter(limit=settings.asr_requests_per_minute),
         reverse_geocode_rate_limiter=SlidingWindowRateLimiter(
             limit=settings.reverse_geocode_requests_per_minute,

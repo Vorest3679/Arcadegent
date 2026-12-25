@@ -20,11 +20,11 @@ from app.protocol.messages import (
 )
 
 SAFE_SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
-DEFAULT_CLIENT_SNAPSHOT_MAX_BYTES = 4 * 1024 * 1024
+DEFAULT_CLIENT_SNAPSHOT_MAX_BYTES = 12 * 1024 * 1024
 DEFAULT_CLIENT_SNAPSHOT_MAX_TURNS = 2000
 DEFAULT_CLIENT_CHECKPOINT_TTL_SECONDS = 900.0
 DEFAULT_CLIENT_CHECKPOINT_MAX_BYTES = 64 * 1024 * 1024
-DEFAULT_CLIENT_CHECKPOINT_MAX_ENTRY_BYTES = 16 * 1024 * 1024
+DEFAULT_CLIENT_CHECKPOINT_MAX_ENTRY_BYTES = 20 * 1024 * 1024
 
 SessionStorageMode = Literal["client", "memory", "supabase"]
 
@@ -40,9 +40,13 @@ class SnapshotValidationError(ValueError):
 
 
 class ClientSessionTurnSnapshot(BaseModel):
-    """Validated turn entry submitted by a browser-stored session snapshot."""
+    """Validated turn entry submitted by a browser-stored session snapshot.
 
-    model_config = ConfigDict(extra="forbid")
+    Unknown fields are ignored so snapshots saved by an older or newer deploy
+    remain forward- and backward-compatible across commits.
+    """
+
+    model_config = ConfigDict(extra="ignore")
 
     role: ChatRoleType
     content: str
@@ -56,9 +60,13 @@ class ClientSessionTurnSnapshot(BaseModel):
 
 
 class ClientSessionStateSnapshot(BaseModel):
-    """Validated runtime state snapshot submitted by a client-storage browser."""
+    """Validated runtime state snapshot submitted by a client-storage browser.
 
-    model_config = ConfigDict(extra="forbid")
+    Unknown fields are ignored so existing browser snapshots stay readable and
+    continuable across backend upgrades or rollbacks.
+    """
+
+    model_config = ConfigDict(extra="ignore")
 
     session_id: str = Field(min_length=1, max_length=64, pattern=SAFE_SESSION_ID_PATTERN)
     # Accepted for round-trip compatibility, always overwritten with the server-verified owner.
@@ -160,3 +168,4 @@ class CapabilitiesResponse(BaseModel):
     session_storage: SessionStorageMode
     llm_configured: bool
     amap_configured: bool
+    legacy_import_available: bool = False
