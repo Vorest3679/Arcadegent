@@ -587,11 +587,21 @@ export async function installApiMocks(
     withNearcadeOnlyShop?: boolean;
     serverWebFetchEnabled?: boolean;
     serverWebSearchEnabled?: boolean;
+    sessionStorage?: "client" | "memory" | "supabase";
   } = {}
 ) {
   const totalPages = options.totalPages ?? 1;
   const firstPage = options.withNearcadeOnlyShop ? [...ARCADES, NEARCADE_ONLY] : ARCADES;
 
+  await page.route("**/api/capabilities", async (route) => {
+    await route.fulfill({
+      json: {
+        session_storage: options.sessionStorage ?? "memory",
+        llm_configured: true,
+        amap_configured: true
+      }
+    });
+  });
   await page.route("**/api/chat/config", async (route) => {
     const fetchEnabled = options.serverWebFetchEnabled ?? true;
     const searchEnabled = options.serverWebSearchEnabled ?? fetchEnabled;
@@ -717,6 +727,8 @@ export type ChatApiMockOptions = {
   // Server-side /api/chat/config capability; defaults to true.
   serverWebFetchEnabled?: boolean;
   serverWebSearchEnabled?: boolean;
+  // Session storage mode returned by /api/capabilities; defaults to "memory" for remote-mocked specs.
+  sessionStorage?: "client" | "memory" | "supabase";
 };
 
 export async function installChatApiMocks(page: Page, options: ChatApiMockOptions = {}) {
@@ -730,6 +742,15 @@ export async function installChatApiMocks(page: Page, options: ChatApiMockOption
     created_at: "2026-04-15T00:00:00Z"
   };
 
+  await page.route("**/api/capabilities", async (route) => {
+    await route.fulfill({
+      json: {
+        session_storage: options.sessionStorage ?? "memory",
+        llm_configured: true,
+        amap_configured: true
+      }
+    });
+  });
   await page.route("**/api/chat/config", async (route) => {
     const fetchEnabled = options.serverWebFetchEnabled ?? true;
     const searchEnabled = options.serverWebSearchEnabled ?? fetchEnabled;

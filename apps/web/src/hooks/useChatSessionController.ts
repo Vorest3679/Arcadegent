@@ -1,12 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import {
-  cancelChatSession,
-  deleteChatSession,
-  dispatchChatSession,
-  getChatSession,
-  listChatSessions,
-  setChatSessionPinned
-} from "../api/sessionApi";
+import { dispatchChatSession } from "../api/sessionApi";
 import {
   loadCachedClientLocation,
   resolveClientLocationForSessionStart,
@@ -27,6 +20,11 @@ import {
 import { imageSummaryLabel, toWireImages } from "../lib/chat/imageAttachments";
 import { toUserErrorText } from "../lib/errorText";
 import { isRunActive, makeSessionId } from "../lib/session/detail";
+import {
+  resolveSessionRepository,
+  triggerMarkdownDownload,
+  type SessionRepository
+} from "../lib/sessionRepo";
 import { useAppStore } from "../stores/appStore";
 import { useChatFeedStore } from "../stores/chatFeedStore";
 import { useRunStore } from "../stores/runStore";
@@ -60,35 +58,38 @@ function pushError(message: string): void {
   feedState().setFeed((feed) => appendError(feed, message, new Date().toISOString()));
 }
 
-// Orchestrates the chat view: session list and detail, send, delete, switch and
-// refresh-recovery. Following a run lives in useRunStream.
+// Orchestrates the chat view: session list and detail, send, delete, switch,
+// export and refresh-recovery via the resolved SessionRepository.
 export function useChatSessionController() {
   const [clientLocation, setClientLocation] = useState(loadCachedClientLocation);
 
+  const repoRef = useRef<SessionRepository | null>(null);
   const sessionGenerationRef = useRef(0);
   // Only the latest detail request may apply; an older response (e.g. the
   // running snapshot requested on stream.reset) must not overwrite a newer one.
   const detailRequestRef = useRef(0);
-  // One pin request per session at a time: a double click must not race itself.
+  // One pin / export request per session at a time: a double click must not race itself.
   const pinRequestsRef = useRef(new Set<string>());
+  const exportRequestsRef = useRef(new Set<string>());
   // Last loaded detail per session: shown at once on switching while the fresh one loads.
   const detailCacheRef = useRef(new Map<string, ChatSessionDetail>());
   // StrictMode runs mount effects twice; bootstrapping twice would race the
   // URL session against the list's fallback selection.
   const bootstrappedRef = useRef(false);
 
+  async function getRepo(): Promise<SessionRepository> {
+    if (!repoRef.current) {
+      repoRef.current = await resolveSessionRepository();
+    }
+    return repoRef.current;
+  }
+
   const { startStream, commitRunLocally, resetRunView } =
     useRunStream({
-      // The run's reply becomes a history turn once the detail is loaded; the
-      // composer stays locked until then (applySessionDetail releases it). A
-      // different run already active (e.g. from another tab) is followed.
+      // The run's reply becomes a history turn once the checkpoint/detail is
+      // loaded; the composer stays locked until then (applySessionDetail releases it).
       onTerminal: (sessionId, runId) => {
-        void loadSession(sessionId, {
-          preserveStreamState: true,
-          reconnectStream: true,
-          onFailure: () => commitRunLocally(runId)
-        });
-        void loadSessionList(sessionId, { preserveStreamState: true });
+        void finishRunHandOver(sessionId, runId);
       },
       onReset: (sessionId) => {
         void loadSession(sessionId, { preserveStreamState: true, reconnectStream: false });
@@ -97,18 +98,100 @@ export function useChatSessionController() {
     });
 
   useEffect(() => {
-    if (bootstrappedRef.current) {
-      return;
+    let unsubscribe: (() => void) | null = null;
+    let disposed = false;
+
+    void getRepo().then((repo) => {
+      if (disposed) {
+        return;
+      }
+      unsubscribe = repo.subscribeChanges((event) => {
+        const activeId = sessionState().activeSessionId;
+        if (event.kind === "session_deleted" && event.sessionId) {
+          detailCacheRef.current.delete(event.sessionId);
+          if (event.sessionId === activeId) {
+            startNewSession({ replace: true });
+          }
+          void loadSessionList(undefined, { preserveStreamState: true, keepActive: true });
+          return;
+        }
+        void loadSessionList(activeId ?? undefined, { preserveStreamState: true, keepActive: true });
+        if (
+          event.kind === "session_updated" &&
+          event.sessionId &&
+          event.sessionId === activeId &&
+          !runState().awaitingAssistant
+        ) {
+          void loadSession(event.sessionId, { preserveStreamState: true, reconnectStream: false });
+        }
+      });
+    });
+
+    if (!bootstrappedRef.current) {
+      bootstrappedRef.current = true;
+      const initialSessionId = readChatSessionId(appState().route);
+      if (initialSessionId) {
+        void openInitialSession(initialSessionId);
+      } else {
+        void loadSessionList(readStoredActiveSessionId() || undefined);
+      }
+      void warmupClientLocationCache().then(setClientLocation);
     }
-    bootstrappedRef.current = true;
-    const initialSessionId = readChatSessionId(appState().route);
-    if (initialSessionId) {
-      void openInitialSession(initialSessionId);
-    } else {
-      void loadSessionList(readStoredActiveSessionId() || undefined);
-    }
-    void warmupClientLocationCache().then(setClientLocation);
+
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
   }, []);
+
+  async function finishRunHandOver(sessionId: string, runId: string): Promise<void> {
+    const isLatest = beginDetailRequest();
+    try {
+      const repo = await getRepo();
+      const detail = await repo.commitRunCheckpoint(sessionId, runId);
+      if (!isLatest()) {
+        void loadSessionList(undefined, { preserveStreamState: true, keepActive: true });
+        return;
+      }
+      if (!detail) {
+        if (repo.mode === "client") {
+          const interrupted = await repo.markRunInterrupted(
+            sessionId,
+            runId,
+            "本次请求的检查点已过期，已保留原有对话上下文，请重新发送。"
+          );
+          if (interrupted) {
+            detailCacheRef.current.set(sessionId, interrupted);
+            applySessionDetail(sessionId, interrupted, {
+              preserveStreamState: true,
+              reconnectStream: false
+            });
+            if (!interrupted.last_error) {
+              pushError("本次请求的检查点已过期，请重新发送。");
+            }
+            void loadSessionList(sessionId, { preserveStreamState: true });
+            return;
+          }
+        }
+        commitRunLocally(runId);
+        void loadSessionList(sessionId, { preserveStreamState: true });
+        return;
+      }
+      detailCacheRef.current.set(sessionId, detail);
+      applySessionDetail(sessionId, detail, {
+        preserveStreamState: true,
+        reconnectStream: true
+      });
+      void loadSessionList(sessionId, { preserveStreamState: true });
+    } catch (err) {
+      if (!isLatest()) {
+        return;
+      }
+      pushError(toUserErrorText(err, "加载会话失败，请稍后重试。"));
+      commitRunLocally(runId);
+      void loadSessionList(sessionId, { preserveStreamState: true });
+    }
+  }
 
   // A direct link to /session names the session to open, even when it is older
   // than the sidebar's recent list.
@@ -130,14 +213,29 @@ export function useChatSessionController() {
     pushError(`实时连接中断，已尝试重连 ${RUN_STREAM_MAX_RETRIES} 次；正在停止本次请求。`);
     const isLatest = beginDetailRequest();
     try {
-      // Only cancel when the run we lost is still the one running.
-      let detail = await getChatSession(sessionId);
-      if (detail.current_run?.run_id === runId && isRunActive(detail)) {
-        detail = await cancelChatSession(sessionId, runId);
+      const repo = await getRepo();
+      if (repo.mode === "client") {
+        const committed = await repo.commitRunCheckpoint(sessionId, runId);
+        const detail = committed ?? (await repo.cancelRun(sessionId, runId));
+        if (isLatest()) {
+          detailCacheRef.current.set(sessionId, detail);
+          applySessionDetail(sessionId, detail, {
+            preserveStreamState: true,
+            reconnectStream: isRunActive(detail)
+          });
+          void loadSessionList(sessionId, { preserveStreamState: true });
+        }
+        return;
       }
-      if (isLatest()) {
+      // Remote mode: only cancel when the run we lost is still the one running.
+      let detail = await repo.getSession(sessionId);
+      if (detail && detail.current_run?.run_id === runId && isRunActive(detail)) {
+        detail = await repo.cancelRun(sessionId, runId);
+      }
+      if (isLatest() && detail) {
         // If another tab started a newer run meanwhile, follow it; otherwise
         // keep the merged view and release the composer.
+        detailCacheRef.current.set(sessionId, detail);
         applySessionDetail(sessionId, detail, {
           preserveStreamState: true,
           reconnectStream: isRunActive(detail)
@@ -223,7 +321,8 @@ export function useChatSessionController() {
     }
 
     try {
-      const rows = await listChatSessions(60);
+      const repo = await getRepo();
+      const rows = await repo.listSessions(60);
       // The user switched sessions (or started a new one) while the list was
       // loading: its fallback selection must not pull the view back.
       if (generation !== sessionGenerationRef.current) {
@@ -304,8 +403,53 @@ export function useChatSessionController() {
     }
 
     try {
-      const detail = await getChatSession(sessionId);
+      const repo = await getRepo();
+      if (repo.mode === "client" && reconnectStream) {
+        const pending = await repo.getPendingRun(sessionId);
+        if (pending) {
+          const recovered = await repo.recoverPendingRun(sessionId, pending.run_id);
+          if (!isLatest()) {
+            return null;
+          }
+          if (recovered.outcome === "committed") {
+            detailCacheRef.current.set(sessionId, recovered.detail);
+            applySessionDetail(sessionId, recovered.detail, {
+              preserveStreamState,
+              reconnectStream: false
+            });
+            void loadSessionList(sessionId, { preserveStreamState: true });
+            return recovered.detail;
+          }
+          if (recovered.outcome === "active") {
+            detailCacheRef.current.set(sessionId, recovered.detail);
+            applySessionDetail(sessionId, recovered.detail, {
+              preserveStreamState,
+              reconnectStream: true
+            });
+            return recovered.detail;
+          }
+          if (recovered.detail) {
+            detailCacheRef.current.set(sessionId, recovered.detail);
+            applySessionDetail(sessionId, recovered.detail, {
+              preserveStreamState,
+              reconnectStream: false
+            });
+            if (!recovered.detail.last_error) {
+              pushError("上次请求已中断或服务端已重启，已保留原有对话上下文，请重新发送。");
+            }
+            void loadSessionList(sessionId, { preserveStreamState: true });
+            return recovered.detail;
+          }
+        }
+      }
+
+      const detail = await repo.getSession(sessionId);
       if (!isLatest()) {
+        return null;
+      }
+      if (!detail) {
+        pushError("会话不存在或已删除。");
+        options?.onFailure?.();
         return null;
       }
       detailCacheRef.current.set(sessionId, detail);
@@ -368,6 +512,8 @@ export function useChatSessionController() {
 
     const wireImages = toWireImages(rawImages);
     const summaryText = message || imageSummaryLabel(wireImages.length);
+    const optimisticTitle = summaryText.replace(/\s+/g, " ").slice(0, 32);
+    const optimisticPreview = summaryText.replace(/\s+/g, " ").slice(0, 72);
     const isNewSession = !currentState.activeSessionId;
     const previousSessionId = currentState.activeSessionId;
     const previousSessionStatus = currentState.activeSessionStatus;
@@ -388,19 +534,24 @@ export function useChatSessionController() {
       const existing = previous.find((item) => item.session_id === sessionId);
       const optimistic = {
         session_id: sessionId,
-        title: existing?.title ?? summaryText.replace(/\s+/g, " ").slice(0, 32),
-        preview: summaryText.replace(/\s+/g, " ").slice(0, 72),
-        intent: existing?.intent ?? "search" as const,
+        title: existing?.title ?? optimisticTitle,
+        preview: optimisticPreview,
+        intent: existing?.intent ?? ("search" as const),
         status: "running" as const,
         turn_count: (existing?.turn_count ?? 0) + 1,
         created_at: existing?.created_at ?? optimisticCreatedAt,
-        updated_at: optimisticCreatedAt
+        updated_at: optimisticCreatedAt,
+        pinned_at: existing?.pinned_at ?? null
       };
       return [optimistic, ...previous.filter((item) => item.session_id !== sessionId)];
     });
 
     try {
-      const location = isNewSession ? await resolveClientLocationForSessionStart() : undefined;
+      const repo = await getRepo();
+      const [location, prep] = await Promise.all([
+        isNewSession ? resolveClientLocationForSessionStart() : Promise.resolve(undefined),
+        repo.prepareSubmit(sessionId)
+      ]);
       if (isNewSession) {
         setClientLocation(location ?? null);
       }
@@ -410,8 +561,8 @@ export function useChatSessionController() {
         appState().setInputValue("");
       }
       if (
-        sendGeneration === sessionGenerationRef.current
-        && appState().pendingImagesGeneration === rawImagesGeneration
+        sendGeneration === sessionGenerationRef.current &&
+        appState().pendingImagesGeneration === rawImagesGeneration
       ) {
         appState().clearPendingImages();
       }
@@ -430,8 +581,27 @@ export function useChatSessionController() {
         location: location ?? undefined,
         page_size: 5,
         reasoning_effort: currentState.reasoningEffort,
-        disabled_tools: currentState.webFetchEnabled ? undefined : ["web_search", "web_fetch"]
+        disabled_tools: currentState.webFetchEnabled ? undefined : ["web_search", "web_fetch"],
+        ...(repo.mode === "client"
+          ? {
+              session_snapshot: prep.session_snapshot,
+              base_revision: prep.base_revision ?? 0
+            }
+          : {})
       });
+      await repo.recordPendingRun(
+        dispatched.session_id,
+        dispatched.run_id,
+        prep.base_revision ?? 0,
+        {
+          message,
+          images: wireImages.length > 0 ? wireImages : undefined,
+          createdAt: optimisticCreatedAt,
+          reasoningEffort: currentState.reasoningEffort,
+          title: optimisticTitle,
+          preview: optimisticPreview
+        }
+      );
       // The run is accepted by the server either way. If the user is now
       // looking at another session, do not hijack the view or attach its
       // stream there: switching back reloads the detail and follows the run.
@@ -507,7 +677,8 @@ export function useChatSessionController() {
     }
 
     try {
-      await deleteChatSession(sessionId);
+      const repo = await getRepo();
+      await repo.deleteSession(sessionId);
     } catch (err) {
       sessionState().setDeletingSessionId(null);
       window.alert(`删除会话失败：${toUserErrorText(err, "请稍后重试。")}`);
@@ -528,8 +699,8 @@ export function useChatSessionController() {
     );
   }
 
-  // Pin state is server-owned: update the row at once, then settle with the
-  // timestamp the server returns (or roll back and report the failure).
+  // Pin state is owned by the active repository (server or IndexedDB): update
+  // optimistically, then settle with the persisted timestamp.
   async function toggleSessionPin(sessionId: string): Promise<void> {
     if (pinRequestsRef.current.has(sessionId)) {
       return;
@@ -543,13 +714,34 @@ export function useChatSessionController() {
     pinRequestsRef.current.add(sessionId);
     applySessionPin(sessionId, pinned ? new Date().toISOString() : null);
     try {
-      const updated = await setChatSessionPinned(sessionId, pinned);
+      const repo = await getRepo();
+      const updated = await repo.setSessionPinned(sessionId, pinned);
       applySessionPin(sessionId, updated.pinned_at ?? null);
     } catch (err) {
       applySessionPin(sessionId, previousPinnedAt);
       pushError(toUserErrorText(err, pinned ? "置顶会话失败，请稍后重试。" : "取消置顶失败，请稍后重试。"));
     } finally {
       pinRequestsRef.current.delete(sessionId);
+    }
+  }
+
+  async function exportSessionMarkdown(sessionId: string): Promise<void> {
+    if (exportRequestsRef.current.has(sessionId)) {
+      return;
+    }
+    exportRequestsRef.current.add(sessionId);
+    sessionState().setExportingSessionId(sessionId);
+    try {
+      const repo = await getRepo();
+      const { markdown, filename } = await repo.exportMarkdown(sessionId);
+      triggerMarkdownDownload(markdown, filename);
+    } catch (err) {
+      pushError(toUserErrorText(err, "导出 Markdown 失败，请稍后重试。"));
+    } finally {
+      exportRequestsRef.current.delete(sessionId);
+      if (sessionState().exportingSessionId === sessionId) {
+        sessionState().setExportingSessionId(null);
+      }
     }
   }
 
@@ -603,6 +795,7 @@ export function useChatSessionController() {
     removeSession,
     selectSession,
     toggleSessionPin,
+    exportSessionMarkdown,
     applyRouteFromUrl
   };
 }

@@ -33,6 +33,7 @@ export function App() {
           onOpenArcadesView={chat.openArcadesView}
           onSelectSession={chat.selectSession}
           onToggleSessionPin={(sessionId) => void chat.toggleSessionPin(sessionId)}
+          onExportSessionMarkdown={(sessionId) => void chat.exportSessionMarkdown(sessionId)}
           onDeleteSession={(sessionId) => void chat.removeSession(sessionId)}
         />
 

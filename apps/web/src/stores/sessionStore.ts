@@ -17,6 +17,7 @@ type SessionStore = {
   turnsLoading: boolean;
   sending: boolean;
   deletingSessionId: string | null;
+  exportingSessionId: string | null;
   setSessions: (sessions: Updater<ChatSessionSummary[]>) => void;
   setActiveSessionId: (sessionId: string | null) => void;
   setActiveSessionStatus: (status: ChatSessionStatus | null) => void;
@@ -26,6 +27,7 @@ type SessionStore = {
   setTurnsLoading: (loading: boolean) => void;
   setSending: (sending: boolean) => void;
   setDeletingSessionId: (sessionId: string | null) => void;
+  setExportingSessionId: (sessionId: string | null) => void;
   resetActiveSessionState: () => void;
 };
 
@@ -39,6 +41,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   turnsLoading: false,
   sending: false,
   deletingSessionId: null,
+  exportingSessionId: null,
   setSessions: (sessions) => set((state) => ({ sessions: resolveUpdater(sessions, state.sessions) })),
   setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
   setActiveSessionStatus: (activeSessionStatus) => set({ activeSessionStatus }),
@@ -48,6 +51,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setTurnsLoading: (turnsLoading) => set({ turnsLoading }),
   setSending: (sending) => set({ sending }),
   setDeletingSessionId: (deletingSessionId) => set({ deletingSessionId }),
+  setExportingSessionId: (exportingSessionId) => set({ exportingSessionId }),
   resetActiveSessionState: () => set({
     activeSessionId: null,
     activeSessionStatus: null,

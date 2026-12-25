@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MessageSquareText, MoreHorizontal, Pin, Plus, Search, Trash2, X } from "lucide-react";
+import { Download, Loader2, MessageSquareText, MoreHorizontal, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -23,8 +23,10 @@ type SidebarSessionItemProps = {
   active: boolean;
   pinned: boolean;
   deleting: boolean;
+  exporting: boolean;
   onClick: () => void;
   onTogglePin: () => void;
+  onExportMarkdown: () => void;
   onDelete: () => void;
 };
 
@@ -33,8 +35,10 @@ function SidebarSessionItem({
   active,
   pinned,
   deleting,
+  exporting,
   onClick,
   onTogglePin,
+  onExportMarkdown,
   onDelete
 }: SidebarSessionItemProps) {
   return (
@@ -77,6 +81,10 @@ function SidebarSessionItem({
               <Pin className={cn(pinned && "fill-current")} aria-hidden="true" />
               {pinned ? "取消置顶" : "置顶"}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onExportMarkdown} disabled={exporting}>
+              <Download aria-hidden="true" />
+              导出 Markdown
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
               <Trash2 aria-hidden="true" />
@@ -95,6 +103,7 @@ type AppSidebarProps = {
   onOpenArcadesView: () => void;
   onSelectSession: (sessionId: string) => void;
   onToggleSessionPin: (sessionId: string) => void;
+  onExportSessionMarkdown: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
 };
 
@@ -104,6 +113,7 @@ function SidebarContent({
   onOpenArcadesView,
   onSelectSession,
   onToggleSessionPin,
+  onExportSessionMarkdown,
   onDeleteSession
 }: AppSidebarProps) {
   const viewMode = useAppStore((state) => state.viewMode);
@@ -111,6 +121,7 @@ function SidebarContent({
   const activeSessionId = useSessionStore((state) => state.activeSessionId);
   const sessionsLoading = useSessionStore((state) => state.sessionsLoading);
   const deletingSessionId = useSessionStore((state) => state.deletingSessionId);
+  const exportingSessionId = useSessionStore((state) => state.exportingSessionId);
   const orderedSessions = useMemo(() => orderSessionsByPins(sessions), [sessions]);
   const [searchOpen, setSearchOpen] = useState(false);
   // `inputValue` follows the native input (including raw IME pinyin);
@@ -305,8 +316,10 @@ function SidebarContent({
               active={item.session_id === activeSessionId}
               pinned={Boolean(item.pinned_at)}
               deleting={deletingSessionId === item.session_id}
+              exporting={exportingSessionId === item.session_id}
               onClick={() => handleSelectSession(item.session_id)}
               onTogglePin={() => onToggleSessionPin(item.session_id)}
+              onExportMarkdown={() => onExportSessionMarkdown(item.session_id)}
               onDelete={() => onDeleteSession(item.session_id)}
             />
           </Fragment>
