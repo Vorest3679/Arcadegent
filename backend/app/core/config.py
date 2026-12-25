@@ -10,6 +10,16 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
+from app.protocol.image_validation import (
+    DEFAULT_IMAGE_MAX_BYTES,
+    DEFAULT_IMAGE_MAX_COUNT,
+    DEFAULT_IMAGE_MAX_TOTAL_BYTES,
+    HARD_MAX_IMAGE_BYTES,
+    HARD_MAX_IMAGE_COUNT,
+    HARD_MAX_IMAGE_TOTAL_BYTES,
+    compute_chat_body_limit_bytes,
+)
+
 
 _WINDOWS_ABS_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
 # parents[3] is the repository root. Agent resource defaults are anchored here so
@@ -168,6 +178,10 @@ class Settings:
     identity_requests_per_minute: int = 30
     session_api_requests_per_minute: int = 180
     max_request_body_bytes: int = 256 * 1024
+    image_max_count: int = DEFAULT_IMAGE_MAX_COUNT
+    image_max_bytes: int = DEFAULT_IMAGE_MAX_BYTES
+    image_max_total_bytes: int = DEFAULT_IMAGE_MAX_TOTAL_BYTES
+    chat_max_request_body_bytes: int | None = None
     enable_provider_fallback: bool = True
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
@@ -237,6 +251,15 @@ class Settings:
     arcade_geo_sync_limit: int = 8
     arcade_geo_max_workers: int = 4
     arcade_geo_request_timeout_seconds: float = 1.2
+
+    @property
+    def effective_chat_max_request_body_bytes(self) -> int:
+        if self.chat_max_request_body_bytes is not None:
+            return max(self.max_request_body_bytes, self.chat_max_request_body_bytes)
+        return compute_chat_body_limit_bytes(
+            base_body_bytes=self.max_request_body_bytes,
+            image_max_total_bytes=self.image_max_total_bytes,
+        )
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -444,6 +467,18 @@ class Settings:
         max_request_body_bytes = int(
             os.getenv("MAX_REQUEST_BODY_BYTES", str(cls.max_request_body_bytes))
         )
+        image_max_count = int(
+            os.getenv("IMAGE_MAX_COUNT", str(cls.image_max_count))
+        )
+        image_max_bytes = int(
+            os.getenv("IMAGE_MAX_BYTES", str(cls.image_max_bytes))
+        )
+        image_max_total_bytes = int(
+            os.getenv("IMAGE_MAX_TOTAL_BYTES", str(cls.image_max_total_bytes))
+        )
+        chat_max_request_body_bytes = _env_optional_positive_int(
+            "CHAT_MAX_REQUEST_BODY_BYTES", cls.chat_max_request_body_bytes
+        )
         if (
             reverse_geocode_requests_per_minute < 1
             or arcade_list_requests_per_minute < 1
@@ -452,6 +487,14 @@ class Settings:
             or max_request_body_bytes < 1024
         ):
             raise ValueError("invalid_api_rate_or_body_limits")
+        if (
+            not (1 <= image_max_count <= HARD_MAX_IMAGE_COUNT)
+            or not (1024 <= image_max_bytes <= HARD_MAX_IMAGE_BYTES)
+            or not (image_max_bytes <= image_max_total_bytes <= HARD_MAX_IMAGE_TOTAL_BYTES)
+        ):
+            raise ValueError("invalid_image_limits")
+        if chat_max_request_body_bytes is not None and chat_max_request_body_bytes < 1024:
+            raise ValueError("invalid_chat_max_request_body_bytes")
         public_api_enabled = _env_bool("PUBLIC_API_ENABLED", cls.public_api_enabled)
         public_api_principal_pepper = os.getenv(
             "PUBLIC_API_PRINCIPAL_PEPPER", cls.public_api_principal_pepper
@@ -581,6 +624,10 @@ class Settings:
             identity_requests_per_minute=identity_requests_per_minute,
             session_api_requests_per_minute=session_api_requests_per_minute,
             max_request_body_bytes=max_request_body_bytes,
+            image_max_count=image_max_count,
+            image_max_bytes=image_max_bytes,
+            image_max_total_bytes=image_max_total_bytes,
+            chat_max_request_body_bytes=chat_max_request_body_bytes,
             enable_provider_fallback=_env_bool(
                 "ENABLE_PROVIDER_FALLBACK", cls.enable_provider_fallback
             ),

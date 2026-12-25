@@ -4,8 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.protocol.image_validation import (
+    HARD_MAX_IMAGE_COUNT,
+    MAX_IMAGE_DIMENSION,
+    MAX_IMAGE_NAME_CHARS,
+    ImageMimeType,
+    sanitize_image_name,
+    validate_image_source,
+)
 from app.session.models import RunStatus
 
 
@@ -245,6 +253,44 @@ class RouteSummaryDto(BaseModel):
         return payload
 
 
+class ChatImageInput(BaseModel):
+    """One validated image attachment submitted with a chat request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(..., min_length=1)
+    name: str | None = Field(default=None, max_length=MAX_IMAGE_NAME_CHARS)
+    mime_type: ImageMimeType | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    width: int | None = Field(default=None, ge=1, le=MAX_IMAGE_DIMENSION)
+    height: int | None = Field(default=None, ge=1, le=MAX_IMAGE_DIMENSION)
+
+    @model_validator(mode="after")
+    def _validate_and_normalize(self) -> "ChatImageInput":
+        normalized = validate_image_source(self.url, declared_mime=self.mime_type)
+        self.url = normalized.url
+        self.mime_type = normalized.mime_type
+        self.size_bytes = normalized.size_bytes
+        if normalized.is_base64:
+            self.width = normalized.width
+            self.height = normalized.height
+        self.name = sanitize_image_name(self.name)
+        return self
+
+
+class ChatImageAttachmentDto(BaseModel):
+    """Persisted image attachment projected back into session history responses."""
+
+    id: str | None = None
+    url: str = ""
+    replay_url: str | None = None
+    name: str | None = None
+    mime_type: ImageMimeType | None = None
+    size_bytes: int | None = None
+    width: int | None = None
+    height: int | None = None
+
+
 class ChatRequest(BaseModel):
     """Chat entrypoint request accepted by the chat API and runtime."""
 
@@ -254,7 +300,8 @@ class ChatRequest(BaseModel):
     client_id: str | None = Field(
         default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]{1,64}$"
     )
-    message: str = Field(..., min_length=1, max_length=2000)
+    message: str = Field(default="", max_length=2000)
+    images: list[ChatImageInput] = Field(default_factory=list, max_length=HARD_MAX_IMAGE_COUNT)
     intent: IntentType | None = None
     shop_id: int | None = None
     location: ClientLocationContext | None = None
@@ -266,6 +313,12 @@ class ChatRequest(BaseModel):
     # Session-level thinking mode for this and later turns; an omitted value
     # keeps the stored choice and defaults to "medium" for a new session.
     reasoning_effort: ThinkingEffortType | None = None
+
+    @model_validator(mode="after")
+    def _require_message_or_images(self) -> "ChatRequest":
+        if not self.message.strip() and not self.images:
+            raise ValueError("消息内容和图片附件不能同时为空。")
+        return self
 
 
 class ChatResponse(BaseModel):
@@ -349,6 +402,7 @@ class ChatHistoryTurnDto(BaseModel):
 
     role: ChatRoleType
     content: str
+    images: list[ChatImageAttachmentDto] = Field(default_factory=list)
     name: str | None = None
     call_id: str | None = None
     map_artifacts: ChatTurnMapArtifactsDto | None = None

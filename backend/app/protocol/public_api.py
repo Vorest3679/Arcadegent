@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.protocol.image_validation import HARD_MAX_IMAGE_COUNT
 from app.protocol.messages import (
     ArcadeGeoDto,
     ArcadeTitleSummaryDto,
+    ChatImageInput,
     ChatSessionDetailDto,
     ChatSessionStatusType,
     ClientLocationContext,
@@ -62,7 +64,8 @@ class PublicChatRequest(BaseModel):
         pattern=r"^[A-Za-z0-9._:-]{1,64}$",
     )
     stream: bool = False
-    message: str = Field(..., min_length=1, max_length=2000)
+    message: str = Field(default="", max_length=2000)
+    images: list[ChatImageInput] = Field(default_factory=list, max_length=HARD_MAX_IMAGE_COUNT)
     intent: IntentType | None = None
     shop_id: int | None = None
     location: ClientLocationContext | None = None
@@ -75,6 +78,12 @@ class PublicChatRequest(BaseModel):
     disabled_tools: list[
         Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_*?-]{1,64}$")]
     ] = Field(default_factory=list, max_length=32)
+
+    @model_validator(mode="after")
+    def _require_message_or_images(self) -> "PublicChatRequest":
+        if not self.message.strip() and not self.images:
+            raise ValueError("消息内容和图片附件不能同时为空。")
+        return self
 
 
 class PublicUsageDto(BaseModel):

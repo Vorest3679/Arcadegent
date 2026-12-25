@@ -29,14 +29,45 @@ access_logger = get_logger("app.access")
 logger = get_logger(__name__)
 
 _SPEECH_UPLOAD_PATH = "/api/speech/transcriptions"
+_CHAT_BODY_LIMIT_PATHS: tuple[str, ...] = (
+    "/api/chat",
+    "/api/chat/sessions",
+    "/api/v1/chat",
+)
+
+
+def _body_too_large_response(path: str) -> JSONResponse:
+    if path.startswith("/api/v1/chat"):
+        return JSONResponse(
+            status_code=413,
+            content={
+                "protocol_version": 1,
+                "error": {
+                    "code": "payload_too_large",
+                    "message": "请求内容过大，请精简或压缩图片后重试。",
+                },
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+    return JSONResponse(
+        status_code=413,
+        content={"detail": "请求内容过大，请精简后重试。"},
+    )
 
 
 class BodySizeLimitMiddleware:
     """Pure ASGI body size guard so streaming/SSE responses are never buffered."""
 
-    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_bytes: int,
+        path_limits: dict[str, int] | None = None,
+    ) -> None:
         self._app = app
         self._max_bytes = max_bytes
+        self._path_limits = dict(path_limits or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -48,6 +79,8 @@ class BodySizeLimitMiddleware:
             await self._app(scope, receive, send)
             return
 
+        limit_bytes = self._path_limits.get(path, self._max_bytes)
+
         headers = dict(scope.get("headers") or ())
         raw_length = headers.get(b"content-length")
         if raw_length is not None:
@@ -55,24 +88,24 @@ class BodySizeLimitMiddleware:
                 declared = int(raw_length.decode("ascii"))
             except (UnicodeDecodeError, ValueError):
                 declared = -1
-            if declared < 0 or declared > self._max_bytes:
-                response = JSONResponse(
-                    status_code=413,
-                    content={"detail": "请求内容过大，请精简后重试。"},
-                )
+            if declared < 0 or declared > limit_bytes:
+                response = _body_too_large_response(path)
                 await response(scope, receive, send)
                 return
 
         received = 0
         response_started = False
+        body_exceeded = False
+        override_sent = False
 
         async def bounded_receive() -> Message:
-            nonlocal received
+            nonlocal received, body_exceeded
             message = await receive()
             if message.get("type") == "http.request":
                 body = message.get("body") or b""
                 received += len(body)
-                if received > self._max_bytes:
+                if received > limit_bytes:
+                    body_exceeded = True
                     raise HTTPException(
                         status_code=413,
                         detail="请求内容过大，请精简后重试。",
@@ -80,7 +113,16 @@ class BodySizeLimitMiddleware:
             return message
 
         async def tracking_send(message: Message) -> None:
-            nonlocal response_started
+            nonlocal response_started, override_sent
+            if body_exceeded and not response_started:
+                # Replace FastAPI's default HTTPException rendering so chunked
+                # 413 responses follow the same path-specific contract (e.g.
+                # PublicErrorResponse on /api/v1/chat) as Content-Length checks.
+                if not override_sent:
+                    override_sent = True
+                    response = _body_too_large_response(path)
+                    await response(scope, receive, send)
+                return
             if message.get("type") == "http.response.start":
                 response_started = True
             await send(message)
@@ -88,10 +130,11 @@ class BodySizeLimitMiddleware:
         try:
             await self._app(scope, bounded_receive, tracking_send)
         except HTTPException as exc:
-            if not response_started:
-                response = JSONResponse(
-                    status_code=exc.status_code,
-                    content={"detail": exc.detail},
+            if not response_started and not override_sent:
+                response = (
+                    _body_too_large_response(path)
+                    if exc.status_code == 413
+                    else JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
                 )
                 await response(scope, receive, send)
             else:
@@ -176,7 +219,12 @@ def create_app() -> FastAPI:
             content={"detail": _sanitize_validation_errors(list(exc.errors()))},
         )
 
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
+    chat_body_limit = settings.effective_chat_max_request_body_bytes
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.max_request_body_bytes,
+        path_limits={path: chat_body_limit for path in _CHAT_BODY_LIMIT_PATHS},
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
