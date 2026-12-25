@@ -50,13 +50,6 @@ pnpm dev
 - **临时内存会话（仅适合本地快速体验）**：未配置 Supabase 时，`SESSION_STORAGE=auto` 会自动使用带容量上限（LRU，默认 256 条）的进程内 `memory` 存储会话，重启后端后清空（启动日志与 `/health` 的 `session_store` 字段会明确标出）。公网或长期运行部署请改用 Supabase，见 [部署与数据导入指南](docs/guidings/部署与数据导入指南.md#1-一键初始化-supabase-并导入公开数据集)。
 - **不配高德 key 的能力与限制**：未配置 `AMAP_API_KEY` / `VITE_AMAP_WEB_KEY` 时，中国大陆机厅列表、距离排序与高德 Web/App 跳转链接仍可用，但内嵌高德地图与大陆路线规划不可用；港澳台及海外地图默认使用 MapLibre + OpenFreeMap，无需额外 key 即可渲染底图与点位。后端同时会跳过内置高德 MCP server 的工具发现，避免启动时等待远端超时（显式设置 `MCP_SERVERS_DIR` 时仍按该目录加载）。
 
-### 必填环境变量优化前后对比（Issue #9）
-
-| 场景 | 优化前 | 优化后（当前） |
-| --- | --- | --- |
-| 启动并浏览机厅 | 3 项（私有 JSONL 文件 + `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`） | **0 项**（默认读 `datasets/arcades/arcades.jsonl` + 内存会话） |
-| 启动并体验 AI 对话 | 4 项（上述 3 项 + `LLM_API_KEY`） | **1 项**（`LLM_API_KEY`，可配 `LLM_BASE_URL` / `LLM_MODEL`） |
-
 ### 根目录常用命令
 
 根目录 `package.json` 仅做跨平台脚本编排，**不是** pnpm workspace，前端依赖与 lockfile 仍独立保存在 `apps/web/`。
