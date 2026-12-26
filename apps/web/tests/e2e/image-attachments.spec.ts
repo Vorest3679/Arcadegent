@@ -26,6 +26,9 @@ async function installImageChatMocks(
   let savedTurnImages: Array<Record<string, unknown>> = [];
   let savedMessage = "";
 
+  await page.route("**/api/capabilities", (route) =>
+    route.fulfill({ json: { session_storage: "memory", llm_configured: true, amap_configured: true } })
+  );
   await page.route("**/api/speech/config", (route) =>
     route.fulfill({ json: { enabled: false, max_duration_seconds: 120, max_audio_bytes: 8 * 1024 * 1024 } })
   );
