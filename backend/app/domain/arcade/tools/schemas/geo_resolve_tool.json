@@ -29,5 +29,6 @@
     "required": [],
     "title": "GeoResolveArgs",
     "type": "object"
-  }
+  },
+  "execution_mode": "parallel"
 }

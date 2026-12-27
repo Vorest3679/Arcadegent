@@ -707,7 +707,7 @@ def test_web_tools_plugin_declares_strict_schemas_and_minimal_agent_allowlist(tm
 
     assert set(tools) == {"web_fetch", "web_search"}
     fetch_desc = tools["web_fetch"]
-    assert fetch_desc.execution_mode == "exclusive"
+    assert fetch_desc.execution_mode == "parallel"
     assert fetch_desc.capabilities == ("read_only",)
     assert fetch_desc.input_schema["required"] == ["url"]
     assert fetch_desc.input_schema["additionalProperties"] is False
@@ -715,7 +715,7 @@ def test_web_tools_plugin_declares_strict_schemas_and_minimal_agent_allowlist(tm
     assert "untrusted" in fetch_desc.description
 
     search_desc = tools["web_search"]
-    assert search_desc.execution_mode == "exclusive"
+    assert search_desc.execution_mode == "parallel"
     assert search_desc.capabilities == ("read_only", "search")
     assert search_desc.input_schema["required"] == ["query"]
     assert search_desc.input_schema["additionalProperties"] is False

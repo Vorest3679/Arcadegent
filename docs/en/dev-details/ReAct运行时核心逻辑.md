@@ -521,8 +521,8 @@ The model may return several tool calls at once, for example dispatching `search
 
 Each tool declares an `execution_mode` in its descriptor:
 
-- `parallel`: may run together with adjacent parallel calls. Currently `list_skills`, `read_skill` and `invoke_worker`.
-- `exclusive` (default): runs alone and acts as a barrier. All other built-in tools and all MCP tools are exclusive.
+- `parallel`: may run together with adjacent parallel calls. Currently `list_skills`, `read_skill`, `invoke_worker`, `db_query_tool`, `geo_resolve_tool`, `web_search` and `web_fetch`.
+- `exclusive` (default): runs alone and acts as a barrier. The remaining built-in tools (`place_geocode_tool`, `route_plan_tool`, `summary_tool`, `result_selection_tool`, etc.) and all MCP tools are exclusive. Tools whose argument preparation reads memory produced by an earlier call in the same batch must stay exclusive so they see the committed state.
 
 `ToolActions` splits a batch into segments in order: adjacent parallel calls form one concurrent segment; each exclusive call is its own segment. Segments run strictly one after another.
 

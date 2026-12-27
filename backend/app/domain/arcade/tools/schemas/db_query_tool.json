@@ -147,5 +147,6 @@
     "required": ["page", "page_size"],
     "title": "DBQueryArgs",
     "type": "object"
-  }
+  },
+  "execution_mode": "parallel"
 }

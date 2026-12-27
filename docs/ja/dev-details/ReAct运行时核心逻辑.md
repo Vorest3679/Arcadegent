@@ -521,8 +521,8 @@ class ArcadeTurnDomain(BaseTurnDomain):
 
 各ツールは記述子で `execution_mode` を宣言します。
 
-- `parallel`：隣接する parallel 呼び出しと同時に実行できる。現在は `list_skills`、`read_skill`、`invoke_worker`。
-- `exclusive`（デフォルト）：単独で実行され、バリアになる。その他の組み込みツールとすべての MCP ツールは exclusive。
+- `parallel`：隣接する parallel 呼び出しと同時に実行できる。現在は `list_skills`、`read_skill`、`invoke_worker`、`db_query_tool`、`geo_resolve_tool`、`web_search`、`web_fetch`。
+- `exclusive`（デフォルト）：単独で実行され、バリアになる。その他の組み込みツール（`place_geocode_tool`、`route_plan_tool`、`summary_tool`、`result_selection_tool` など）とすべての MCP ツールは exclusive。
 
 `ToolActions` はバッチを順にセグメントへ分けます。隣接する parallel 呼び出しは 1 つの並行セグメントにまとめ、exclusive 呼び出しはそれぞれ単独のセグメントにします。セグメント同士は厳密に直列です。
 

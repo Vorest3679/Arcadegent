@@ -521,8 +521,8 @@ class ArcadeTurnDomain(BaseTurnDomain):
 
 每个工具在描述符中声明 `execution_mode`：
 
-- `parallel`：可以与相邻的 parallel 调用同时执行。目前是 `list_skills`、`read_skill`、`invoke_worker`。
-- `exclusive`（默认）：单独执行，并充当屏障。其余内建工具和全部 MCP 工具都是 exclusive。
+- `parallel`：可以与相邻的 parallel 调用同时执行。目前是 `list_skills`、`read_skill`、`invoke_worker`、`db_query_tool`、`geo_resolve_tool`、`web_search`、`web_fetch`。
+- `exclusive`（默认）：单独执行，并充当屏障。其余内建工具（`place_geocode_tool`、`route_plan_tool`、`summary_tool`、`result_selection_tool` 等）和全部 MCP 工具都是 exclusive。依赖同批前序调用产出的工具必须保持 exclusive，以保证 prepare 阶段读到已提交的记忆。
 
 `ToolActions` 把一批调用按顺序切段：相邻的 parallel 调用合成一段同时执行，每个 exclusive 调用单独成段。段与段之间严格串行。
 

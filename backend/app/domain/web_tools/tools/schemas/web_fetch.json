@@ -20,5 +20,5 @@
     ],
     "additionalProperties": false
   },
-  "execution_mode": "exclusive"
+  "execution_mode": "parallel"
 }

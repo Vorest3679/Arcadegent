@@ -298,14 +298,18 @@ def test_builtin_tools_declare_parallel_only_for_the_safe_reads() -> None:
     assert {name for name, tool in tools.items() if tool.execution_mode == "parallel"} == set(tools)
 
 
-def test_arcade_tools_stay_exclusive() -> None:
+def test_arcade_tools_declare_parallel_only_for_safe_reads() -> None:
     from app.domain.arcade.tools import arcade_tool_specs
 
     modes = {spec.name: spec.execution_mode for spec in arcade_tool_specs()}
-    assert modes == dict.fromkeys(
-        ["db_query_tool", "geo_resolve_tool", "place_geocode_tool", "route_plan_tool", "summary_tool", "result_selection_tool"],
-        "exclusive",
-    )
+    assert modes == {
+        "db_query_tool": "parallel",
+        "geo_resolve_tool": "parallel",
+        "place_geocode_tool": "exclusive",
+        "route_plan_tool": "exclusive",
+        "summary_tool": "exclusive",
+        "result_selection_tool": "exclusive",
+    }
 
 
 def test_builtin_manifest_metadata_is_plain_data_and_services_come_from_the_host(tmp_path: Path) -> None:
