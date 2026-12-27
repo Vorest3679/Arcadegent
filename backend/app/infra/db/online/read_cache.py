@@ -126,6 +126,10 @@ class BoundedReadCache(Generic[K, V]):
         if self._ttl_seconds <= 0:
             return
         if value is None and not self._cache_none:
+            # Upstream explicitly confirmed absence (e.g. deleted shop); purge
+            # any prior stale entry so a later outage cannot resurrect it.
+            with self._lock:
+                self._entries.pop(key, None)
             return
         now = self._clock()
         expires_at = now + self._ttl_seconds

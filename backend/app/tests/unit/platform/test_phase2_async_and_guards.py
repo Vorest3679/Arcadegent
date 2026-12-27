@@ -658,3 +658,118 @@ def test_supabase_repository_maps_timeout_network_and_429_to_unavailable_error()
         ).get_shop(1)
     assert rl_exc.value.retry_after_seconds == 7
     assert rl_exc.value.code == "arcade_store_unavailable"
+
+
+def test_supabase_repository_cache_key_matches_rpc_payload_for_empty_region_codes() -> None:
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append(payload)
+        # Mirror SQL semantics: ``p_province_code is not null`` filters by exact code.
+        if (
+            payload.get("p_province_code") is not None
+            or payload.get("p_city_code") is not None
+            or payload.get("p_county_code") is not None
+        ):
+            return httpx.Response(200, json={"rows": [], "total": 0})
+        return httpx.Response(
+            200,
+            json={"rows": [{"source_id": 7, "name": "烈火"}], "total": 1},
+        )
+
+    repo = SupabaseArcadeRepository(
+        SupabaseRepositoryConfig(url="https://example.supabase.co", key="anon-key"),
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    empty_rows, empty_total = repo.list_shops(
+        keyword=None,
+        province_code="",
+        city_code=None,
+        county_code=None,
+        has_arcades=None,
+        page=1,
+        page_size=20,
+    )
+    assert empty_rows == [] and empty_total == 0
+
+    all_rows, all_total = repo.list_shops(
+        keyword=None,
+        province_code=None,
+        city_code=None,
+        county_code=None,
+        has_arcades=None,
+        page=1,
+        page_size=20,
+    )
+    assert all_total == 1 and all_rows[0]["id"] == 7
+    assert len(calls) == 2
+    assert calls[0]["p_province_code"] == ""
+    assert calls[1]["p_province_code"] is None
+
+    # Blank keyword is normalized identically in RPC payload and cache key.
+    ws_rows, ws_total = repo.list_shops(
+        keyword="   ",
+        province_code=None,
+        city_code=None,
+        county_code=None,
+        has_arcades=None,
+        page=1,
+        page_size=20,
+    )
+    assert ws_total == 1 and ws_rows[0]["id"] == 7
+    assert len(calls) == 2
+
+
+def test_supabase_repository_purges_stale_detail_when_upstream_confirms_deleted() -> None:
+    now = [100.0]
+    state = ["exists"]
+
+    def make_response(request: httpx.Request) -> httpx.Response:
+        if state[0] == "exists":
+            payload = json.loads(request.content)
+            return httpx.Response(200, json={"source_id": payload["p_source_id"], "name": "烈火"})
+        if state[0] == "deleted":
+            return httpx.Response(200, json=None)
+        return httpx.Response(503, text="database unavailable")
+
+    async def async_handler(request: httpx.Request) -> httpx.Response:
+        return make_response(request)
+
+    repo = SupabaseArcadeRepository(
+        SupabaseRepositoryConfig(
+            url="https://example.supabase.co",
+            key="anon-key",
+            shop_detail_cache_ttl_seconds=60.0,
+            shop_cache_stale_seconds=600.0,
+        ),
+        client=httpx.Client(transport=httpx.MockTransport(make_response)),
+        async_client=httpx.AsyncClient(transport=httpx.MockTransport(async_handler)),
+        clock=lambda: now[0],
+    )
+
+    # Sync path: 0s exists -> 61s deleted (None) -> 62s DB 503 must not resurrect stale row.
+    assert repo.get_shop(7) == {"id": 7, "name": "烈火"}
+    now[0] += 61.0
+    state[0] = "deleted"
+    assert repo.get_shop(7) is None
+    now[0] += 1.0
+    state[0] = "503"
+    with pytest.raises(ArcadeRepositoryUnavailableError):
+        repo.get_shop(7)
+
+    # Async path: verify identical eviction behavior.
+    async def check_async() -> None:
+        state[0] = "exists"
+        assert await repo.aget_shop(8) == {"id": 8, "name": "烈火"}
+        now[0] += 61.0
+        state[0] = "deleted"
+        assert await repo.aget_shop(8) is None
+        now[0] += 1.0
+        state[0] = "503"
+        with pytest.raises(ArcadeRepositoryUnavailableError):
+            await repo.aget_shop(8)
+        await repo.aclose()
+
+    asyncio.run(check_async())

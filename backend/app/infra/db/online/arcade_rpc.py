@@ -156,8 +156,12 @@ def prepare_search_shops(
     origin_coord_system: str | None,
 ) -> tuple[dict[str, Any], ShopListCacheKey | None, bool]:
     """Build PostgREST RPC payload and canonical cache key in one pass."""
+    normalized_keyword = norm_text(keyword)
+    normalized_country = norm_upper(country_code)
+    normalized_shop_name = norm_text(shop_name)
+    normalized_title_name = norm_text(title_name)
     rpc_payload: dict[str, Any] = {
-        "p_keyword": keyword,
+        "p_keyword": normalized_keyword,
         "p_province_code": province_code,
         "p_city_code": city_code,
         "p_county_code": county_code,
@@ -174,13 +178,12 @@ def prepare_search_shops(
         "p_origin_lat": origin_lat,
         "p_origin_coord_system": origin_coord_system,
     }
-    normalized_country = norm_upper(country_code)
     if normalized_country is not None:
         rpc_payload["p_country_code"] = normalized_country
-    if shop_name is not None and shop_name.strip():
-        rpc_payload["p_shop_name"] = shop_name
-    if title_name is not None and title_name.strip():
-        rpc_payload["p_title_name"] = title_name
+    if normalized_shop_name is not None:
+        rpc_payload["p_shop_name"] = normalized_shop_name
+    if normalized_title_name is not None:
+        rpc_payload["p_title_name"] = normalized_title_name
 
     has_origin = origin_lng is not None or origin_lat is not None
     if (origin_lng is not None and not math.isfinite(origin_lng)) or (
@@ -188,26 +191,28 @@ def prepare_search_shops(
     ):
         return rpc_payload, None, has_origin
 
+    # Derive the cache key strictly from the values sent in ``rpc_payload`` so
+    # empty strings (e.g. ``province_code=""``) never collide with ``None``.
     cache_key: ShopListCacheKey = (
-        norm_text(keyword),
-        normalized_country,
-        norm_text(province_code),
-        norm_text(city_code),
-        norm_text(county_code),
-        norm_text(shop_name),
-        norm_text(title_name),
-        norm_text(province_name),
-        norm_text(city_name),
-        norm_text(county_name),
-        has_arcades,
-        page,
-        page_size,
-        sort_by,
-        str(sort_order),
-        norm_text(sort_title_name),
-        origin_lng,
-        origin_lat,
-        norm_text(origin_coord_system) if has_origin else None,
+        rpc_payload["p_keyword"],
+        rpc_payload.get("p_country_code"),
+        rpc_payload["p_province_code"],
+        rpc_payload["p_city_code"],
+        rpc_payload["p_county_code"],
+        rpc_payload.get("p_shop_name"),
+        rpc_payload.get("p_title_name"),
+        rpc_payload["p_province_name"],
+        rpc_payload["p_city_name"],
+        rpc_payload["p_county_name"],
+        rpc_payload["p_has_arcades"],
+        rpc_payload["p_page"],
+        rpc_payload["p_page_size"],
+        rpc_payload["p_sort_by"],
+        str(rpc_payload["p_sort_order"]),
+        rpc_payload["p_sort_title_name"],
+        rpc_payload["p_origin_lng"],
+        rpc_payload["p_origin_lat"],
+        rpc_payload["p_origin_coord_system"] if has_origin else None,
     )
     return rpc_payload, cache_key, has_origin
 
