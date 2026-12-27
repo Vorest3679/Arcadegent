@@ -25,6 +25,7 @@ from app.domain.arcade.replies import ArcadeSessionDisplay
 from app.domain.web_tools.plugin import WebToolsPluginConfig
 from app.domain.web_tools.tools import WebFetchClient, WebSearchClient
 from app.infra.db.protocols import ArcadeRepository, SessionStateRepository
+from app.infra.llm.policies import resolve_provider_policy
 from app.services.arcade.arcade_geo_resolver import ArcadeGeoResolver
 from app.services.arcade.arcade_payload_mapper import ArcadePayloadMapper
 from app.services.chat.chat_rate_limit import ChatRateLimiter
@@ -146,7 +147,15 @@ def build_container(
     )
     base_llm_config = resolve_llm_config(settings)
     resolved_provider_adapter = (
-        provider_adapter if provider_adapter is not None else ProviderAdapter(base_llm_config)
+        provider_adapter
+        if provider_adapter is not None
+        else ProviderAdapter(
+            base_llm_config,
+            policy=resolve_provider_policy(
+                base_llm_config,
+                session_secret=settings.session_token_secret,
+            ),
+        )
     )
     runtime = build_runtime_services(
         settings,
