@@ -65,7 +65,21 @@ def test_blank_or_error_text_is_not_published() -> None:
 def test_model_and_effort_forwarded_only_when_set() -> None:
     adapter = _Adapter(streaming=False, response=ModelResponse(text="a"))
     asyncio.run(think(adapter, ThinkRequest(instructions="i", messages=[], tools=[])))
-    asyncio.run(think(adapter, ThinkRequest(instructions="i", messages=[], tools=[], model="m", reasoning_effort="low")))
+    asyncio.run(
+        think(
+            adapter,
+            ThinkRequest(
+                instructions="i",
+                messages=[],
+                tools=[],
+                model="m",
+                reasoning_effort="low",
+                session_id="s_123",
+            ),
+        )
+    )
 
     assert set(adapter.calls[0]) == {"instructions", "messages", "tools", "runtime_hints"}
-    assert adapter.calls[1]["model"] == "m" and adapter.calls[1]["reasoning_effort"] == "low"
+    assert adapter.calls[1]["model"] == "m"
+    assert adapter.calls[1]["reasoning_effort"] == "low"
+    assert adapter.calls[1]["session_id"] == "s_123"

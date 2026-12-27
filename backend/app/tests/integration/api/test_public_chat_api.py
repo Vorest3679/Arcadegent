@@ -100,6 +100,7 @@ class _StubPublicProvider(ProviderAdapter):
         runtime_hints: dict[str, Any] | None = None,
         model: str | None = None,
         reasoning_effort: str | None = None,
+        session_id: str | None = None,
     ) -> ModelResponse:
         self._call_count += 1
         secret = self._lease.get_secret()
@@ -118,6 +119,7 @@ class _StubPublicProvider(ProviderAdapter):
         runtime_hints: dict[str, Any] | None = None,
         model: str | None = None,
         reasoning_effort: str | None = None,
+        session_id: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         self._call_count += 1
         secret = self._lease.get_secret()
