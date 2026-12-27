@@ -692,6 +692,7 @@ class AgentKernel:
                 "request": turn.request_payload,
                 "memory": state.working_memory,
             },
+            session_id=state.session_id,
         )
         trigger = await compactor.check_threshold(state=state, request=think_request)
         if trigger is not None:

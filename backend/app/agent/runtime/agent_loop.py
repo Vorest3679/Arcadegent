@@ -203,6 +203,7 @@ class AgentLoop:
                     model=spec.node.model,
                     reasoning_effort=effort,
                     hints=hints,
+                    session_id=spec.session_id,
                 )
                 if self._compactor is not None:
                     scope = "worker" if spec.worker_run_id else "conversation"

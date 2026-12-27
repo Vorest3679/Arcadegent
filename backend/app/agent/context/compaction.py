@@ -192,7 +192,10 @@ class ContextCompactor:
         error_code: str | None = None
         error_type = ""
         try:
-            response = await self._call_compaction(request)
+            response = await self._call_compaction(
+                request,
+                session_id=request.session_id or state.session_id,
+            )
             record_usage_only(state=state, response=response)
             summary = (response.text or "").strip()
             if response.error is not None:
@@ -257,11 +260,17 @@ class ContextCompactor:
             )
         return succeeded
 
-    async def _call_compaction(self, request: ThinkRequest) -> ModelResponse:
+    async def _call_compaction(
+        self,
+        request: ThinkRequest,
+        *,
+        session_id: str | None = None,
+    ) -> ModelResponse:
         compaction_req = replace(
             request,
             messages=[*request.messages, {"role": "user", "content": COMPACTION_PROMPT}],
             hints={**(request.hints or {}), "compaction": True},
+            session_id=session_id if session_id is not None else request.session_id,
         )
         timeout_cm = (
             asyncio.timeout(self._call_timeout_seconds)

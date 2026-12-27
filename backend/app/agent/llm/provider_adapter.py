@@ -16,6 +16,7 @@ from weakref import WeakKeyDictionary
 import httpx
 
 from app.agent.llm.llm_config import LLMConfig
+from app.agent.llm.provider_policy import ProviderPolicy, resolve_policy_headers
 from app.agent.llm.streaming import (
     ChatStreamCollector,
     ResponsesStreamCollector,
@@ -24,7 +25,7 @@ from app.agent.llm.streaming import (
     TextDelta,
     parse_sse_line,
 )
-from app.agent._logging import get_logger, log_ref
+from app.agent._logging import get_logger, log_public_label, log_ref
 
 logger = get_logger(__name__)
 
@@ -42,6 +43,55 @@ ERROR_PROVIDER_ERROR = "provider_error"
 ERROR_PROVIDER_NOT_CONFIGURED = "provider_not_configured"
 ERROR_IMAGE_NOT_SUPPORTED = "image_not_supported"
 ERROR_IMAGE_INVALID = "image_invalid"
+
+_RETRYABLE_HTTP_STATUS_CODES: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
+_PUBLIC_ERROR_TYPES: frozenset[str] = frozenset(
+    {
+        ERROR_PROVIDER_ERROR,
+        ERROR_PROVIDER_NOT_CONFIGURED,
+        ERROR_IMAGE_NOT_SUPPORTED,
+        ERROR_IMAGE_INVALID,
+        "http_error",
+        "timeout_error",
+        "url_error",
+        "stream_error",
+        "stream_incomplete",
+        "incomplete_response",
+        "unexpected_error",
+    }
+)
+_PUBLIC_ERROR_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "authentication",
+        "insufficient_balance",
+        "invalid_request",
+        "network_error",
+        "not_found",
+        "payload_too_large",
+        "rate_limited",
+        "timeout",
+        "upstream_http_error",
+        "upstream_server_error",
+    }
+)
+_PUBLIC_UPSTREAM_ERROR_CODES: frozenset[str] = frozenset(
+    {
+        "MissingSessionID",
+        "authentication_error",
+        "context_length_exceeded",
+        "insufficient_quota",
+        "invalid_api_key",
+        "invalid_request_error",
+        "model_not_found",
+        "overloaded_error",
+        "permission_error",
+        "rate_limit_exceeded",
+        "server_error",
+    }
+)
+_PUBLIC_UPSTREAM_ERROR_CODE_MAP: dict[str, str] = {
+    code.lower(): code for code in _PUBLIC_UPSTREAM_ERROR_CODES
+}
 
 # Checked before capability markers so upstream image fetch/decode errors
 # (e.g. "Invalid image_url: image download timed out") are not misclassified
@@ -108,6 +158,52 @@ def _count_message_images(messages: list[dict[str, Any]]) -> int:
     return total
 
 
+def _http_error_category(status_code: int) -> str:
+    if status_code in {400, 422}:
+        return "invalid_request"
+    if status_code in {401, 403}:
+        return "authentication"
+    if status_code == 402:
+        return "insufficient_balance"
+    if status_code == 404:
+        return "not_found"
+    if status_code in {408, 504}:
+        return "timeout"
+    if status_code == 413:
+        return "payload_too_large"
+    if status_code == 429:
+        return "rate_limited"
+    if 500 <= status_code < 600:
+        return "upstream_server_error"
+    return "upstream_http_error"
+
+
+def _extract_raw_upstream_error_code(body_text: str | None) -> str | None:
+    """Extract raw upstream error code/type candidate for allowlist matching and redacted logs only."""
+    decoded = _safe_json_loads(body_text)
+    if not isinstance(decoded, dict):
+        return None
+    candidates: list[Any] = []
+    err = decoded.get("error")
+    if isinstance(err, dict):
+        candidates.append(err.get("code"))
+        candidates.append(err.get("type"))
+    candidates.append(decoded.get("code"))
+    for raw in candidates:
+        if isinstance(raw, str):
+            cleaned = raw.strip()
+            if cleaned:
+                return cleaned
+    return None
+
+
+def _extract_public_upstream_error_code(raw_code: str | None) -> str | None:
+    """Return canonical allowlisted upstream error code, or None for unknown values."""
+    if not isinstance(raw_code, str) or not raw_code:
+        return None
+    return _PUBLIC_UPSTREAM_ERROR_CODE_MAP.get(raw_code.lower())
+
+
 def _classify_http_error(
     *,
     status_code: int,
@@ -120,19 +216,31 @@ def _classify_http_error(
             return {
                 "type": ERROR_IMAGE_INVALID,
                 "status_code": status_code,
+                "category": "invalid_request",
+                "retryable": False,
                 "message": "图片链接无法访问或图片格式不被上游模型接受，请检查链接或更换图片后重试。",
             }
         if any(marker in lowered for marker in _IMAGE_UNSUPPORTED_MARKERS):
             return {
                 "type": ERROR_IMAGE_NOT_SUPPORTED,
                 "status_code": status_code,
+                "category": "invalid_request",
+                "retryable": False,
                 "message": "当前配置的模型不支持图片输入，请切换至支持视觉理解的模型后重试。",
             }
-    return {
+    result: dict[str, Any] = {
         "type": "http_error",
         "status_code": status_code,
+        "category": _http_error_category(status_code),
+        "retryable": status_code in _RETRYABLE_HTTP_STATUS_CODES,
         "message": f"http_error status={status_code}",
     }
+    # Only emit strictly allowlisted canonical codes so arbitrary upstream
+    # identifiers can never propagate through ModelResponse.error into SSE.
+    public_code = _extract_public_upstream_error_code(_extract_raw_upstream_error_code(body_text))
+    if public_code is not None:
+        result["upstream_code"] = public_code
+    return result
 
 
 class ProviderNotConfiguredError(ValueError):
@@ -273,10 +381,12 @@ class ProviderAdapter:
         *,
         api_key_provider: Callable[[], str | None] | None = None,
         on_response: Callable[[ModelResponse], None] | None = None,
+        policy: ProviderPolicy | None = None,
     ) -> None:
         self._config = config
         self._api_key_provider = api_key_provider
         self._on_response = on_response
+        self._policy = policy
         self._model_capabilities: dict[str, ModelCapabilities] = {}
         self._models_loaded: bool = False
         self._models_retry_after: float = 0.0
@@ -339,9 +449,18 @@ class ProviderAdapter:
             timeout = min(self._config.timeout_seconds, _MODELS_FETCH_TIMEOUT_SECONDS)
             try:
                 async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-                    response = await client.get(endpoint, headers=self._headers())
+                    response = await client.get(endpoint, headers=self._headers(include_policy=False))
                     response.raise_for_status()
                 decoded = _safe_json_loads(response.text)
+            except httpx.HTTPStatusError as exc:
+                self._models_retry_after = monotonic() + _MODELS_RETRY_BACKOFF_SECONDS
+                logger.warning(
+                    "llm.models_fetch_failed model_ref=%s error_type=%s status_code=%s",
+                    log_ref(self._config.model),
+                    type(exc).__name__,
+                    exc.response.status_code,
+                )
+                return dict(self._model_capabilities)
             except Exception as exc:
                 self._models_retry_after = monotonic() + _MODELS_RETRY_BACKOFF_SECONDS
                 logger.warning(
@@ -405,36 +524,61 @@ class ProviderAdapter:
         runtime_hints: dict[str, Any] | None = None,
         model: str | None = None,
         reasoning_effort: str | None = None,
+        session_id: str | None = None,
     ) -> ModelResponse:
         # ``model`` is accepted for AgentNode overrides but not yet mapped.
         if self._config.stream:
             return await collect_stream(self._stream_events(
                 instructions=instructions, messages=messages, tools=tools, runtime_hints=runtime_hints,
-                reasoning_effort=reasoning_effort))
+                reasoning_effort=reasoning_effort, session_id=session_id))
         started = perf_counter()
         protocol = "chat_completions"
+        raw_upstream_codes: list[str] = []
         try:
             protocol = self._protocol()
             tool_choice = self._prepare_request(protocol=protocol, instructions=instructions, messages=messages,
-                                                tools=tools, runtime_hints=runtime_hints)
+                                                tools=tools, runtime_hints=runtime_hints, session_id=session_id)
+            headers = self._headers(session_id=session_id)
             method = self._try_chat_completions if protocol == "chat_completions" else self._try_responses_api
-            response, error = await method(instructions=instructions, messages=messages,
-                                           tools=tools, tool_choice=tool_choice,
-                                           reasoning_effort=reasoning_effort)
+            response, error = await method(
+                instructions=instructions,
+                messages=messages,
+                tools=tools,
+                tool_choice=tool_choice,
+                reasoning_effort=reasoning_effort,
+                headers=headers,
+                on_raw_upstream_code=raw_upstream_codes.append,
+            )
             response = response or self._error_response(error or "empty provider response")
         except ProviderNotConfiguredError as exc:
             response = self._error_response(str(exc), error_type=ERROR_PROVIDER_NOT_CONFIGURED)
         except (ValueError, TypeError) as exc:
             response = self._error_response(str(exc))
-        return self._finish_response(response, started, protocol)
+        raw_upstream_code = raw_upstream_codes[0] if raw_upstream_codes else None
+        return self._finish_response(response, started, protocol, raw_upstream_code=raw_upstream_code)
 
-    def _headers(self, accept: str = "application/json") -> dict[str, str]:
+    def _headers(
+        self,
+        accept: str = "application/json",
+        *,
+        session_id: str | None = None,
+        include_policy: bool = True,
+    ) -> dict[str, str]:
         key = self._resolve_api_key()
-        return {
+        headers = {
             self._config.auth_header: f"Bearer {key}" if self._config.auth_header.lower() == "authorization" else key,
             "Content-Type": "application/json",
             "Accept": accept,
         }
+        if include_policy and self._policy is not None:
+            headers.update(
+                resolve_policy_headers(
+                    self._policy,
+                    session_id=session_id,
+                    auth_header=self._config.auth_header,
+                )
+            )
+        return headers
 
     async def stream(
         self,
@@ -445,6 +589,7 @@ class ProviderAdapter:
         runtime_hints: dict[str, Any] | None = None,
         model: str | None = None,
         reasoning_effort: str | None = None,
+        session_id: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Yield normalized deltas, then one StreamDone with the collected response.
 
@@ -452,7 +597,8 @@ class ProviderAdapter:
         """
         async with aclosing(self._stream_events(instructions=instructions, messages=messages,
                                                 tools=tools, runtime_hints=runtime_hints,
-                                                reasoning_effort=reasoning_effort)) as events:
+                                                reasoning_effort=reasoning_effort,
+                                                session_id=session_id)) as events:
             async for event in events:
                 yield event
 
@@ -464,6 +610,7 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         runtime_hints: dict[str, Any] | None = None,
         reasoning_effort: str | None = None,
+        session_id: str | None = None,
     ) -> AsyncIterator[StreamEvent]:
         # complete() consumes this directly so subclasses wrapping stream() and
         # complete() (e.g. evaluation budget/recording) never count one call twice.
@@ -474,7 +621,8 @@ class ProviderAdapter:
         try:
             protocol = self._protocol()
             tool_choice = self._prepare_request(protocol=protocol, instructions=instructions, messages=messages,
-                                                tools=tools, runtime_hints=runtime_hints)
+                                                tools=tools, runtime_hints=runtime_hints, session_id=session_id)
+            headers = self._headers("text/event-stream", session_id=session_id)
             if protocol == "chat_completions":
                 collector: ChatStreamCollector | ResponsesStreamCollector = ChatStreamCollector()
                 endpoint, payload = self._build_chat_request(
@@ -502,15 +650,16 @@ class ProviderAdapter:
 
         skipped = 0
         has_images = _count_message_images(messages) > 0
+        raw_upstream_code: str | None = None
         try:
             async with httpx.AsyncClient(
                 timeout=self._config.timeout_seconds,
                 follow_redirects=False,
             ) as client:
-                async with client.stream("POST", endpoint, json=payload,
-                                         headers=self._headers("text/event-stream")) as http_response:
+                async with client.stream("POST", endpoint, json=payload, headers=headers) as http_response:
                     if http_response.status_code >= 400:
                         raw_error = (await http_response.aread())[:2048].decode("utf-8", errors="replace")
+                        raw_upstream_code = _extract_raw_upstream_error_code(raw_error)
                         stream_error = _classify_http_error(
                             status_code=http_response.status_code,
                             body_text=raw_error,
@@ -535,9 +684,19 @@ class ProviderAdapter:
                             if collector.finished:
                                 break
         except httpx.TimeoutException:
-            stream_error = {"type": "timeout_error", "message": "timeout_error stream timed out"}
+            stream_error = {
+                "type": "timeout_error",
+                "category": "timeout",
+                "retryable": True,
+                "message": "timeout_error stream timed out",
+            }
         except httpx.RequestError as exc:
-            stream_error = {"type": "url_error", "message": f"url_error {type(exc).__name__}"}
+            stream_error = {
+                "type": "url_error",
+                "category": "network_error",
+                "retryable": True,
+                "message": f"url_error {type(exc).__name__}",
+            }
         except Exception as exc:  # pragma: no cover
             stream_error = {"type": "unexpected_error", "message": f"unexpected_error {type(exc).__name__}"}
         if skipped:
@@ -554,7 +713,7 @@ class ProviderAdapter:
         elif stream_error is not None:
             response = replace(response, status="incomplete", error=stream_error)
         response = replace(response, stream_mode="provider", provider_ttft_ms=ttft_ms)
-        yield StreamDone(self._finish_response(response, started, protocol))
+        yield StreamDone(self._finish_response(response, started, protocol, raw_upstream_code=raw_upstream_code))
 
     def _protocol(self) -> str:
         return "chat_completions" if self._prefer_chat_completions() else "responses"
@@ -567,6 +726,7 @@ class ProviderAdapter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         runtime_hints: dict[str, Any] | None,
+        session_id: str | None = None,
     ) -> str:
         """Check the provider is usable, resolve tool_choice and log the request; raises ValueError."""
         if not self.enabled:
@@ -575,13 +735,24 @@ class ProviderAdapter:
         self._log_request_summary(
             active_subagent=str((runtime_hints or {}).get("active_subagent") or "").strip(),
             tool_choice=tool_choice, instructions=instructions, messages=messages,
-            tools=tools, protocol=protocol,
+            tools=tools, protocol=protocol, session_id=session_id,
         )
         return tool_choice
 
-    def _finish_response(self, response: ModelResponse, started: float, protocol: str) -> ModelResponse:
+    def _finish_response(
+        self,
+        response: ModelResponse,
+        started: float,
+        protocol: str,
+        *,
+        raw_upstream_code: str | None = None,
+    ) -> ModelResponse:
         response = replace(response, duration_ms=(perf_counter() - started) * 1000, protocol=protocol)
-        self._log_response_summary(provider=protocol, response=response)
+        self._log_response_summary(
+            provider=protocol,
+            response=response,
+            raw_upstream_code=raw_upstream_code,
+        )
         if self._on_response is not None:
             try:
                 self._on_response(response)
@@ -599,7 +770,10 @@ class ProviderAdapter:
         endpoint: str,
         payload: dict[str, Any],
         has_images: bool = False,
+        headers: dict[str, str] | None = None,
+        on_raw_upstream_code: Callable[[str], None] | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | str | None]:
+        request_headers = headers if headers is not None else self._headers()
         try:
             async with httpx.AsyncClient(
                 timeout=self._config.timeout_seconds,
@@ -608,19 +782,33 @@ class ProviderAdapter:
                 response = await client.post(
                     endpoint,
                     json=payload,
-                    headers=self._headers(),
+                    headers=request_headers,
                 )
                 response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            body_text = exc.response.text[:2048]
+            raw_code = _extract_raw_upstream_error_code(body_text)
+            if raw_code is not None and on_raw_upstream_code is not None:
+                on_raw_upstream_code(raw_code)
             return None, _classify_http_error(
                 status_code=exc.response.status_code,
-                body_text=exc.response.text[:2048],
+                body_text=body_text,
                 has_images=has_images,
             )
         except httpx.TimeoutException:
-            return None, {"type": "timeout_error", "message": "timeout_error request timed out"}
+            return None, {
+                "type": "timeout_error",
+                "category": "timeout",
+                "retryable": True,
+                "message": "timeout_error request timed out",
+            }
         except httpx.RequestError as exc:
-            return None, {"type": "url_error", "message": f"url_error {type(exc).__name__}"}
+            return None, {
+                "type": "url_error",
+                "category": "network_error",
+                "retryable": True,
+                "message": f"url_error {type(exc).__name__}",
+            }
         except Exception as exc:  # pragma: no cover
             return None, {"type": "unexpected_error", "message": f"unexpected_error {type(exc).__name__}"}
         decoded = _safe_json_loads(response.text)
@@ -667,6 +855,8 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         reasoning_effort: str | None = None,
+        headers: dict[str, str] | None = None,
+        on_raw_upstream_code: Callable[[str], None] | None = None,
     ) -> tuple[ModelResponse | None, dict[str, Any] | str | None]:
         endpoint, payload = self._build_responses_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
@@ -676,6 +866,8 @@ class ProviderAdapter:
             endpoint=endpoint,
             payload=payload,
             has_images=_count_message_images(messages) > 0,
+            headers=headers,
+            on_raw_upstream_code=on_raw_upstream_code,
         )
         if not isinstance(decoded, dict):
             return None, request_error or "responses api returned no data"
@@ -813,6 +1005,8 @@ class ProviderAdapter:
         tools: list[dict[str, Any]],
         tool_choice: str,
         reasoning_effort: str | None = None,
+        headers: dict[str, str] | None = None,
+        on_raw_upstream_code: Callable[[str], None] | None = None,
     ) -> tuple[ModelResponse | None, dict[str, Any] | str | None]:
         endpoint, payload = self._build_chat_request(
             instructions=instructions, messages=messages, tools=tools, tool_choice=tool_choice,
@@ -822,6 +1016,8 @@ class ProviderAdapter:
             endpoint=endpoint,
             payload=payload,
             has_images=_count_message_images(messages) > 0,
+            headers=headers,
+            on_raw_upstream_code=on_raw_upstream_code,
         )
         if not isinstance(decoded, dict):
             return None, request_error or "chat completions api returned no data"
@@ -1146,11 +1342,13 @@ class ProviderAdapter:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
         protocol: str,
+        session_id: str | None = None,
     ) -> None:
         logger.info(
-            "llm.request provider_pref=%s model_ref=%s subagent_ref=%s tool_choice_ref=%s tool_count=%s message_count=%s image_count=%s instruction_chars=%s",
+            "llm.request provider_pref=%s model_ref=%s session_ref=%s subagent_ref=%s tool_choice_ref=%s tool_count=%s message_count=%s image_count=%s instruction_chars=%s",
             protocol,
             log_ref(self._config.model),
+            log_ref(session_id),
             log_ref(active_subagent),
             log_ref(tool_choice),
             len(tools),
@@ -1164,6 +1362,7 @@ class ProviderAdapter:
         *,
         provider: str,
         response: ModelResponse,
+        raw_upstream_code: str | None = None,
     ) -> None:
         input_tokens = response.usage.get("input_tokens") if isinstance(response.usage.get("input_tokens"), int) else None
         cached_tokens = (
@@ -1191,3 +1390,26 @@ class ProviderAdapter:
             response.error is not None,
             len(response.text or ""),
         )
+        if response.error is not None:
+            err = response.error
+            raw_type = err.get("type") if isinstance(err.get("type"), str) else ""
+            raw_category = err.get("category") if isinstance(err.get("category"), str) else ""
+            code_for_log = (
+                raw_upstream_code
+                if isinstance(raw_upstream_code, str) and raw_upstream_code
+                else (err.get("upstream_code") if isinstance(err.get("upstream_code"), str) else "")
+            )
+            raw_status = err.get("status_code")
+            status_code = raw_status if isinstance(raw_status, int) and not isinstance(raw_status, bool) else "-"
+            raw_retryable = err.get("retryable")
+            retryable = raw_retryable if isinstance(raw_retryable, bool) else "-"
+            logger.warning(
+                "llm.error provider=%s model_ref=%s error_type=%s status_code=%s category=%s upstream_code=%s retryable=%s",
+                provider,
+                log_ref(self._config.model),
+                log_public_label(raw_type, _PUBLIC_ERROR_TYPES) if raw_type else "-",
+                status_code,
+                log_public_label(raw_category, _PUBLIC_ERROR_CATEGORIES) if raw_category else "-",
+                log_public_label(code_for_log, _PUBLIC_UPSTREAM_ERROR_CODES) if code_for_log else "-",
+                retryable,
+            )

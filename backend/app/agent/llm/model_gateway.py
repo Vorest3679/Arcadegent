@@ -22,6 +22,7 @@ class ThinkRequest:
     model: str | None = None
     reasoning_effort: str | None = None
     hints: dict[str, Any] | None = None
+    session_id: str | None = None
 
     def provider_kwargs(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
@@ -34,6 +35,8 @@ class ThinkRequest:
             kwargs["model"] = self.model
         if self.reasoning_effort is not None:
             kwargs["reasoning_effort"] = self.reasoning_effort
+        if self.session_id is not None:
+            kwargs["session_id"] = self.session_id
         return kwargs
 
 
