@@ -11,6 +11,7 @@ import {
   installStreamMock,
   intermediateReplies,
   readStreamUrls,
+  releaseStreamFrame,
   runStateFrame,
   sendChat,
   streamingReply,
@@ -24,6 +25,49 @@ import {
 function token(at: number, id: number, delta: string, outputId = "out_a"): StreamFrame {
   return eventFrame(at, id, "assistant.token", { delta }, { output_id: outputId });
 }
+
+test("sending stays locked through dispatch, first token and run completion", async ({ page }) => {
+  const reply = "收到";
+  await installAmapMock(page);
+  await installStreamMock(page, [[
+    runStateFrame(0, 1, "running"),
+    { ...token(0, 2, reply), hold: "first" },
+    eventFrame(0, 3, "assistant.completed", { reply }, { output_id: "out_a" }, "done"),
+    runStateFrame(0, 4, "completed", "done")
+  ]]);
+  await installChatApiMocks(page, { reply });
+  let accept!: () => void;
+  const pending = new Promise<void>((resolve) => { accept = resolve; });
+  let submissions = 0;
+  await page.route("**/api/chat/sessions", async (route) => {
+    submissions += 1;
+    await pending;
+    await route.fallback();
+  });
+
+  await page.goto("/");
+  const input = page.getByPlaceholder(CHAT_INPUT);
+  await input.fill("测试连发");
+  await page.getByRole("button", { name: "发送", exact: true }).dblclick();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => submissions).toBe(1);
+  await expect(page.getByRole("button", { name: "发送中" })).toBeDisabled();
+  await expect(input).toBeDisabled();
+  accept();
+
+  await expect.poll(async () => (await readStreamUrls(page)).length).toBe(1);
+  const processing = page.getByRole("button", { name: "处理中" });
+  await expect(processing).toBeDisabled();
+  await expect(input).toBeDisabled();
+  await releaseStreamFrame(page, "first");
+  await expect(streamingReply(page)).toContainText(reply);
+  await expect(processing).toBeDisabled();
+  await releaseStreamFrame(page, "done");
+  await waitForHandOver(page);
+  await input.fill("下一条");
+  await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+  expect(submissions).toBe(1);
+});
 
 test("reply text appears progressively before assistant.completed", async ({ page }) => {
   const reply = "第一段，第二段。";

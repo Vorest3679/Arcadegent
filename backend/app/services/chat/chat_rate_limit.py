@@ -8,10 +8,14 @@ from math import ceil
 from threading import Lock
 from time import monotonic
 
+CHAT_COOLDOWN_SECONDS = 10
+
 
 class ChatRateLimitExceeded(Exception):
     def __init__(self, retry_after: int) -> None:
-        super().__init__("请求过于频繁，请稍后重试。每个客户端及来源 IP 每 30 秒只能请求一次聊天。")
+        super().__init__(
+            f"请求过于频繁，请稍后重试。每个客户端及来源 IP 每 {CHAT_COOLDOWN_SECONDS} 秒只能请求一次聊天。"
+        )
         self.retry_after = retry_after
 
 
@@ -40,4 +44,4 @@ class ChatRateLimiter:
             if remaining > 0: # 如果还在并发限制时间内，抛出error
                 raise ChatRateLimitExceeded(ceil(remaining))
             for key in keys:
-                self._expires[key] = now + 30.0
+                self._expires[key] = now + CHAT_COOLDOWN_SECONDS

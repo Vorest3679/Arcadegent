@@ -10,7 +10,7 @@ class ChatClock:
     def __call__(self) -> float:
         return self.now
 
-    def advance(self, seconds: float = 30.0) -> None:
+    def advance(self, seconds: float = 10.0) -> None:
         self.now += seconds
 
 

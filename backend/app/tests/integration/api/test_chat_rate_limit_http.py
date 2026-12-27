@@ -50,11 +50,17 @@ def test_chat_entrypoints_share_cooldown(tmp_path, chat_clock, first_path, secon
     chat_clock.advance(0.25)
     rejected = second_peer.post(second_path, json={"message": "again"})
     assert rejected.status_code == 429
-    assert rejected.headers["Retry-After"] == "30"
+    assert rejected.headers["Retry-After"] == "10"
+    assert "每 10 秒" in rejected.json()["detail"]
     assert len(client.app.state.container.session_store.list_session_summaries(client_id="client-a")) == 1
 
-    # Rejections must not move the original deadline; retry at exactly 30 seconds.
-    chat_clock.advance(29.75)
+    # Rejections must not move the original deadline; retry at exactly 10 seconds.
+    chat_clock.advance(9.5)
+    almost = second_peer.post(second_path, json={"message": "too early"})
+    assert almost.status_code == 429
+    assert almost.headers["Retry-After"] == "1"
+
+    chat_clock.advance(0.25)
     accepted = second_peer.post(second_path, json={"message": "after cooldown"})
     assert accepted.status_code == (200 if second_path == "/api/chat" else 202)
 
