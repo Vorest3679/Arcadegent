@@ -10,6 +10,14 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
+from app.infra.db.online.config import (
+    DEFAULT_REGION_CACHE_STALE_SECONDS,
+    DEFAULT_REGION_CACHE_TTL_SECONDS,
+    DEFAULT_SHOP_CACHE_STALE_SECONDS,
+    DEFAULT_SHOP_DETAIL_CACHE_TTL_SECONDS,
+    DEFAULT_SHOP_LIST_CACHE_TTL_SECONDS,
+    DEFAULT_SUPABASE_TIMEOUT_SECONDS,
+)
 from app.protocol.client_session import (
     DEFAULT_CLIENT_CHECKPOINT_MAX_BYTES,
     DEFAULT_CLIENT_CHECKPOINT_TTL_SECONDS,
@@ -164,7 +172,12 @@ class Settings:
     supabase_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
-    supabase_timeout_seconds: float = 8.0
+    supabase_timeout_seconds: float = DEFAULT_SUPABASE_TIMEOUT_SECONDS
+    supabase_region_cache_ttl_seconds: float = DEFAULT_REGION_CACHE_TTL_SECONDS
+    supabase_region_cache_stale_seconds: float = DEFAULT_REGION_CACHE_STALE_SECONDS
+    supabase_shop_list_cache_ttl_seconds: float = DEFAULT_SHOP_LIST_CACHE_TTL_SECONDS
+    supabase_shop_detail_cache_ttl_seconds: float = DEFAULT_SHOP_DETAIL_CACHE_TTL_SECONDS
+    supabase_shop_cache_stale_seconds: float = DEFAULT_SHOP_CACHE_STALE_SECONDS
     replay_buffer_size: int = 2000
     sse_keepalive_seconds: float = 1.0
     sse_max_duration_seconds: float = 900.0
@@ -281,6 +294,54 @@ class Settings:
         arcade_data_source = os.getenv("ARCADE_DATA_SOURCE", cls.arcade_data_source).strip().lower()
         if arcade_data_source not in {"jsonl", "supabase"}:
             raise ValueError(f"invalid_arcade_data_source:{arcade_data_source}")
+        supabase_timeout_seconds = float(
+            os.getenv("SUPABASE_TIMEOUT_SECONDS", str(cls.supabase_timeout_seconds))
+        )
+        if not math.isfinite(supabase_timeout_seconds) or supabase_timeout_seconds <= 0:
+            raise ValueError("invalid_supabase_timeout_seconds")
+        supabase_region_cache_ttl_seconds = float(
+            os.getenv(
+                "SUPABASE_REGION_CACHE_TTL_SECONDS",
+                str(cls.supabase_region_cache_ttl_seconds),
+            )
+        )
+        if not math.isfinite(supabase_region_cache_ttl_seconds) or supabase_region_cache_ttl_seconds < 0:
+            raise ValueError("invalid_supabase_region_cache_ttl_seconds")
+        supabase_region_cache_stale_seconds = float(
+            os.getenv(
+                "SUPABASE_REGION_CACHE_STALE_SECONDS",
+                str(cls.supabase_region_cache_stale_seconds),
+            )
+        )
+        if not math.isfinite(supabase_region_cache_stale_seconds) or supabase_region_cache_stale_seconds < 0:
+            raise ValueError("invalid_supabase_region_cache_stale_seconds")
+        supabase_shop_list_cache_ttl_seconds = float(
+            os.getenv(
+                "SUPABASE_SHOP_LIST_CACHE_TTL_SECONDS",
+                str(cls.supabase_shop_list_cache_ttl_seconds),
+            )
+        )
+        if not math.isfinite(supabase_shop_list_cache_ttl_seconds) or supabase_shop_list_cache_ttl_seconds < 0:
+            raise ValueError("invalid_supabase_shop_list_cache_ttl_seconds")
+        supabase_shop_detail_cache_ttl_seconds = float(
+            os.getenv(
+                "SUPABASE_SHOP_DETAIL_CACHE_TTL_SECONDS",
+                str(cls.supabase_shop_detail_cache_ttl_seconds),
+            )
+        )
+        if (
+            not math.isfinite(supabase_shop_detail_cache_ttl_seconds)
+            or supabase_shop_detail_cache_ttl_seconds < 0
+        ):
+            raise ValueError("invalid_supabase_shop_detail_cache_ttl_seconds")
+        supabase_shop_cache_stale_seconds = float(
+            os.getenv(
+                "SUPABASE_SHOP_CACHE_STALE_SECONDS",
+                str(cls.supabase_shop_cache_stale_seconds),
+            )
+        )
+        if not math.isfinite(supabase_shop_cache_stale_seconds) or supabase_shop_cache_stale_seconds < 0:
+            raise ValueError("invalid_supabase_shop_cache_stale_seconds")
         llm_api_key = os.getenv("LLM_API_KEY", cls.llm_api_key)
         llm_base_url = os.getenv("LLM_BASE_URL", cls.llm_base_url)
         # Speech input calls DeepSeek's ASR endpoint. Reuse the chat key only
@@ -645,9 +706,12 @@ class Settings:
             supabase_service_role_key=os.getenv(
                 "SUPABASE_SERVICE_ROLE_KEY", cls.supabase_service_role_key
             ).strip(),
-            supabase_timeout_seconds=float(
-                os.getenv("SUPABASE_TIMEOUT_SECONDS", str(cls.supabase_timeout_seconds))
-            ),
+            supabase_timeout_seconds=supabase_timeout_seconds,
+            supabase_region_cache_ttl_seconds=supabase_region_cache_ttl_seconds,
+            supabase_region_cache_stale_seconds=supabase_region_cache_stale_seconds,
+            supabase_shop_list_cache_ttl_seconds=supabase_shop_list_cache_ttl_seconds,
+            supabase_shop_detail_cache_ttl_seconds=supabase_shop_detail_cache_ttl_seconds,
+            supabase_shop_cache_stale_seconds=supabase_shop_cache_stale_seconds,
             replay_buffer_size=int(os.getenv("REPLAY_BUFFER_SIZE", str(cls.replay_buffer_size))),
             sse_keepalive_seconds=float(
                 os.getenv("SSE_KEEPALIVE_SECONDS", str(cls.sse_keepalive_seconds))
