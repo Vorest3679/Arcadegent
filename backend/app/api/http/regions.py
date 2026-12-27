@@ -36,7 +36,7 @@ async def _lookup_regions(
     return await asyncio.to_thread(loader)
 
 
-@router.get("/countries", response_model=list[CountryItemDto])
+@router.get("/countries", response_model=list[CountryItemDto], summary="List countries with arcade venues")
 async def list_countries(container: AppContainer = Depends(get_container)) -> list[CountryItemDto]:
     alist_countries = getattr(container.store, "alist_countries", None)
     rows = await _lookup_regions(
@@ -57,7 +57,7 @@ async def list_countries(container: AppContainer = Depends(get_container)) -> li
     ]
 
 
-@router.get("/provinces", response_model=list[RegionItemDto])
+@router.get("/provinces", response_model=list[RegionItemDto], summary="List provinces or states")
 async def list_provinces(
     country_code: str | None = Query(default=None, max_length=16),
     container: AppContainer = Depends(get_container),
@@ -80,7 +80,7 @@ async def list_provinces(
     ]
 
 
-@router.get("/cities", response_model=list[RegionItemDto])
+@router.get("/cities", response_model=list[RegionItemDto], summary="List cities by province or country")
 async def list_cities(
     province_code: str | None = Query(default=None, min_length=1, max_length=32),
     country_code: str | None = Query(default=None, min_length=1, max_length=16),
@@ -109,7 +109,7 @@ async def list_cities(
     return [RegionItemDto(code=str(row["code"]), name=str(row["name"]), count=row.get("count")) for row in rows]
 
 
-@router.get("/counties", response_model=list[RegionItemDto])
+@router.get("/counties", response_model=list[RegionItemDto], summary="List counties or districts by city")
 async def list_counties(
     city_code: str = Query(..., min_length=1, max_length=32),
     container: AppContainer = Depends(get_container),

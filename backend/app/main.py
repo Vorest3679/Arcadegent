@@ -17,6 +17,7 @@ from app.api.http.chat import router as chat_router
 from app.api.http.health import router as health_router
 from app.api.http.location import router as location_router
 from app.api.http.public_chat import router as public_chat_router
+from app.api.http.public_discovery import router as public_discovery_router
 from app.api.http.regions import router as regions_router
 from app.api.http.speech import router as speech_router
 from app.api.stream.sse import router as sse_router
@@ -296,6 +297,7 @@ def create_app() -> FastAPI:
     app.include_router(regions_router)
     app.include_router(chat_router)
     app.include_router(public_chat_router)
+    app.include_router(public_discovery_router)
     app.include_router(speech_router)
     app.include_router(sse_router)
 

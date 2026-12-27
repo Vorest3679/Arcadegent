@@ -1,5 +1,5 @@
-const APP_CACHE = "arcadegent-app-v1.3";
-const RUNTIME_CACHE = "arcadegent-runtime-v1.3";
+const APP_CACHE = "arcadegent-app-v1.4";
+const RUNTIME_CACHE = "arcadegent-runtime-v1.4";
 const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -8,6 +8,15 @@ const CORE_ASSETS = [
   "/icons/maskable-512.png"
 ];
 const BYPASS_PATH_PREFIXES = ["/api/", "/health"];
+const BYPASS_EXACT_PATHS = new Set([
+  "/sw.js",
+  "/robots.txt",
+  "/llms.txt",
+  "/agents.txt",
+  "/openapi.json",
+  "/docs",
+  "/redoc"
+]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -56,7 +65,7 @@ self.addEventListener("fetch", (event) => {
 
 function shouldBypassCache(url) {
   return (
-    url.pathname === "/sw.js" ||
+    BYPASS_EXACT_PATHS.has(url.pathname) ||
     BYPASS_PATH_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
   );
 }

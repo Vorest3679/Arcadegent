@@ -105,7 +105,9 @@ docker-compose.yml               Docker Compose 编排（自动只读挂载 ./da
 
 ## API 概览
 
-- `GET /health`：健康检查、机厅数据源、会话存储模式、tool provider 与 MCP discovery 状态
+- `GET /health`：健康检查（最小公开存活探针；详细诊断见受限的 `GET /internal/health`）
+- `GET /api/v1/openapi.json`：公开裁剪版 OpenAPI 契约（仅包含 `/health`、`/api/arcades*`、`/api/regions*` 与 `/api/v1/chat*`，不受 `ENABLE_API_DOCS` 关闭影响）
+- `GET /robots.txt`、`GET /llms.txt`、`GET /agents.txt`：面向搜索引擎、LLM 与自动化 Agent 的公开爬虫策略与能力发现入口
 - `GET /api/arcades` / `GET /api/arcades/{id}`：机厅列表（筛选/排序/分页）与详情
 - `GET /api/regions/{countries,provinces,cities,counties}`：地区级联选项
 - `POST /api/location/reverse-geocode`：浏览器坐标逆地理编码

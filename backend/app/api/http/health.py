@@ -104,7 +104,7 @@ def _session_store_health(container: AppContainer) -> dict[str, Any]:
     return payload
 
 
-@router.get("/health")
+@router.get("/health", summary="Public liveness check")
 async def health() -> dict[str, str]:
     """Minimal public liveness endpoint; never exposes internal topology or errors."""
     return {"status": "ok"}

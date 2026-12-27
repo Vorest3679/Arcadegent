@@ -17,7 +17,7 @@ from app.services.security.rate_limit import RateLimitExceeded
 router = APIRouter(prefix="/api/arcades", tags=["arcades"])
 
 
-@router.get("", response_model=PagedArcadeResponse)
+@router.get("", response_model=PagedArcadeResponse, summary="List and filter rhythm-game arcades")
 async def list_arcades(
     http_request: Request,
     keyword: str | None = Query(default=None, max_length=128),
@@ -124,7 +124,7 @@ async def list_arcades(
     )
 
 
-@router.get("/{shop_id}", response_model=ArcadeShopDetailDto)
+@router.get("/{shop_id}", response_model=ArcadeShopDetailDto, summary="Get arcade venue detail by shop ID")
 async def get_arcade_detail(
     shop_id: int,
     container: AppContainer = Depends(get_container),

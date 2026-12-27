@@ -20,6 +20,8 @@ Arcadegent 对外 Chat API 采用 **调用方自带 DeepSeek API Key（BYOK）�
 
 | 方法与路径 | 说明 |
 | --- | --- |
+| `GET /api/v1/openapi.json` | 公开裁剪版 OpenAPI Schema（包含公开只读接口与 Public Chat API v1，不暴露浏览器私有与内部端点） |
+| `GET /llms.txt` / `GET /agents.txt` | 面向 LLM 与自动化 Agent 的公开能力索引、认证方式、限流与访问规则（自动反映当前站点 `PUBLIC_API_ENABLED` 状态） |
 | `POST /api/v1/chat` | 提交一次对话。`stream=false`（默认）等待终态返回 JSON（超时返回 `202`）；`stream=true` 返回 `text/event-stream` 公开事件流 |
 | `GET /api/v1/chat/sessions/{session_id}` | 获取本人会话的公开快照与当前/最近 run 状态（支持可选 `?run_id=`） |
 | `GET /api/v1/chat/sessions/{session_id}/runs/{run_id}/events` | 按 `last_event_id`（query 或 `Last-Event-ID` 头）续接或重放指定 run 的 SSE 公开事件流 |

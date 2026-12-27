@@ -26,6 +26,14 @@ export default defineConfig({
         target: backendProxyTarget,
         changeOrigin: true
       },
+      "/llms.txt": {
+        target: backendProxyTarget,
+        changeOrigin: true
+      },
+      "/agents.txt": {
+        target: backendProxyTarget,
+        changeOrigin: true
+      },
       "/map-tiles": {
         target: "https://tiles.openfreemap.org",
         changeOrigin: true,

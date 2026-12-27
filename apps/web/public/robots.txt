@@ -1,0 +1,29 @@
+# Arcadegent robots.txt
+# Public discovery endpoints: /api/v1/openapi.json, /llms.txt, /agents.txt
+# Search-focused AI crawlers (e.g. OAI-SearchBot, PerplexityBot, Claude-SearchBot, DuckAssistBot)
+# inherit the default policy below.
+
+User-agent: *
+Allow: /
+Allow: /arcades
+Allow: /arcade/
+Allow: /llms.txt
+Allow: /agents.txt
+Allow: /api/v1/openapi.json
+Disallow: /internal/
+Disallow: /chat
+Disallow: /map-tiles/
+Disallow: /api/
+
+# Disallow bulk model-training crawlers.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Bytespider
+User-agent: Applebot-Extended
+User-agent: Meta-ExternalAgent
+User-agent: Amazonbot
+User-agent: Diffbot
+User-agent: Omgilibot
+Disallow: /

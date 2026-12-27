@@ -122,6 +122,32 @@ def _is_deepseek_url(url_like: str) -> bool:
     return host == "deepseek.com" or host.endswith(".deepseek.com")
 
 
+def _parse_public_site_url(raw: str) -> str:
+    """Validate optional canonical site origin used in public discovery files."""
+    normalized = raw.strip()
+    if not normalized:
+        return ""
+    if any(ch.isspace() for ch in normalized):
+        raise ValueError("invalid_public_site_url")
+    try:
+        parsed = urlparse(normalized)
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid_public_site_url") from exc
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("invalid_public_site_url")
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme}://{parsed.netloc}{path}"
+
+
 def _choice(name: str, default: str, allowed: set[str]) -> str:
     raw = (os.getenv(name) or default).strip().lower()
     if raw not in allowed:
@@ -188,6 +214,7 @@ class Settings:
     session_token_secret: str = ""
     internal_health_token: str = ""
     enable_api_docs: bool | None = None
+    public_site_url: str = ""
     public_api_enabled: bool = False
     public_api_principal_pepper: str = ""
     public_api_requests_per_minute: int = 60
@@ -569,6 +596,9 @@ class Settings:
             raise ValueError("invalid_image_limits")
         if chat_max_request_body_bytes is not None and chat_max_request_body_bytes < 1024:
             raise ValueError("invalid_chat_max_request_body_bytes")
+        public_site_url = _parse_public_site_url(
+            os.getenv("PUBLIC_SITE_URL", cls.public_site_url)
+        )
         public_api_enabled = _env_bool("PUBLIC_API_ENABLED", cls.public_api_enabled)
         public_api_principal_pepper = os.getenv(
             "PUBLIC_API_PRINCIPAL_PEPPER", cls.public_api_principal_pepper
@@ -724,6 +754,7 @@ class Settings:
             session_token_secret=os.getenv("SESSION_TOKEN_SECRET", cls.session_token_secret).strip(),
             internal_health_token=os.getenv("INTERNAL_HEALTH_TOKEN", cls.internal_health_token).strip(),
             enable_api_docs=enable_api_docs,
+            public_site_url=public_site_url,
             public_api_enabled=public_api_enabled,
             public_api_principal_pepper=public_api_principal_pepper,
             public_api_requests_per_minute=public_api_requests_per_minute,

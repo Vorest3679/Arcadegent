@@ -14,6 +14,7 @@ from time import monotonic
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.security import HTTPBearer
 
 from app.api.client_identity import SAFE_IDENTIFIER_PATTERN
 from app.api.deps import get_container
@@ -24,9 +25,12 @@ from app.infra.observability.logger import get_logger, log_exception_frames
 from app.protocol.image_validation import ImageValidationError, validate_image_limits
 from app.protocol.public_api import (
     PUBLIC_PROTOCOL_VERSION,
+    PublicCancelResponse,
     PublicChatRequest,
+    PublicChatResponse,
     PublicErrorDetail,
     PublicErrorResponse,
+    PublicSessionResponse,
     PublicStreamEvent,
 )
 from app.services.chat.chat_public_projection import public_error
@@ -50,7 +54,20 @@ from app.session.run_log import Heartbeat
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/api/v1/chat", tags=["public-chat"])
+_public_chat_bearer = HTTPBearer(
+    scheme_name="DeepSeekBearerAuth",
+    description=(
+        "Caller-supplied DeepSeek API key (BYOK) passed via "
+        "`Authorization: Bearer <deepseek-api-key>`. Required only for `/api/v1/chat*`."
+    ),
+    auto_error=False,
+)
+
+router = APIRouter(
+    prefix="/api/v1/chat",
+    tags=["public-chat"],
+    dependencies=[Depends(_public_chat_bearer)],
+)
 
 _KEEP_ALIVE = ": keep-alive\n\n"
 _NO_STORE_HEADERS = {"Cache-Control": "no-store"}
@@ -173,14 +190,57 @@ def _map_known_exception(exc: Exception) -> JSONResponse | None:
     return None
 
 
-@router.post("", response_model=None)
+_PUBLIC_COMMON_ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
+    401: {"model": PublicErrorResponse, "description": "Missing or invalid DeepSeek API key."},
+    422: {"model": PublicErrorResponse, "description": "Invalid request parameters."},
+    429: {"model": PublicErrorResponse, "description": "Rate limit or concurrent stream limit exceeded."},
+    503: {
+        "model": PublicErrorResponse,
+        "description": "Public Chat API disabled, upstream unavailable, or service draining.",
+    },
+}
+
+
+@router.post(
+    "",
+    response_model=None,
+    summary="Submit a Public Chat API v1 turn",
+    description=(
+        "Submit a turn using caller-supplied DeepSeek API key (`Authorization: Bearer <key>`). "
+        "Returns JSON when `stream=false` (HTTP 200 terminal result or HTTP 202 when synchronous "
+        "wait times out while the background run continues), or `text/event-stream` SSE envelopes "
+        "when `stream=true`."
+    ),
+    responses={
+        200: {
+            "model": PublicChatResponse,
+            "description": "Completed/failed/cancelled run JSON, or SSE stream when `stream=true`.",
+            "content": {
+                "text/event-stream": {
+                    "schema": {"type": "string"},
+                }
+            },
+        },
+        202: {
+            "model": PublicChatResponse,
+            "description": "Synchronous wait timed out; background run continues.",
+        },
+        404: {"model": PublicErrorResponse, "description": "Referenced session not found."},
+        409: {
+            "model": PublicErrorResponse,
+            "description": "Session busy with an active run, or request_id payload conflict.",
+        },
+        413: {"model": PublicErrorResponse, "description": "Request payload too large."},
+        **_PUBLIC_COMMON_ERROR_RESPONSES,
+    },
+)
 async def create_public_chat(
     payload: PublicChatRequest,
     request: Request,
-    authorization: str | None = Header(default=None, alias="Authorization"),
     container: AppContainer = Depends(get_container),
 ) -> Response:
     source_ip = extract_source_ip(request)
+    authorization = request.headers.get("authorization")
     lease = None
     try:
         principal, lease = container.public_api_auth.authenticate_for_chat(authorization)
@@ -267,15 +327,28 @@ async def create_public_chat(
         return _error_response(500, "public_api_error")
 
 
-@router.get("/sessions/{session_id}", response_model=None)
+@router.get(
+    "/sessions/{session_id}",
+    response_model=None,
+    summary="Get a Public Chat API v1 session snapshot",
+    description=(
+        "Retrieve sanitized session history and current/latest run state owned by the caller's "
+        "Bearer key."
+    ),
+    responses={
+        200: {"model": PublicSessionResponse, "description": "Sanitized public session snapshot."},
+        404: {"model": PublicErrorResponse, "description": "Session not found or not owned by caller."},
+        **_PUBLIC_COMMON_ERROR_RESPONSES,
+    },
+)
 async def get_public_session(
     request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     run_id: str | None = Query(default=None, min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
-    authorization: str | None = Header(default=None, alias="Authorization"),
     container: AppContainer = Depends(get_container),
 ) -> Response:
     source_ip = extract_source_ip(request)
+    authorization = request.headers.get("authorization")
     try:
         principal = container.public_api_auth.authenticate_read(authorization)
         _enforce_rate_limits(container, principal=principal, source_ip=source_ip)
@@ -301,17 +374,34 @@ async def get_public_session(
         return _error_response(500, "public_api_error")
 
 
-@router.get("/sessions/{session_id}/runs/{run_id}/events", response_model=None)
+@router.get(
+    "/sessions/{session_id}/runs/{run_id}/events",
+    response_class=StreamingResponse,
+    response_model=None,
+    summary="Stream or resume Public Chat API v1 run events",
+    description=(
+        "Subscribe to or resume the `text/event-stream` SSE event log for a run owned by the "
+        "caller's Bearer key using `last_event_id` query parameter or `Last-Event-ID` header."
+    ),
+    responses={
+        200: {
+            "description": "Server-Sent Events stream of PublicStreamEvent JSON envelopes.",
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+        },
+        404: {"model": PublicErrorResponse, "description": "Session or run event log not found."},
+        **_PUBLIC_COMMON_ERROR_RESPONSES,
+    },
+)
 async def stream_public_run_events(
     request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     last_event_id: int | None = Query(default=None, ge=0),
     last_event_id_header: str | None = Header(default=None, alias="Last-Event-ID"),
-    authorization: str | None = Header(default=None, alias="Authorization"),
     container: AppContainer = Depends(get_container),
 ) -> Response:
     source_ip = extract_source_ip(request)
+    authorization = request.headers.get("authorization")
     try:
         principal = container.public_api_auth.authenticate_read(authorization)
         _enforce_rate_limits(container, principal=principal, source_ip=source_ip)
@@ -360,15 +450,26 @@ async def stream_public_run_events(
         return _error_response(500, "public_api_error")
 
 
-@router.post("/sessions/{session_id}/runs/{run_id}/cancel", response_model=None)
+@router.post(
+    "/sessions/{session_id}/runs/{run_id}/cancel",
+    response_model=None,
+    summary="Cancel a Public Chat API v1 run",
+    description="Idempotently request cancellation of the active run owned by the caller's Bearer key.",
+    responses={
+        200: {"model": PublicCancelResponse, "description": "Cancellation acknowledgement."},
+        404: {"model": PublicErrorResponse, "description": "Session or run not found."},
+        409: {"model": PublicErrorResponse, "description": "Target run is not the latest active run."},
+        **_PUBLIC_COMMON_ERROR_RESPONSES,
+    },
+)
 async def cancel_public_run(
     request: Request,
     session_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
     run_id: str = Path(min_length=1, max_length=64, pattern=SAFE_IDENTIFIER_PATTERN),
-    authorization: str | None = Header(default=None, alias="Authorization"),
     container: AppContainer = Depends(get_container),
 ) -> Response:
     source_ip = extract_source_ip(request)
+    authorization = request.headers.get("authorization")
     try:
         principal = container.public_api_auth.authenticate_read(authorization)
         _enforce_rate_limits(container, principal=principal, source_ip=source_ip)
