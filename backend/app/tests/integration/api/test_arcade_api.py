@@ -361,3 +361,106 @@ def test_zero_key_startup_serves_arcades_and_avoids_500(tmp_path: Path, monkeypa
         )
         assert checkpoint.status_code == 200
         assert checkpoint.json()["revision"] == 1
+
+
+def test_arcade_and_region_endpoints_degrade_to_503_then_stale_cache(tmp_path: Path) -> None:
+    import httpx
+    from app.infra.db.online import SupabaseArcadeRepository, SupabaseRepositoryConfig
+
+    now = [100.0]
+    mode = ["timeout"]
+
+    def make_response(request: httpx.Request) -> httpx.Response:
+        if mode[0] == "timeout":
+            raise httpx.ReadTimeout("simulated 8.5s timeout", request=request)
+        if request.url.path.endswith("/arcadegent_search_shops"):
+            return httpx.Response(
+                200,
+                json={
+                    "rows": [
+                        {
+                            "source": "bemanicn",
+                            "source_id": 7,
+                            "name": "人民广场街机烈火",
+                            "province_code": "310000000000",
+                            "province_name": "上海市",
+                            "arcades": [{"title_name": "maimai DX", "quantity": 4}],
+                        }
+                    ],
+                    "total": 1,
+                },
+            )
+        if request.url.path.endswith("/arcadegent_get_shop"):
+            return httpx.Response(
+                200,
+                json={
+                    "source": "bemanicn",
+                    "source_id": 7,
+                    "name": "人民广场街机烈火",
+                    "province_code": "310000000000",
+                    "province_name": "上海市",
+                    "arcades": [{"title_name": "maimai DX", "quantity": 4}],
+                },
+            )
+        if request.url.path.endswith("/arcadegent_list_regions"):
+            return httpx.Response(
+                200,
+                json=[{"code": "310000000000", "name": "上海市", "count": 210}],
+            )
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    async def async_handler(request: httpx.Request) -> httpx.Response:
+        return make_response(request)
+
+    repo = SupabaseArcadeRepository(
+        SupabaseRepositoryConfig(
+            url="https://secret-upstream.supabase.co",
+            key="secret-anon-key",
+            region_cache_ttl_seconds=60.0,
+            region_cache_stale_seconds=600.0,
+            shop_list_cache_ttl_seconds=60.0,
+            shop_detail_cache_ttl_seconds=60.0,
+            shop_cache_stale_seconds=600.0,
+        ),
+        client=httpx.Client(transport=httpx.MockTransport(make_response)),
+        async_client=httpx.AsyncClient(transport=httpx.MockTransport(async_handler)),
+        clock=lambda: now[0],
+    )
+
+    client = _build_client(tmp_path)
+    client.app.state.container.store = repo
+
+    # Cold timeout returns recoverable 503 with Retry-After and no upstream secrets.
+    for path in (
+        "/api/arcades?province_code=310000000000&title_name=maimai",
+        "/api/arcades/7",
+        "/api/regions/provinces?country_code=CN",
+    ):
+        resp = client.get(path)
+        assert resp.status_code == 503
+        assert resp.headers.get("Retry-After") == "3"
+        assert resp.headers.get("Cache-Control") == "no-store"
+        body = resp.json()
+        assert body["code"] == "arcade_store_timeout"
+        assert body["retryable"] is True
+        assert "secret-upstream" not in resp.text
+        assert "secret-anon-key" not in resp.text
+
+    # Upstream recovers -> warm cache returns 200.
+    mode[0] = "ok"
+    assert client.get("/api/arcades?province_code=310000000000&title_name=maimai").status_code == 200
+    assert client.get("/api/arcades/7").status_code == 200
+    assert client.get("/api/regions/provinces?country_code=CN").status_code == 200
+
+    # Expire fresh TTL and trigger another timeout -> all three serve stale 200.
+    now[0] += 61.0
+    mode[0] = "timeout"
+    listing_stale = client.get("/api/arcades?province_code=310000000000&title_name=maimai")
+    detail_stale = client.get("/api/arcades/7")
+    regions_stale = client.get("/api/regions/provinces?country_code=CN")
+    assert listing_stale.status_code == 200
+    assert listing_stale.json()["items"][0]["id"] == 7
+    assert detail_stale.status_code == 200
+    assert detail_stale.json()["id"] == 7
+    assert regions_stale.status_code == 200
+    assert regions_stale.json()[0]["code"] == "310000000000"

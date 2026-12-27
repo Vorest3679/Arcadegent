@@ -106,3 +106,49 @@ def test_public_health_is_minimal_and_internal_health_is_restricted(
     )
     assert ok.status_code == 200
     assert ok.json()["status"] == "ok"
+
+
+def test_startup_survives_store_outage_and_internal_ready_reports_degraded(
+    tmp_path: Path,
+) -> None:
+    from app.core.lifecycle import on_startup
+    from app.infra.db.errors import ArcadeRepositoryUnavailableError
+
+    class BrokenStore:
+        def health(self):
+            raise ArcadeRepositoryUnavailableError(
+                "supabase_rpc_timeout:arcadegent_data_health",
+                code="arcade_store_timeout",
+                is_timeout=True,
+            )
+
+    class Registry:
+        async def refresh_tools(self):
+            return None
+
+        def provider_health(self):
+            return {}
+
+    # Startup must not crash when the remote database is temporarily unavailable.
+    asyncio.run(on_startup(SimpleNamespace(store=BrokenStore(), tool_registry=Registry())))
+
+    client = _build_client(tmp_path)
+    assert client.get("/internal/ready").status_code == 200
+    assert client.get("/internal/ready", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 404
+
+    client.app.state.container.store = BrokenStore()
+    assert client.get("/health").status_code == 200
+    assert client.get("/health").json() == {"status": "ok"}
+
+    ready_down = client.get("/internal/ready")
+    assert ready_down.status_code == 503
+    assert ready_down.headers.get("Retry-After") == "3"
+    assert ready_down.json() == {"status": "not_ready", "reason": "arcade_store_timeout"}
+
+    internal_down = client.get("/internal/health")
+    assert internal_down.status_code == 200
+    body = internal_down.json()
+    assert body["status"] == "degraded"
+    assert body["ready"] is False
+    assert body["store"]["reachable"] is False
+    assert body["store"]["error_code"] == "arcade_store_timeout"

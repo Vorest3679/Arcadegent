@@ -17,21 +17,37 @@ SHUTDOWN_DRAIN_SECONDS = 10.0
 _SHUTDOWN_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
+async def _check_store_health(container: AppContainer) -> dict[str, object] | None:
+    ahealth = getattr(container.store, "ahealth", None)
+    try:
+        if callable(ahealth):
+            stats = await ahealth()
+        else:
+            stats = await asyncio.to_thread(container.store.health)
+    except Exception as exc:
+        logger.warning(
+            "Data store health check failed during startup (continuing in degraded mode): error_type=%s",
+            type(exc).__name__,
+        )
+        return None
+    return stats if isinstance(stats, dict) else None
+
+
 async def on_startup(container: AppContainer) -> None:
-    stats = container.store.health()
+    stats = await _check_store_health(container)
     await container.tool_registry.refresh_tools()
     try:
         await container.react_runtime.refresh_model_metadata()
     except Exception as exc:
         logger.warning("LLM model metadata warmup failed: error_type=%s", type(exc).__name__)
     providers = container.tool_registry.provider_health()
-    counts = {}
-    if isinstance(stats, dict):
+    if stats is not None:
+        counts = {}
         for key in ("total_lines", "loaded_rows", "bad_lines"):
             value = stats.get(key)
             if type(value) is int:
                 counts[key] = value
-    logger.info("Data store loaded: counts=%s", counts)
+        logger.info("Data store loaded: counts=%s", counts)
     session_backend = getattr(container, "session_storage_backend", None)
     if session_backend == "memory":
         logger.warning(

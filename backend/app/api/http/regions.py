@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,8 +21,9 @@ async def _lookup_regions(
     cache_kind: str,
     cache_param: str | None,
     loader: Callable[[], list[dict[str, Any]]],
+    async_loader: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Run in-memory or cached region lookups on the event loop; offload cold IO."""
+    """Run in-memory, cached, or async region lookups; offload sync cold IO."""
     if getattr(store, "regions_in_memory", False):
         return loader()
     peek = getattr(store, "peek_cached_regions", None)
@@ -30,16 +31,20 @@ async def _lookup_regions(
         cached = peek(cache_kind, cache_param)
         if cached is not None:
             return cached
+    if async_loader is not None:
+        return await async_loader()
     return await asyncio.to_thread(loader)
 
 
 @router.get("/countries", response_model=list[CountryItemDto])
 async def list_countries(container: AppContainer = Depends(get_container)) -> list[CountryItemDto]:
+    alist_countries = getattr(container.store, "alist_countries", None)
     rows = await _lookup_regions(
         container.store,
         cache_kind="country",
         cache_param=None,
         loader=container.store.list_countries,
+        async_loader=alist_countries if callable(alist_countries) else None,
     )
     return [
         CountryItemDto(
@@ -57,11 +62,17 @@ async def list_provinces(
     country_code: str | None = Query(default=None, max_length=16),
     container: AppContainer = Depends(get_container),
 ) -> list[RegionItemDto]:
+    alist_provinces = getattr(container.store, "alist_provinces", None)
     rows = await _lookup_regions(
         container.store,
         cache_kind="province",
         cache_param=country_code,
         loader=lambda: container.store.list_provinces(country_code=country_code),
+        async_loader=(
+            (lambda: alist_provinces(country_code=country_code))
+            if callable(alist_provinces)
+            else None
+        ),
     )
     return [
         RegionItemDto(code=str(row["code"]), name=str(row["name"]), count=row.get("count"))
@@ -83,11 +94,17 @@ async def list_cities(
     else:
         cache_kind = "country_cities"
         cache_param = country_code
+    alist_cities = getattr(container.store, "alist_cities", None)
     rows = await _lookup_regions(
         container.store,
         cache_kind=cache_kind,
         cache_param=cache_param,
         loader=lambda: container.store.list_cities(province_code=province_code, country_code=country_code),
+        async_loader=(
+            (lambda: alist_cities(province_code=province_code, country_code=country_code))
+            if callable(alist_cities)
+            else None
+        ),
     )
     return [RegionItemDto(code=str(row["code"]), name=str(row["name"]), count=row.get("count")) for row in rows]
 
@@ -97,10 +114,16 @@ async def list_counties(
     city_code: str = Query(..., min_length=1, max_length=32),
     container: AppContainer = Depends(get_container),
 ) -> list[RegionItemDto]:
+    alist_counties = getattr(container.store, "alist_counties", None)
     rows = await _lookup_regions(
         container.store,
         cache_kind="county",
         cache_param=city_code,
         loader=lambda: container.store.list_counties(city_code=city_code),
+        async_loader=(
+            (lambda: alist_counties(city_code=city_code))
+            if callable(alist_counties)
+            else None
+        ),
     )
     return [RegionItemDto(code=str(row["code"]), name=str(row["name"]), count=row.get("count")) for row in rows]

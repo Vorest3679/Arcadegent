@@ -23,6 +23,7 @@ from app.api.stream.sse import router as sse_router
 from app.core.config import Settings
 from app.core.container import build_container
 from app.core.lifecycle import on_shutdown, on_startup
+from app.infra.db.errors import ArcadeRepositoryUnavailableError
 from app.infra.observability.logger import get_logger, setup_logging
 
 access_logger = get_logger("app.access")
@@ -217,6 +218,35 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=422,
             content={"detail": _sanitize_validation_errors(list(exc.errors()))},
+        )
+
+    @app.exception_handler(ArcadeRepositoryUnavailableError)
+    async def arcade_store_unavailable_handler(
+        request: Request, exc: ArcadeRepositoryUnavailableError
+    ) -> JSONResponse:
+        route = request.scope.get("route")
+        logger.warning(
+            "arcade_store.unavailable path=%s code=%s timeout=%s",
+            getattr(route, "path", "<unmatched>"),
+            exc.code,
+            exc.is_timeout,
+        )
+        detail = (
+            "机厅数据查询超时，请稍后重试。"
+            if exc.is_timeout
+            else "机厅数据服务暂时不可用，请稍后重试。"
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": detail,
+                "code": exc.code,
+                "retryable": True,
+            },
+            headers={
+                "Retry-After": str(exc.retry_after_seconds),
+                "Cache-Control": "no-store",
+            },
         )
 
     chat_body_limit = settings.effective_chat_max_request_body_bytes
