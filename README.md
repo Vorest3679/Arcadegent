@@ -1,4 +1,12 @@
-# Arcadegent
+<div align="center">
+  <img src="docs/assets/arcadegent-icon.png" alt="Arcadegent" width="128" height="128" />
+  <h1>Arcadegent</h1>
+  <p>
+    <a href="docs/README.md">简体中文文档</a> ·
+    <a href="docs/en/README.md">English Docs</a> ·
+    <a href="docs/ja/README.md">日本語ドキュメント</a>
+  </p>
+</div>
 
 Arcadegent 是一个面向音游机厅检索、Agent 问答和路线建议的全栈应用。仓库内置一份经脱敏、带来源署名的全球合并机厅数据集（[datasets/arcades](datasets/arcades/README.md)，7,543 家门店，MPL-2.0），干净检出后无需准备私有数据或数据库即可启动体验。
 
